@@ -1,0 +1,43 @@
+modLoader = "javafml" #mandatory
+loaderVersion = "[47,)" #mandatory
+license = "${license}"
+issueTrackerURL = "https://github.com/Gnevoo/permalan/issues"
+
+[[mods]] #mandatory
+modId = "${mod_id}" #mandatory
+version = "${version}" #mandatory
+displayName = "${mod_name}" #mandatory
+displayURL = "https://github.com/Gnevoo/permalan"
+logoFile = "assets/permalan/icon.png"
+credits = "${credits}" #optional
+authors = "${mod_author}" #optional
+description = '''${description}''' #mandatory (Supports multiline text)
+
+[[dependencies.${mod_id}]] #optional
+modId = "forge" #mandatory
+mandatory = true #mandatory
+versionRange = "[47,)" #mandatory
+ordering = "NONE" # The order that this dependency should load in relation to your mod, required to be either 'BEFORE' or 'AFTER' if the dependency is not mandatory
+side = "BOTH" # Side this dependency is applied on - 'BOTH', 'CLIENT' or 'SERVER'
+
+[[dependencies.${mod_id}]]
+modId = "minecraft"
+mandatory = true
+versionRange = "${minecraft_version_range}"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "kotlinforforge"
+mandatory = true
+versionRange = "[4.13,)"
+ordering = "NONE"
+side = "BOTH"
+
+[[dependencies.${mod_id}]]
+modId = "hopline"
+mandatory = true
+# Forge builds of Hopline start at 1.1.1
+versionRange = "[1.1.1,2)"
+ordering = "AFTER"
+side = "BOTH"

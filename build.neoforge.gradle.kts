@@ -14,6 +14,7 @@ val requiredJava: JavaVersion = if (sc.current.parsed >= "26.1") JavaVersion.VER
 // The other loader's entrypoints don't compile here.
 sourceSets.main {
     java.exclude("dev/permalan/fabric/**")
+    java.exclude("dev/permalan/forge/**")
 }
 
 repositories {
@@ -120,7 +121,7 @@ tasks {
         )
         inputs.properties(props)
         filesMatching(listOf("META-INF/neoforge.mods.toml", "*.mixins.json", "pack.mcmeta")) { expand(props) }
-        exclude("fabric.mod.json", "permalan.fabric.mixins.json")
+        exclude("fabric.mod.json", "permalan.fabric.mixins.json", "META-INF/mods.toml")
     }
 
     named("createMinecraftArtifacts") {

@@ -85,6 +85,7 @@ dev.hopline.compat.guiMouseY
 dev.hopline.compat.onlinePlayerSuggestions
 dev.hopline.compat.resourceId
 dev.hopline.compat.sendCustomPayload
+dev.hopline.compat.PayloadRoutes
 dev.hopline.compat.ToastId
 dev.hopline.compat.TOAST_PERIODIC
 dev.hopline.compat.TOAST_UNSECURE

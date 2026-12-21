@@ -2,6 +2,8 @@ plugins {
     id("dev.kikugie.stonecutter")
     alias(libs.plugins.kotlin.jvm) apply false
     alias(libs.plugins.moddev) apply false
+    // Legacy Forge (MC 1.17-1.20.1): same ModDevGradle line, adds SRG reobfuscation + mixin refmaps
+    alias(libs.plugins.moddev.legacyforge) apply false
     alias(libs.plugins.mod.publish) apply false
 }
 
@@ -15,7 +17,7 @@ stonecutter parameters {
     }
     // Lets sources use `//? if fabric {` and `//? if neoforge {`
     constants {
-        match(loader, "fabric", "neoforge")
+        match(loader, "fabric", "neoforge", "forge")
     }
     replacements {
         // 26.4 render methods get only the graphics: the mouse position is read from compat instead.
