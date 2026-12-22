@@ -14,6 +14,7 @@
     "GenStructureStartMixin",
     "HolderReferenceMixin",
     "MinecraftServerStatusIconAccessor",
+    "RecipeManagerMixin",
     "ServerResourcesTagsAccessor",
     "ShadowChunkMapMixin",
     "ShadowServerLevelMixin",

@@ -25,14 +25,25 @@ class WorldContents(val registries: RegistryAccess, recipes: Collection<Any>) {
     private val tags: Map<ResourceKey<*>, Map<Any, Int>> =
         registries.registries().collect(Collectors.toList()).associate { it.key() to tagsOf(it.value()) }
 
-    /** Null when they are the same, otherwise what differs. The registries first: the recipes of both need [moveOn]. */
-    fun difference(now: WorldContents, moveOn: () -> Unit): String? {
+    /** Which of these recipes are the same in [others], of a world loaded ahead. Mods may add more once it is open. */
+    fun sameRecipes(others: Collection<Any>, theirs: RegistryAccess): Set<Any> {
+        val byId = others.map { it as AnyRecipe }.associateBy { recipeId(it) }
+        return recipes.entries.parallelStream()
+            .filter { (id, recipe) -> byId[id].let { it != null && sameBytes(recipe, registries, it, theirs) } }
+            .map { it.key }.collect(Collectors.toSet())
+    }
+
+    /**
+     * Null when they are the same, otherwise what differs. The registries first: the recipes of both need [moveOn].
+     * [known]: recipes that are not compared any more, see [sameRecipes].
+     */
+    fun difference(now: WorldContents, known: Set<Any>, moveOn: () -> Unit): String? {
         registryDifference(now)?.let { return "$it of the registries" }
         tagDifference(now)?.let { return "the tags of $it" }
         if (recipes.keys != now.recipes.keys) return "the list of recipes"
         moveOn()
         val different = recipes.entries.parallelStream()
-            .filter { (id, recipe) -> !sameBytes(recipe, now.recipes.getValue(id), now.registries) }
+            .filter { (id, recipe) -> id !in known && !sameBytes(recipe, now.registries, now.recipes.getValue(id), now.registries) }
             .findAny()
         return different.map { "the recipe ${it.key}" }.orElse(null)
     }
@@ -98,10 +109,10 @@ class WorldContents(val registries: RegistryAccess, recipes: Collection<Any>) {
             //r.id
 
         /** Written the way the server sends them. */
-        private fun sameBytes(a: AnyRecipe, b: AnyRecipe, registries: RegistryAccess): Boolean {
+        private fun sameBytes(a: AnyRecipe, ofA: RegistryAccess, b: AnyRecipe, ofB: RegistryAccess): Boolean {
             if (a === b) return true
             return try {
-                same(write(a, registries), write(b, registries))
+                same(write(a, ofA), write(b, ofB))
             } catch (_: Exception) {
                 false
             }

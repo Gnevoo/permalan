@@ -33,6 +33,8 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
 
     /** Registries for one server. They cannot be shared: some mods change them once per server and refuse a second time. */
     inner class Loaded(val stem: WorldStem, private val stems: Registry<LevelStem>, private val worldgen: Worldgen) {
+        val tags = LoadedTags(stem)
+
         /** The same data with the world's settings as level.dat has them now. */
         fun refreshed(): WorldStem {
             val data = read(stem.data().dataConfiguration, stems, worldgen).settings
@@ -47,12 +49,6 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
         val settings: net.minecraft.world.level.storage.WorldData,
         val dimensions: net.minecraft.core.RegistryAccess.Frozen,
     )
-
-    private fun WorldStem.data(): net.minecraft.world.level.storage.WorldData =
-        //? if >=26.1 {
-        /*worldDataAndGenSettings().data()
-        *///?} else
-        worldData()
 
     /** level.dat as it is now. */
     private fun read(packs: net.minecraft.world.level.WorldDataConfiguration, stems: Registry<LevelStem>, worldgen: Worldgen): Settings {

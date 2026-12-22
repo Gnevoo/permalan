@@ -26,7 +26,14 @@ object KeptJei {
     }
 
     /** What JEI was built from. Mods go on adding tags once the world is open, so not what there is at the end. */
+    @Volatile
     private var seen: WorldContents? = null
+
+    private class Compared(val seen: WorldContents, val same: Set<Any>)
+
+    /** Recipes that are the same in the world this player opens next. */
+    @Volatile
+    private var compared: Compared? = null
 
     /** On the way from one host to the next, since then. */
     private var moving = false
@@ -35,6 +42,19 @@ object KeptJei {
     /** JEI's own object that starts and stops it, while it should be stopped and is not. */
     private var starter: Any? = null
     private var stopping = false
+
+    /** Any thread, while everybody still plays: the slow part of the comparison, with the world loaded to host it here. */
+    fun compareAhead(next: net.minecraft.server.WorldStem) {
+        val now = seen ?: return
+        try {
+            val t0 = System.nanoTime()
+            val same = now.sameRecipes(next.dataPackResources().recipeManager.recipes, next.registries().compositeAccess())
+            compared = Compared(now, same)
+            PermaLan.LOG.info("JEI: {} of {} recipes are the same in the next world ({} ms)", same.size, now.recipeCount, (System.nanoTime() - t0) / 1_000_000)
+        } catch (t: Throwable) {
+            PermaLan.LOG.warn("JEI: recipes not compared ahead: {}", t.toString())
+        }
+    }
 
     /** Client thread, still in the world of the last host. */
     fun leaving() {
@@ -63,7 +83,8 @@ object KeptJei {
         val t0 = System.nanoTime()
         val difference = try {
             val now = read(Minecraft.getInstance()) ?: throw IllegalStateException("not in a world")
-            before.difference(now) { OldRegistries.moveOn(before.registries, now.registries) }
+            val known = compared?.takeIf { it.seen === before && Minecraft.getInstance().hasSingleplayerServer() }?.same ?: emptySet()
+            before.difference(now, known) { OldRegistries.moveOn(before.registries, now.registries) }
                 .also { if (it == null) goOn(now) }
         } catch (t: Throwable) {
             t.toString()
@@ -101,6 +122,7 @@ object KeptJei {
 
     private fun stop() {
         seen = null
+        compared = null
         OldRegistries.forget()
         val jei = starter ?: return
         starter = null

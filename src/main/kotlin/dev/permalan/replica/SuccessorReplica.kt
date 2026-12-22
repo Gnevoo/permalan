@@ -37,7 +37,7 @@ class SuccessorReplica(
     }
 
     /** The finished world with its data already loaded: opening it takes a moment. */
-    class Ready(val server: ShadowServer, val stem: WorldStem)
+    class Ready(val server: ShadowServer, val stem: WorldStem, val tags: LoadedTags)
 
     private val link = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "PermaLAN-ReplicaLink").apply { isDaemon = true } }
     private val pipe = MessagePipe(transmit)
@@ -207,7 +207,10 @@ class SuccessorReplica(
                 val early = System.nanoTime() - openedAt > EARLY_NANOS && roomy()
                 if (!packsChanged && (leaving || early) && next == null && work.isEmpty() && world.idle) {
                     PermaLan.LOG.info("Replica: up to date, loading the world's data")
-                    next = server.load { stopped }
+                    next = server.load { stopped }.also {
+                        it.stem.prepareRecipes()
+                        dev.permalan.compat.KeptJei.compareAhead(it.stem)
+                    }
                     movedAt = System.nanoTime()
                     PermaLan.LOG.info("Replica: the world's data is loaded")
                 }
@@ -224,7 +227,8 @@ class SuccessorReplica(
             world.close()
             world = null
             for ((path, value) in files) WorldFiles.apply(root, path, value)
-            val ready = Ready(server, (next ?: server.load { stopped }).refreshed())
+            val loaded = next ?: server.load { stopped }
+            val ready = Ready(server, loaded.refreshed(), loaded.tags)
             next = null
             server = null
             events.verified(ready)
