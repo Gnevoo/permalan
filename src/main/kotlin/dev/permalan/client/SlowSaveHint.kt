@@ -35,7 +35,7 @@ object SlowSaveHint {
         stoppingSinceNanos = nowNanos
     }
 
-    /** Called when stopServer() has finished, and from the client tick once no world is loaded. */
+    /** Called when stopServer() has finished, and when a new integrated server is created. */
     fun end() {
         stoppingSinceNanos = null
     }
@@ -60,6 +60,6 @@ object SlowSaveHint {
         val wrapWidth = (screen.width - 40).coerceAtMost(360).coerceAtLeast(80)
         val label = MultiLineLabel.create(font, colored(hint, HoplineUi.WARN), wrapWidth)
         // Below vanilla's title (a framed box at the centre since 1.20.5, text at y 70 on 1.20.1).
-        label.drawCentered(guiGraphics, screen.width / 2, screen.height / 2 + 30, font.lineHeight + 2)
+        label.drawCentered(guiGraphics, screen.width / 2, screen.height / 2 + 36, font.lineHeight + 2)
     }
 }

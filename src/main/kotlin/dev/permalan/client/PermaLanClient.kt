@@ -223,8 +223,6 @@ object PermaLanClient {
                 mc.stop()
                 return
             }
-            // No world loaded: no shutdown save can still be running (a missed onServerStopped).
-            if (mc.level == null) SlowSaveHint.end()
         }
 
         val active = ActiveJoin.current()
@@ -471,6 +469,7 @@ object PermaLanClient {
      */
     @JvmStatic
     fun onIntegratedServerCreated(server: IntegratedServer) {
+        SlowSaveHint.end() // in case the previous server never reached onServerStopped
         // Any world opened locally starts a new session.
         resetWorldSession()
         try {
