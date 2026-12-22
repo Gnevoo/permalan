@@ -39,6 +39,9 @@ object ChunkNbt {
 
     fun isFull(chunk: CompoundTag): Boolean = string(chunk.get("Status")).let { it == "minecraft:full" || it == "full" }
 
+    /** The version of Minecraft that wrote it. Parts of different versions must never be put together. */
+    fun version(chunk: CompoundTag): Int = (chunk.get("DataVersion") as? NumericTag)?.let(::int) ?: 0
+
     fun split(chunk: CompoundTag): Column {
         val rest = CompoundTag()
         for (key in keys(chunk)) if (key !in OWN) rest.put(key, chunk.get(key)!!)
@@ -118,6 +121,7 @@ object ChunkNbt {
      * somebody changed them (a command or a mod) and with [lights] where light came out different.
      */
     fun merge(own: CompoundTag, rest: CompoundTag, biomes: CompoundTag? = null, lights: CompoundTag? = null): CompoundTag {
+        if (version(own) != version(rest)) throw WireException("Chunk data of versions ${version(own)} and ${version(rest)}")
         val out = CompoundTag()
         for (key in keys(rest)) out.put(key, rest.get(key)!!)
         for (key in OWN) own.get(key)?.let { out.put(key, it) }

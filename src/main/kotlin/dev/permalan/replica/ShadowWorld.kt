@@ -36,6 +36,12 @@ class ShadowStore(private val root: Path) : RegionHooks.Sink {
     val stored = ConcurrentHashMap<ColumnKey, ChunkNbt.Column>()
     private val hidden = ConcurrentHashMap<ColumnKey, CompoundTag>()
 
+    /** Chunks that an earlier version of Minecraft wrote, as they are on the disk. */
+    private val old = ConcurrentHashMap<ColumnKey, CompoundTag>()
+    private val version = ChunkNbt.version(net.minecraft.nbt.NbtUtils.addCurrentDataVersion(CompoundTag()))
+
+    fun isOld(tag: CompoundTag): Boolean = ChunkNbt.version(tag) != version
+
     fun install() = RegionHooks.install(root, this)
 
     override fun accepts(folder: String) = HostRecorder.isChunks(folder)
@@ -43,6 +49,8 @@ class ShadowStore(private val root: Path) : RegionHooks.Sink {
     override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?): CompoundTag? {
         if (tag == null || !ChunkNbt.isFull(tag)) return tag
         val key = ColumnKey(folder, x, z)
+        // The host has not touched it: it stays as it was, and Minecraft converts all of it some day.
+        if (columns[key] == null) old[key]?.let { return it }
         return merged(key, tag).also { stored[key] = ChunkNbt.split(it) }
     }
 
@@ -54,7 +62,11 @@ class ShadowStore(private val root: Path) : RegionHooks.Sink {
         if (!HostRecorder.isChunks(folder)) return null
         if (!ChunkNbt.isFull(tag)) return tag
         val (visible, rest) = ChunkNbt.strip(tag)
-        hidden[ColumnKey(folder, x, z)] = rest
+        val key = ColumnKey(folder, x, z)
+        if (isOld(tag)) old[key] = tag else {
+            old.remove(key)
+            hidden[key] = rest
+        }
         return visible
     }
 
@@ -379,6 +391,11 @@ class ShadowWorld(
             val own = RegionHooks.direct { worker.loadAsync(pos) }.join().orElse(null)
             if (own == null || !ChunkNbt.isFull(own)) {
                 // Finished on the host and not here: have it generated to the end.
+                waitingOps.getOrPut(key) { HashMap() }
+                continue
+            }
+            if (store.isOld(own)) {
+                // Minecraft has to convert it first: loaded and stored again.
                 waitingOps.getOrPut(key) { HashMap() }
                 continue
             }

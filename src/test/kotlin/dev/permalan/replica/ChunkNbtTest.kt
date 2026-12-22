@@ -2,6 +2,7 @@ package dev.permalan.replica
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -124,5 +125,17 @@ class ChunkNbtTest {
         assertTrue(ChunkNbt.isFull(c))
         c.putString("Status", "minecraft:features")
         assertFalse(ChunkNbt.isFull(c))
+    }
+
+    @Test
+    fun `the block states of 26_3 are read, unknown forms and mixed versions are refused`() {
+        val now = state("minecraft:lever", "powered" to "true").let { old ->
+            CompoundTag().apply { put("id", old.get("Name")!!); put("properties", old.get("Properties")!!) }
+        }
+        val before = chunk(section(0, list(state("minecraft:lever", "powered" to "true")), null))
+        assertEquals(hashOf(before), hashOf(chunk(section(0, list(now), null))))
+        assertFailsWith<WireException> { hashOf(chunk(section(0, list(CompoundTag().apply { putString("block", "x") }), null))) }
+        val later = before.copy().apply { putInt("DataVersion", 99_999) }
+        assertFailsWith<WireException> { ChunkNbt.merge(before, ChunkNbt.split(later).rest) }
     }
 }
