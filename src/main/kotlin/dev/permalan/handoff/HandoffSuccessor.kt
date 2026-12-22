@@ -365,6 +365,7 @@ object HandoffSuccessor {
             PermaLanClient.requestAutoPublish(levelId)
             mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening")))
             JoinFlow.closeActiveP2p()
+            dev.permalan.compat.ModLeftovers.clear()
             // On leaving a server NeoForge puts the registries back as they were at startup, without the tags that
             // loading this world's data had given them. Only the tags: the rest of that step works just once.
             //? if neoforge && >=1.21.2

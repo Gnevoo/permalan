@@ -108,6 +108,31 @@ class ChunkNbtTest {
     }
 
     @Test
+    fun `whether the light is finished is what the host says`() {
+        val host = chunk(section(0, list(stone), null))
+        val own = host.copy().apply { remove("isLightOn") }
+        assertEquals(host, ChunkNbt.merge(own, ChunkNbt.split(host).rest))
+        assertNull(ChunkNbt.merge(host, ChunkNbt.split(own).rest).get("isLightOn"))
+    }
+
+    @Test
+    fun `a chunk of the base that nobody has changed is stored as it came`(@org.junit.jupiter.api.io.TempDir root: java.nio.file.Path) {
+        val store = ShadowStore(root, version = 7)
+        val base = chunk(section(0, list(stone), null)).apply { putInt("DataVersion", 7) }
+        val own = store.load("region", 1, 2, base)!!.copy().apply {
+            remove("isLightOn")
+            put("sections", list(section(0, list(stone), null, light = false)))
+        }
+        assertEquals(base, store.store("region", 1, 2, own))
+
+        // From here on it has changes of the host: its own blocks and light, with the rest of the base.
+        store.touched(ColumnKey("region", 1, 2))
+        val changed = store.store("region", 1, 2, own)!!
+        assertEquals(own.get("sections"), changed.get("sections"))
+        assertEquals(base.get("block_entities"), changed.get("block_entities"))
+    }
+
+    @Test
     fun `biomes changed by the host are merged in`() {
         val host = chunk(section(0, list(stone), null), section(1, list(stone), null))
         val changed = host.copy()

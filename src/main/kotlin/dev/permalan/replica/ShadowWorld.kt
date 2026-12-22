@@ -22,7 +22,10 @@ import net.minecraft.world.level.levelgen.Heightmap
 import java.nio.file.Path
 
 /** What goes to and comes from the shadow world's disk. Installed before its levels exist. */
-class ShadowStore(private val root: Path) : RegionHooks.Sink {
+class ShadowStore(
+    private val root: Path,
+    private val version: Int = ChunkNbt.version(net.minecraft.nbt.NbtUtils.addCurrentDataVersion(CompoundTag())),
+) : RegionHooks.Sink {
     /** The host's stored chunk: hashes of its blocks and light, and everything else. */
     class Column(val hash: Long, val light: Long, val rest: ByteArray)
 
@@ -34,23 +37,34 @@ class ShadowStore(private val root: Path) : RegionHooks.Sink {
 
     /** What this world has stored of each chunk, to compare. */
     val stored = ConcurrentHashMap<ColumnKey, ChunkNbt.Column>()
-    private val hidden = ConcurrentHashMap<ColumnKey, CompoundTag>()
 
-    /** Chunks that an earlier version of Minecraft wrote, as they are on the disk. */
-    private val old = ConcurrentHashMap<ColumnKey, CompoundTag>()
-    private val version = ChunkNbt.version(net.minecraft.nbt.NbtUtils.addCurrentDataVersion(CompoundTag()))
+    /** Chunks this world has loaded, as they were on the disk. Compressed: all of a long game stays here. */
+    private val loaded = ConcurrentHashMap<ColumnKey, ByteArray>()
+
+    /** Where the host's changes have been written. */
+    private val changed: MutableSet<ColumnKey> = ConcurrentHashMap.newKeySet()
 
     fun isOld(tag: CompoundTag): Boolean = ChunkNbt.version(tag) != version
 
     fun install() = RegionHooks.install(root, this)
+
+    /** This world has something new to store in [key], and what it had stored no longer counts. */
+    fun touched(key: ColumnKey) {
+        changed.add(key)
+        stored.remove(key)
+    }
 
     override fun accepts(folder: String) = HostRecorder.isChunks(folder)
 
     override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?): CompoundTag? {
         if (tag == null || !ChunkNbt.isFull(tag)) return tag
         val key = ColumnKey(folder, x, z)
-        // The host has not touched it: it stays as it was, and Minecraft converts all of it some day.
-        if (columns[key] == null) old[key]?.let { return it }
+        if (columns[key] == null) loaded[key]?.let {
+            val before = ChunkNbt.fromBytes(ReplicaLog.inflate(it))
+            // The host has not stored it: it stays as it was, also the light, which nobody would compare. One of an
+            // earlier version is converted when the host does it.
+            if (isOld(before) || key !in changed && stored[key] == null) return before
+        }
         return merged(key, tag).also { stored[key] = ChunkNbt.split(it) }
     }
 
@@ -61,17 +75,13 @@ class ShadowStore(private val root: Path) : RegionHooks.Sink {
     override fun load(folder: String, x: Int, z: Int, tag: CompoundTag): CompoundTag? {
         if (!HostRecorder.isChunks(folder)) return null
         if (!ChunkNbt.isFull(tag)) return tag
-        val (visible, rest) = ChunkNbt.strip(tag)
-        val key = ColumnKey(folder, x, z)
-        if (isOld(tag)) old[key] = tag else {
-            old.remove(key)
-            hidden[key] = rest
-        }
-        return visible
+        loaded[ColumnKey(folder, x, z)] = ReplicaLog.deflate(ChunkNbt.toBytes(tag))
+        return ChunkNbt.strip(tag).first
     }
 
     fun merged(key: ColumnKey, own: CompoundTag): CompoundTag {
-        val rest = columns[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it.rest)) } ?: hidden[key]
+        val rest = columns[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it.rest)) }
+            ?: loaded[key]?.let { ChunkNbt.strip(ChunkNbt.fromBytes(ReplicaLog.inflate(it))).second }?.takeIf { !isOld(it) }
         val changed = biomes[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
         val light = lights[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
         if (rest == null && changed == null && light == null) return own
@@ -391,7 +401,7 @@ class ShadowWorld(
         /*chunk.markUnsaved()
         *///?} else
         chunk.setUnsaved(true)
-        store.stored.remove(key)
+        store.touched(key)
         dirty[key] = chunk
     }
 

@@ -21,9 +21,9 @@ import net.minecraft.nbt.Tag
  */
 object ChunkNbt {
     private const val SECTIONS = "sections"
-    private val OWN = setOf(SECTIONS, "Heightmaps", "isLightOn")
+    private val OWN = setOf(SECTIONS, "Heightmaps")
     private val LIGHTS = listOf("BlockLight", "SkyLight")
-    private val VISIBLE = setOf("DataVersion", "Status", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime")
+    private val VISIBLE = setOf("DataVersion", "Status", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime", "isLightOn")
 
     /**
      * [sections]: section height -> hash of its blocks. [biomes]: hash of all the biomes of the chunk.

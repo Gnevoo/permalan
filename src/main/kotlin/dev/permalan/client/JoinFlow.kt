@@ -465,6 +465,7 @@ object JoinFlow {
                 hostId = mc.user.profileId.toString(),
             )
             PermaLanClient.requestAutoPublish(levelId)
+            dev.permalan.compat.ModLeftovers.clear()
             mc.openLocalWorld(levelId, fallbackScreen) { mc.show(fallbackScreen) }
             val backup = backupPath
             if (backup != null) {
