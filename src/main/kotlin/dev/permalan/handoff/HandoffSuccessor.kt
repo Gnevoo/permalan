@@ -82,6 +82,9 @@ object HandoffSuccessor {
         run?.stop("the host does not need it any more")
     }
 
+    /** The connection to the host has ended and in a moment the world may open here. */
+    val undecided: Boolean get() = run?.undecided == true
+
     /** The host has left the world to its successor. False when that is somebody else. */
     fun onSwitch(): Boolean = run?.onSwitch() ?: false
 
@@ -154,10 +157,19 @@ object HandoffSuccessor {
         private var mayOpen = false
         private var opened = false
         private val leaseSettled = CountDownLatch(1)
+        private val downloadEnded = CountDownLatch(1)
 
         fun owns(body: ByteArray) = body.isNotEmpty() && body[0].toInt() and 0xFF == offer.session
 
         fun start() = background("PermaLAN-ReplicaBase") {
+            try {
+                download()
+            } finally {
+                downloadEnded.countDown()
+            }
+        }
+
+        private fun download() {
             val backend = backend ?: throw IOException("no account for this world")
             deleteLeftovers(mc)
             val free = Files.getFileStore(mc.levelSource.baseDir).usableSpace
@@ -175,7 +187,7 @@ object HandoffSuccessor {
                 events = events,
             )
             synchronized(lock) {
-                if (stopped) return@background
+                if (stopped) return
                 replica = r
                 r.start()
             }
@@ -270,8 +282,13 @@ object HandoffSuccessor {
                     }
                     when (result) {
                         is AcquireResult.Acquired -> {
-                            PermaLan.LOG.info("Handoff: this player owns the world now")
-                            allowOpen()
+                            val late = synchronized(lock) {
+                                mayOpen = !stopped
+                                stopped
+                            }
+                            // The host has cancelled meanwhile and saves the world itself.
+                            if (late) lease.release() else PermaLan.LOG.info("Handoff: this player owns the world now")
+                            openIfReady()
                             return
                         }
                         is AcquireResult.HeldBy -> {
@@ -282,6 +299,7 @@ object HandoffSuccessor {
                         else -> Thread.sleep(500)
                     }
                 }
+                if (synchronized(lock) { !mayOpen }) stop("the cloud did not answer")
             } finally {
                 leaseSettled.countDown()
             }
@@ -353,6 +371,9 @@ object HandoffSuccessor {
             PermaLan.LOG.info("Handoff: world open after {} ms", (System.nanoTime() - t0) / 1_000_000)
         }
 
+        /** The copy is complete and the lease is about to say whose the world is. */
+        val undecided: Boolean get() = synchronized(lock) { ready != null && !stopped && !opened }
+
         /** Disconnected from the host. With a finished copy the lease decides; without one the cloud has the world. */
         fun connectionLost() {
             if (synchronized(lock) { ready == null }) stop("the connection to the host ended")
@@ -367,7 +388,8 @@ object HandoffSuccessor {
 
         fun stop(reason: String) {
             val world = synchronized(lock) {
-                if (stopped || opened) return
+                // Once the world is this player's there is no way back.
+                if (stopped || opened || mayOpen) return
                 stopped = true
                 ready
             }
@@ -377,6 +399,7 @@ object HandoffSuccessor {
             background("PermaLAN-HandoffCleanup") {
                 routes?.stop()
                 world?.server?.close()
+                downloadEnded.await(5, TimeUnit.MINUTES)
                 // The shadow server needs a moment to let go of its files.
                 for (attempt in 1..20) {
                     Thread.sleep(500)

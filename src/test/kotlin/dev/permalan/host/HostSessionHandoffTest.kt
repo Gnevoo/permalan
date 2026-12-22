@@ -133,7 +133,7 @@ class HostSessionHandoffTest {
             assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
 
             assertTrue(session.beginHandoff(bob))
-            assertTrue(session.cancelHandoff())
+            assertEquals(HostSession.TakeBack.OURS, session.cancelHandoff())
 
             val bobMgr = leaseManager(local, bob)
             assertIs<AcquireResult.HeldBy>(acquire(bobMgr))
@@ -161,7 +161,7 @@ class HostSessionHandoffTest {
             val bobMgr = leaseManager(local, bob)
             assertIs<AcquireResult.Acquired>(acquire(bobMgr))
 
-            assertFalse(session.cancelHandoff())
+            assertEquals(HostSession.TakeBack.THEIRS, session.cancelHandoff())
 
             mutateLevel(worldDir, 33)
             assertFalse(session.syncNow() is HostEvent.Uploaded)
@@ -263,10 +263,80 @@ class HostSessionHandoffTest {
             val bobMgr = leaseManager(local, bob)
             assertIs<AcquireResult.HeldBy>(acquire(bobMgr))
 
-            now += 121_000L
-            val acq = assertIs<AcquireResult.Acquired>(acquire(bobMgr))
+            // The cleanup after the first upload may still renew the lease once.
+            var result = acquire(bobMgr)
+            for (attempt in 1..5) {
+                if (result is AcquireResult.Acquired) break
+                Thread.sleep(200)
+                now += 121_000L
+                result = acquire(bobMgr)
+            }
+            val acq = assertIs<AcquireResult.Acquired>(result)
             assertEquals(head, acq.lease.head)
             assertEquals(session.committedHead, acq.lease.head)
+        } finally {
+            session.stop(finalSync = false)
+        }
+    }
+
+    @Test
+    fun `waiting for the next host ends when it takes the lease`() {
+        val local = LocalFolderBackend(tmp.resolve("cloud-20"), clock = { now })
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(local, tmp.resolve("cache-20"), createTinyWorld(tmp.resolve("world-20")), events)
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            assertTrue(session.beginHandoff(bob))
+            assertFalse(session.awaitHandoffTaken(0))
+            assertIs<AcquireResult.Acquired>(acquire(leaseManager(local, bob)))
+            assertTrue(session.awaitHandoffTaken(0))
+        } finally {
+            session.stop(finalSync = false)
+        }
+    }
+
+    @Test
+    fun `a third player with the lease is not the next host`() {
+        val local = LocalFolderBackend(tmp.resolve("cloud-21"), clock = { now })
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(local, tmp.resolve("cache-21"), createTinyWorld(tmp.resolve("world-21")), events)
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            assertTrue(session.beginHandoff(bob))
+            now += 200_000 // the offer has expired
+            assertIs<AcquireResult.Acquired>(acquire(leaseManager(local, carol)))
+            assertEquals(HostSession.TakeBack.LOST, session.cancelHandoff())
+            assertFalse(session.active)
+        } finally {
+            session.stop(finalSync = false)
+        }
+    }
+
+    @Test
+    fun `without the cloud the lease is taken again before the next upload`() {
+        val local = LocalFolderBackend(tmp.resolve("cloud-22"), clock = { now })
+        var down = false
+        val flaky = object : StorageBackend by local {
+            override fun readSmall(path: String) =
+                if (down && path.endsWith("lease.json")) throw java.io.IOException("no network") else local.readSmall(path)
+        }
+        val worldDir = createTinyWorld(tmp.resolve("world-22"))
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(flaky, tmp.resolve("cache-22"), worldDir, events)
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            assertTrue(session.beginHandoff(bob))
+            down = true
+            assertEquals(HostSession.TakeBack.OURS, session.cancelHandoff())
+            mutateLevel(worldDir, 23)
+            assertIs<HostEvent.Error>(session.syncNow())
+            assertTrue(session.active)
+            down = false
+            assertIs<HostEvent.Uploaded>(session.syncNow())
+            assertIs<AcquireResult.HeldBy>(acquire(leaseManager(local, bob)))
         } finally {
             session.stop(finalSync = false)
         }

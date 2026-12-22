@@ -112,6 +112,9 @@ object HandoffHost {
 
     // ---- while playing
 
+    /** Server thread. This player failed a short while ago: another one may do better. */
+    fun isResting(player: UUID): Boolean = (retryAt[player] ?: 0L) > System.currentTimeMillis()
+
     /** Server thread, once a second while hosting, after [SuccessorService.serverTick]. */
     fun serverTick(server: IntegratedServer) {
         if (leaving != null) return
@@ -157,7 +160,7 @@ object HandoffHost {
         }
         if (peer == null) {
             val player = server.playerList.players.firstOrNull { it.gameProfile.name == choice.name } ?: return
-            if (now >= (retryAt[player.uuid] ?: 0L)) offer(r, player)
+            if (!isResting(player.uuid)) offer(r, player)
         }
     }
 
@@ -195,6 +198,7 @@ object HandoffHost {
         peer = p
         r.attach({ p.pipe.send(it) }) { replica, head ->
             p.replica = replica
+            if (p.gone != null) return@attach
             if (head == null) {
                 p.gone = "nothing in the cloud to start from"
                 return@attach
@@ -303,6 +307,8 @@ object HandoffHost {
             PermaLan.LOG.warn("Handoff: failed", e)
             !takeBack(server, session, p, l)
         }
+        // The world is the other player's now; what this server still does must not reach them as a cancellation.
+        if (done && peer === p) peer = null
         l.stage = if (done) Stage.DONE else Stage.FAILED
         mc.execute {
             // A failed handoff leaves through the ordinary exit, which saves the world to the cloud.
@@ -315,7 +321,7 @@ object HandoffHost {
                 mc.stop()
             } else {
                 mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
-                if (done) mc.show(TitleScreen())
+                mc.show(TitleScreen()) // the screen of the upload to the cloud, if there is one, comes on top
             }
             leaving = null
         }
@@ -339,8 +345,9 @@ object HandoffHost {
         PermaLan.LOG.info("Handoff: {} ready after {} ms", p.name, ms(t0))
         // The others open their way to the next host while they still play here.
         tell(server, p, LinkMessages.frame(LinkMessages.NEXT, next.encode()))
-        val head = session.committedHead
-        if (head == null || !session.beginHandoff(next.holder)) return !takeBack(server, session, p, l)
+        if (!session.beginHandoff(next.holder)) return !takeBack(server, session, p, l)
+        // Only now: an upload that was still running has just changed it.
+        val head = session.committedHead ?: return !takeBack(server, session, p, l)
 
         l.stage = Stage.PASSING
         val frozenAt = System.nanoTime()
@@ -354,20 +361,26 @@ object HandoffHost {
             PermaLan.LOG.warn("Handoff: {} did not confirm the world: {}", p.name, p.gone ?: "no answer")
             if (takeBack(server, session, p, l)) return false
         }
-        session.confirmHandoff()
         val switch = LinkMessages.frame(LinkMessages.SWITCH, byteArrayOf())
         server.submit {
             Link.toGuest(p.player, switch)
             guests(server, p) { Link.toGuest(it, switch) }
         }.get(5, TimeUnit.SECONDS)
         PermaLan.LOG.info("Handoff: {} has the world, {} ms after stopping it here", p.name, ms(frozenAt))
+        // They play there already. This player stays as a safety net until the cloud knows it too.
+        if (!session.awaitHandoffTaken(TAKEN_MILLIS)) {
+            PermaLan.LOG.warn("Handoff: {} never took the world in the cloud, saving it from here", p.name)
+            if (session.cancelHandoff() != HostSession.TakeBack.THEIRS) return false
+        }
+        session.confirmHandoff()
+        PermaLan.LOG.info("Handoff: done after {} ms", ms(t0))
         return true
     }
 
     /** False when it is too late: the other player already owns the world. */
     private fun takeBack(server: IntegratedServer, session: HostSession, p: Peer, l: Leaving): Boolean {
         if (session.handedOff) return false
-        if (!session.cancelHandoff()) return false
+        if (session.cancelHandoff() == HostSession.TakeBack.THEIRS) return false
         l.frozen = false
         server.execute { freeze(server, false) }
         tell(server, p, LinkMessages.frame(LinkMessages.CANCEL, byteArrayOf()))
@@ -419,6 +432,7 @@ object HandoffHost {
     private const val READY_MILLIS = 25_000L
     private const val LAST_SAVE_MILLIS = 30_000L
     private const val VERIFY_MILLIS = 20_000L
+    private const val TAKEN_MILLIS = 30_000L
 
     /** Items of work. More than this cannot be done while the player waits. */
     private const val MAX_BEHIND = 2_000

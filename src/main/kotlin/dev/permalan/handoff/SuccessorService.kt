@@ -59,7 +59,7 @@ object SuccessorService {
         announcedTo.retainAll(onlineIds)
 
         val now = System.currentTimeMillis()
-        val candidates = guests.map { player ->
+        val candidates = guests.filterNot { HandoffHost.isResting(it.uuid) }.map { player ->
             val seenAt = firstSeenMs.getOrPut(player.uuid) { now }
             //? if >=1.20.2 {
             val pingMs = player.connection.latency()

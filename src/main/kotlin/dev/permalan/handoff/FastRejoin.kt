@@ -70,7 +70,7 @@ object FastRejoin {
         }
         if (mc.level != null) {
             PermaLan.LOG.info("Handoff: playing again {} ms after leaving the previous host", m.elapsed())
-            m.arrived = true
+            m.arrive()
             move = null
             return false
         }
@@ -94,13 +94,15 @@ object FastRejoin {
         @Volatile var switched = false
         @Volatile var connecting = false
         var leftAt = 0L
-        var arrived = false
-
         @Volatile
         private var closed = false
 
         @Volatile
         private var tunnel: TransportConnector.Route? = null
+
+        /** The game goes through the tunnel, which is no longer ours to close. */
+        @Volatile
+        private var tunnelUsed = false
 
         fun elapsed() = (System.nanoTime() - leftAt) / 1_000_000
 
@@ -116,7 +118,11 @@ object FastRejoin {
                     onPhase = {},
                     onP2pClient = {},
                 )
-                if (closed) route?.close() else tunnel = route
+                val late = synchronized(this) {
+                    if (!closed) tunnel = route
+                    closed
+                }
+                if (late) route?.close()
                 PermaLan.LOG.info("Handoff: way to {} open via {}", next.holder.name, route?.via ?: "nothing but direct addresses")
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Handoff: no tunnel to {}: {}", next.holder.name, e.toString())
@@ -150,18 +156,23 @@ object FastRejoin {
             mc.execute {
                 if (closed) return@execute
                 connecting = true
-                if (way != null) dev.hopline.join.ActiveTunnel.set(way) else {
+                if (way != null) {
+                    tunnelUsed = true
+                    dev.hopline.join.ActiveTunnel.set(way)
+                } else {
                     JoinFlow.closeActiveP2p()
-                    tunnel?.close()
-                    tunnel = null
                 }
                 JoinFlow.enterAsGuest(mc, null, host, port, active.worldName, active.cloudId, active.accountId, next.holder.id)
             }
         }
 
+        /** Playing: what is still open and not needed goes. */
+        fun arrive() = close()
+
+        @Synchronized
         fun close() {
             closed = true
-            if (!connecting) tunnel?.close()
+            if (!tunnelUsed) tunnel?.close()
         }
     }
 }

@@ -149,8 +149,10 @@ object HostController {
         val session = start.session
 
         val port = PermaLanClient.lanPort(levelId)
-        val ready = prepared?.takeIf { it.levelId == levelId && it.port == port }
+        val left = prepared
         prepared = null
+        val ready = left?.takeIf { it.levelId == levelId && it.port == port }
+        if (ready == null) left?.stop()
         val transports = createTransports(port, levelId, session, ready)
 
         if (!claimHosting(server, levelId, cloudId, start, transports)) {

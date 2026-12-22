@@ -10,6 +10,7 @@ import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseStatus
 import dev.permalan.lease.Transport
 import dev.permalan.sync.LocalPackStore
 import dev.permalan.sync.Manifest
@@ -450,6 +451,7 @@ class HostSession(
             events(HostEvent.SyncStarted)
             val startNanos = System.nanoTime()
             try {
+                if (!settleLease()) return HostEvent.Error("Session is not active")
                 Files.createDirectories(stagingDir)
                 val prepareStart = System.nanoTime()
                 prepareStaging(stagingDir, freshSave)
@@ -734,7 +736,8 @@ class HostSession(
         try {
             gc.execute {
                 syncLock.withLock {
-                    if (!active) return@withLock
+                    // While the lease is offered to the next host a failed heartbeat does not mean it was lost.
+                    if (!active || handingOff || handedOff) return@withLock
                     try {
                         // R4 fence: heartbeat verifies holder + epoch through CAS right before
                         // deleting anything, so a master that silently lost the lease cannot run
@@ -1093,6 +1096,7 @@ class HostSession(
     private fun runHeartbeat() {
         if (!active || handingOff) return
         val ok = try {
+            if (!settleLease()) return
             lease.heartbeat(transports.get())
         } catch (e: Exception) {
             PermaLan.LOG.warn("Lease heartbeat failed for {}: {}", cloudId, e.message)
@@ -1130,6 +1134,7 @@ class HostSession(
         try {
             if (!active) return false
             handingOff = true
+            offeredTo = to
             return try {
                 lease.release(handoffTo = to)
             } catch (e: Exception) {
@@ -1141,17 +1146,34 @@ class HostSession(
         }
     }
 
-    /** Takes the lease back. False when the other player already has it: the world is theirs. */
-    fun cancelHandoff(): Boolean {
+    enum class TakeBack { OURS, THEIRS, LOST }
+
+    /** The offer could not be read back: the lease has to be taken again before anything is written. */
+    @Volatile
+    private var leaseInDoubt = false
+
+    @Volatile
+    private var offeredTo: Holder? = null
+
+    /**
+     * Takes the lease back. THEIRS when the other player already has it: the world is theirs. LOST when somebody else
+     * has it, as when it is lost in any other way.
+     */
+    fun cancelHandoff(): TakeBack {
+        if (!active) return TakeBack.LOST
         repeat(3) { attempt ->
             try {
-                when (lease.tryAcquire(transports.get(), modsHash, mcVersion)) {
+                when (val r = lease.tryAcquire(transports.get(), modsHash, mcVersion)) {
                     is AcquireResult.Acquired -> {
                         handingOff = false
                         periodicPaused = false
-                        return true
+                        return TakeBack.OURS
                     }
-                    is AcquireResult.HeldBy -> return false
+                    is AcquireResult.HeldBy -> {
+                        if (r.lease.holder?.id == offeredTo?.id) return TakeBack.THEIRS
+                        handleLeaseLost()
+                        return TakeBack.LOST
+                    }
                     is AcquireResult.LostRace -> Unit // read again: it is either ours or theirs
                 }
             } catch (e: Exception) {
@@ -1159,10 +1181,52 @@ class HostSession(
                 Thread.sleep(1_000L * (attempt + 1))
             }
         }
-        // Unknown: as after any other network failure, the lease decides. The next heartbeat finds out.
+        // Unknown: as after any other network failure, the lease decides, before the next upload or heartbeat.
+        leaseInDoubt = true
         handingOff = false
         periodicPaused = false
-        return true
+        return TakeBack.OURS
+    }
+
+    /** False when the lease turned out to be somebody else's. Throws while the cloud does not answer. */
+    private fun settleLease(): Boolean {
+        if (!leaseInDoubt) return true
+        return when (lease.tryAcquire(transports.get(), modsHash, mcVersion)) {
+            is AcquireResult.Acquired -> {
+                leaseInDoubt = false
+                true
+            }
+            is AcquireResult.HeldBy -> {
+                handleLeaseLost()
+                false
+            }
+            is AcquireResult.LostRace -> throw java.io.IOException("the lease changed meanwhile")
+        }
+    }
+
+    /**
+     * Waits until the next host has taken the lease. False when it is still free after [millis]: then nobody would
+     * ever upload the world. When the cloud does not answer, the other player's word (it has the world) counts.
+     */
+    fun awaitHandoffTaken(millis: Long): Boolean {
+        val until = System.nanoTime() + millis * 1_000_000
+        while (true) {
+            val holder = try {
+                when (val s = lease.status()) {
+                    is LeaseStatus.Alive -> s.lease.holder
+                    is LeaseStatus.Handoff -> s.lease.holder
+                    is LeaseStatus.Expired -> s.lease.holder
+                    else -> null
+                }?.id
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Could not read the lease of {}: {}", cloudId, e.message)
+                if (System.nanoTime() > until) return true
+                self.id
+            }
+            if (holder != null && holder != self.id) return true
+            if (System.nanoTime() > until) return false
+            Thread.sleep(500)
+        }
     }
 
     /** The other player has the lease and the world. This session ends without uploading. */

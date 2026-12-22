@@ -247,7 +247,9 @@ object PermaLanClient {
                 ActiveJoin.markInWorld()
             } else if (mc.level == null) {
                 val screen = mc.currentScreen
-                if (screen is DisconnectedScreen && active.inWorld) {
+                if (dev.permalan.handoff.HandoffSuccessor.undecided) {
+                    return
+                } else if (screen is DisconnectedScreen && active.inWorld) {
                     ActiveJoin.markPrompting()
                     JoinFlow.closeActiveP2p()
                     val hostClosed = dev.hopline.client.HoplineClient.lastDisconnectReasonKey ==

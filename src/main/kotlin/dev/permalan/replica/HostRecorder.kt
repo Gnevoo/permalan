@@ -4,9 +4,13 @@ import dev.permalan.PermaLan
 import dev.permalan.replica.gen.GenHooks
 import dev.permalan.replica.gen.GenTrace
 import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
+import java.nio.ByteBuffer
+import java.nio.file.Files
 import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.resources.ResourceKey
@@ -32,7 +36,10 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
 
     private val lock = Any()
     private var changed = IdentityHashMap<LevelChunk, Int2ObjectOpenHashMap<BlockState>>()
-    private var columns = LinkedHashMap<ColumnKey, CompoundTag>()
+    private var columns = LinkedHashMap<ColumnKey, CompoundTag?>()
+
+    /** Replica thread: the columns of entities and the like that have something stored, by folder. */
+    private val present = HashMap<String, LongOpenHashSet>()
     private val folders = HashMap<ResourceKey<Level>, String>()
 
     @Volatile
@@ -46,11 +53,13 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         RegionHooks.install(root, object : RegionHooks.Sink {
             override fun accepts(folder: String) = true
             override fun load(folder: String, x: Int, z: Int, tag: CompoundTag) = tag
-            override fun store(folder: String, x: Int, z: Int, tag: CompoundTag): CompoundTag {
+            override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?): CompoundTag? {
                 synchronized(lock) { columns[ColumnKey(folder, x, z)] = tag }
                 return tag
             }
         })
+        // After the hook: whatever was on its way to the disk before it is waited for, the rest comes through it.
+        post(::findStored)
         GenHooks.install(server, object : GenHooks.Listener {
             override fun begin(level: ServerLevel, x: Int, z: Int): GenTrace.Expected = GenTrace.Expected.NONE
             override fun end(level: ServerLevel, x: Int, z: Int, trace: GenTrace) {
@@ -77,7 +86,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     /** Hands over what has been collected. Once a second, and on the server thread before [mark] and at the end. */
     fun flush() {
         val blocks: Map<LevelChunk, Int2ObjectOpenHashMap<BlockState>>
-        val stored: Map<ColumnKey, CompoundTag>
+        val stored: Map<ColumnKey, CompoundTag?>
         synchronized(lock) {
             blocks = changed
             stored = columns
@@ -108,7 +117,24 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         return out
     }
 
-    private fun column(key: ColumnKey, tag: CompoundTag) {
+    private fun findStored() {
+        for ((folder, worker) in RegionHooks.workers(root)) {
+            if (isChunks(folder)) continue
+            worker.synchronize(false).join()
+            present[folder] = storedColumns(root.resolve(folder))
+        }
+    }
+
+    private fun column(key: ColumnKey, tag: CompoundTag?) {
+        val at = (key.x.toLong() shl 32) or (key.z.toLong() and 0xFFFFFFFFL)
+        if (tag == null) {
+            // Minecraft says so of every chunk without entities; only news when there was something before.
+            if (isChunks(key.folder) || present[key.folder]?.remove(at) == false) return
+            log.blob(key.toString(), null)
+            replica?.blob(key.toString(), null)
+            return
+        }
+        if (!isChunks(key.folder)) present[key.folder]?.add(at)
         val value = if (isChunks(key.folder)) {
             // Unfinished chunks are the successor's own business: nobody has seen them yet.
             if (!ChunkNbt.isFull(tag)) return
@@ -176,13 +202,17 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     /** Runs on the replica thread, after everything handed over before. */
     fun post(action: () -> Unit) {
         if (closed) return
-        thread.execute {
-            try {
-                action()
-            } catch (t: Throwable) {
-                PermaLan.LOG.error("Replica: host side failed", t)
-                failed?.invoke()
+        try {
+            thread.execute {
+                try {
+                    action()
+                } catch (t: Throwable) {
+                    PermaLan.LOG.error("Replica: host side failed", t)
+                    failed?.invoke()
+                }
             }
+        } catch (_: RejectedExecutionException) {
+            // Closed by another thread in this very moment.
         }
     }
 
@@ -210,6 +240,25 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     companion object {
         /** Prefix of the blobs that are files and not columns. */
         const val FILE = "f|"
+
+        /** From the headers of the region files: 4 KB of each one. */
+        internal fun storedColumns(folder: Path): LongOpenHashSet {
+            val out = LongOpenHashSet()
+            if (!Files.isDirectory(folder)) return out
+            val name = Regex("""r\.(-?\d+)\.(-?\d+)\.mca""")
+            Files.list(folder).use { s -> s.toList() }.forEach { file ->
+                val (rx, rz) = name.matchEntire(file.fileName.toString())?.destructured ?: return@forEach
+                val header = Files.newInputStream(file).use { it.readNBytes(4096) }
+                val offsets = ByteBuffer.wrap(header).asIntBuffer()
+                for (i in 0 until offsets.remaining()) {
+                    if (offsets[i] == 0) continue
+                    val x = (rx.toInt() shl 5) + (i and 31)
+                    val z = (rz.toInt() shl 5) + (i shr 5)
+                    out.add((x.toLong() shl 32) or (z.toLong() and 0xFFFFFFFFL))
+                }
+            }
+            return out
+        }
 
         fun isChunks(folder: String) = folder == "region" || folder.endsWith("/region")
 

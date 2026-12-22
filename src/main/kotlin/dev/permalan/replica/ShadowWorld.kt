@@ -40,8 +40,8 @@ class ShadowStore(private val root: Path) : RegionHooks.Sink {
 
     override fun accepts(folder: String) = HostRecorder.isChunks(folder)
 
-    override fun store(folder: String, x: Int, z: Int, tag: CompoundTag): CompoundTag {
-        if (!ChunkNbt.isFull(tag)) return tag
+    override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?): CompoundTag? {
+        if (tag == null || !ChunkNbt.isFull(tag)) return tag
         val key = ColumnKey(folder, x, z)
         return merged(key, tag).also { stored[key] = ChunkNbt.split(it) }
     }
@@ -198,6 +198,12 @@ class ShadowWorld(
     }
 
     /** A column as the host stored it. */
+    /** Nothing is left in a column of entities, for example because the only one has gone somewhere else. */
+    fun deleted(key: ColumnKey) {
+        if (HostRecorder.isChunks(key.folder)) return
+        RegionHooks.workers(root)[key.folder]?.let { w -> RegionHooks.direct { RegionHooks.delete(w, ChunkPos(key.x, key.z)) } }
+    }
+
     fun column(key: ColumnKey, value: ByteArray) {
         if (!HostRecorder.isChunks(key.folder)) {
             val worker = RegionHooks.workers(root)[key.folder]

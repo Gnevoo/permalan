@@ -89,7 +89,7 @@ class BlobSender(private val staticDictionary: ByteArray, private val memoryLimi
     }
 
     private fun remember(key: String, value: ByteArray) {
-        last[key] = value
+        last.put(key, value)?.let { totalSize -= it.size }
         totalSize += value.size
         val it = last.entries.iterator()
         while (totalSize > memoryLimit && it.hasNext()) {

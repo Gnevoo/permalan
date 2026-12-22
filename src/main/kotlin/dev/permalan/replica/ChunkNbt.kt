@@ -194,8 +194,11 @@ object ChunkNbt {
     /** Same text as BlockStateParser.serialize: the properties are in alphabetical order. */
     private fun stateName(tag: Tag): String {
         if (tag !is CompoundTag) return string(tag)
-        val name = string(tag.get("Name"))
-        val properties = tag.get("Properties") as? CompoundTag ?: return name
+        // Since 26.3 with other names, and a block in its ordinary state is only its id.
+        val name = string(tag.get("Name") ?: tag.get("id"))
+        // Never guess: two unreadable states would look the same.
+        if (name.isEmpty()) throw WireException("Unknown form of a block state: ${keys(tag)}")
+        val properties = (tag.get("Properties") ?: tag.get("properties")) as? CompoundTag ?: return name
         return keys(properties).sorted().joinToString(",", "$name[", "]") { it + "=" + string(properties.get(it)) }
     }
 

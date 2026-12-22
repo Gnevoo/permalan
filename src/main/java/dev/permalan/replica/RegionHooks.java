@@ -18,7 +18,7 @@ public final class RegionHooks {
         /** False: this world's own version of the folder is never written (entities of a world that does not tick). */
         boolean accepts(String folder);
 
-        /** What to store. May run on any thread. */
+        /** What to store; null when the column is now empty. May run on any thread. */
         CompoundTag store(String folder, int x, int z, CompoundTag tag);
 
         /** What Minecraft gets to see of a stored column; null for nothing. */
@@ -55,6 +55,14 @@ public final class RegionHooks {
         } finally {
             DIRECT.remove();
         }
+    }
+
+    /** Takes a column out of the file. */
+    public static java.util.concurrent.CompletableFuture<Void> delete(IOWorker worker, net.minecraft.world.level.ChunkPos pos) {
+        //? if >=1.21.2 {
+        /*return worker.store(pos, () -> null);
+        *///?} else
+        return worker.store(pos, null);
     }
 
     // ---- called by the mixin

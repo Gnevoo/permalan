@@ -124,7 +124,10 @@ class SuccessorReplica(
                 queue { it.lights(key, data) }
             }
             Msg.REHEARSE -> rehearse = true
-            Msg.DELETED -> input.utf().let { key -> if (key.startsWith(HostRecorder.FILE)) queue { files[key.substring(2)] = null } }
+            Msg.DELETED -> input.utf().let { key ->
+                if (key.startsWith(HostRecorder.FILE)) queue { files[key.substring(2)] = null }
+                else ColumnKey.parse(key).let { column -> queue { it.deleted(column) } }
+            }
             Msg.BLOB -> when (val r = blobs.decode(input.rest())) {
                 is BlobResult.NeedFull -> pipe.send(ByteOut().u8(Msg.NEED_BLOB).utf(r.key).toByteArray())
                 is BlobResult.Ok ->
@@ -194,7 +197,7 @@ class SuccessorReplica(
                     prepared = true
                 }
                 if (finish && work.isEmpty() && world.idle && world.verify() == 0) break
-                if (progress || (work.isEmpty() && world.backlog == 0)) {
+                if (progress || (work.isEmpty() && world.idle)) {
                     movedAt = System.nanoTime()
                 } else if (System.nanoTime() - movedAt > STUCK_NANOS) {
                     throw IllegalStateException("Nothing has moved for a minute with ${world.backlog} things to do")
