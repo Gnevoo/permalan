@@ -1,0 +1,102 @@
+package dev.permalan.compat
+
+import dev.permalan.PermaLan
+import java.util.AbstractMap
+import java.util.AbstractSet
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executor
+import java.util.concurrent.TimeUnit
+import java.util.function.Predicate
+import net.minecraft.client.Minecraft
+import net.minecraft.server.packs.resources.PreparableReloadListener
+import net.minecraft.server.packs.resources.Resource
+import net.minecraft.server.packs.resources.ResourceManager
+import net.minecraft.resources.ResourceLocation
+
+/**
+ * Cobblemon keeps its species, moves and the like once for the whole game. When the next host loads the world's data
+ * ahead, they are replaced while that player still plays with them as a guest: a PC opened just then found no species
+ * and the game crashed. So the game waits while a registry is replaced, but not while its files are read, which takes
+ * seconds: each registry lists its files, reads them one after the other and then replaces everything.
+ */
+object CobblemonAhead {
+    private const val OWNER = "com.cobblemon.mod."
+    private const val HITCH_MILLIS = 250L
+
+    /** Should Cobblemon itself need the game's thread meanwhile. */
+    private const val LONGEST_MILLIS = 2_000L
+
+    private val current = ThreadLocal<Turn>()
+
+    fun concerns(listener: PreparableReloadListener): Boolean = listener.javaClass.name.startsWith(OWNER)
+
+    fun resources(resources: ResourceManager): ResourceManager = Watched(resources)
+
+    fun executor(usual: Executor): Executor = Executor { task ->
+        usual.execute {
+            val turn = Turn()
+            current.set(turn)
+            try {
+                task.run()
+            } finally {
+                current.remove()
+                turn.end()
+                if (turn.longest > HITCH_MILLIS) PermaLan.LOG.info("Replica: Cobblemon's data held the game for {} ms", turn.longest)
+            }
+        }
+    }
+
+    private class Turn {
+        private var release: CountDownLatch? = null
+        private var since = 0L
+        var longest = 0L
+
+        fun begin() {
+            val mc = Minecraft.getInstance()
+            if (release != null || mc.isSameThread) return
+            val held = CountDownLatch(1)
+            val go = CountDownLatch(1)
+            release = go
+            mc.execute {
+                held.countDown()
+                go.await(LONGEST_MILLIS, TimeUnit.MILLISECONDS)
+            }
+            while (!held.await(200, TimeUnit.MILLISECONDS)) if (!mc.isRunning) break
+            since = System.nanoTime()
+        }
+
+        fun end() {
+            val r = release ?: return
+            release = null
+            r.countDown()
+            longest = maxOf(longest, (System.nanoTime() - since) / 1_000_000)
+        }
+    }
+
+    private class Watched(private val inner: ResourceManager) : ResourceManager by inner {
+        override fun listResources(path: String, filter: Predicate<ResourceLocation>): Map<ResourceLocation, Resource> {
+            val turn = current.get() ?: return inner.listResources(path, filter)
+            turn.end() // the registry before this one is done
+            return UntilRead(inner.listResources(path, filter), turn::begin)
+        }
+    }
+
+    /** Says when somebody has gone through all of it. */
+    private class UntilRead<K, V>(private val inner: Map<K, V>, private val read: () -> Unit) : AbstractMap<K, V>() {
+        override fun containsKey(key: K) = inner.containsKey(key)
+
+        override fun get(key: K): V? = inner[key]
+
+        override val entries: MutableSet<MutableMap.MutableEntry<K, V>> = object : AbstractSet<MutableMap.MutableEntry<K, V>>() {
+            override val size: Int get() = inner.size
+
+            override fun iterator(): MutableIterator<MutableMap.MutableEntry<K, V>> {
+                @Suppress("UNCHECKED_CAST")
+                val all = inner.entries.iterator() as MutableIterator<MutableMap.MutableEntry<K, V>>
+                return object : MutableIterator<MutableMap.MutableEntry<K, V>> by all {
+                    override fun hasNext(): Boolean = all.hasNext().also { if (!it) read() }
+                }
+            }
+        }
+    }
+}

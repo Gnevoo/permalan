@@ -35,6 +35,12 @@ object LinkMessages {
     /** Guest -> host, once after joining: [HostMods.encode]. */
     const val MODS = 10
 
+    /** Host -> everybody: the world stands still from now on (1) or goes on after all (0). */
+    const val HOLD = 11
+
+    /** Guest -> next host, once after joining: [Between.Spot]. */
+    const val SPOT = 12
+
     fun data(session: Int, fragment: ByteArray): ByteArray =
         ByteOut(fragment.size + 2).u8(DATA).u8(session).raw(fragment).toByteArray()
 

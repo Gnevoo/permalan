@@ -10,7 +10,12 @@ import java.io.IOException
 
 sealed class ModVerdict {
     object Ok : ModVerdict()
-    data class Warn(val title: Component, val lines: List<Component>) : ModVerdict()
+    data class Warn(
+        val title: Component,
+        val lines: List<Component>,
+        /** The same mods, in other versions. */
+        val onlyVersions: Boolean = false,
+    ) : ModVerdict()
     data class Block(
         val title: Component,
         val lines: List<Component>,
@@ -102,6 +107,7 @@ object ModCheck {
                     Component.translatable("permalan.mods.warn.changed", joined),
                     Component.translatable("permalan.mods.warn.changed_hint"),
                 ),
+                onlyVersions = true,
             )
         }
         return ModVerdict.Ok
@@ -137,7 +143,7 @@ object ModCheck {
             lines.add(Component.translatable("permalan.mods.warn.extra_hint"))
         }
         if (lines.isEmpty()) return ModVerdict.Ok
-        return ModVerdict.Warn(Component.translatable("permalan.mods.warn.title"), lines)
+        return ModVerdict.Warn(Component.translatable("permalan.mods.warn.title"), lines, onlyVersions = diff.extra.isEmpty())
     }
 
     private fun formatEntry(id: String, version: String): String =

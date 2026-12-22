@@ -1,6 +1,7 @@
 package dev.permalan.handoff
 
 import dev.hopline.compat.MessageScreen
+import dev.hopline.compat.currentScreen
 import dev.hopline.compat.isOwner
 import dev.hopline.compat.leaveWorld
 import dev.hopline.compat.show
@@ -280,7 +281,7 @@ object HandoffHost {
 
     enum class Stage { PREPARING, ROUTES, PASSING, DONE, FAILED }
 
-    class Leaving(val name: String, val quit: Boolean) {
+    class Leaving(val name: String, @Volatile var quit: Boolean) {
         @Volatile var stage = Stage.PREPARING
         @Volatile var cancelled = false
 
@@ -295,7 +296,14 @@ object HandoffHost {
      */
     @JvmStatic
     fun tryLeave(mc: Minecraft, quit: Boolean): Boolean {
-        leaving?.let { return it.stage != Stage.DONE && it.stage != Stage.FAILED }
+        leaving?.let {
+            if (it.stage == Stage.DONE || it.stage == Stage.FAILED) return false
+            if (quit) {
+                it.quit = true
+                QuietExit.hide(mc)
+            }
+            return true
+        }
         val server = mc.singleplayerServer ?: return false
         val p = peer ?: return false
         val r = recorder ?: return false
@@ -303,7 +311,7 @@ object HandoffHost {
         if (!p.live || p.gone != null || p.behind > MAX_BEHIND) return false
         val l = Leaving(p.name, quit)
         leaving = l
-        mc.show(HandoffLeaveScreen(l))
+        QuietExit.begin(mc, quit)
         Thread({ leave(mc, server, session, r, p, l) }, "PermaLAN-HandoffLeave").apply { isDaemon = true }.start()
         return true
     }
@@ -321,12 +329,18 @@ object HandoffHost {
         mc.execute {
             // A failed handoff leaves through the ordinary exit, which saves the world to the cloud.
             if (!done) server.execute { if (peer === p) drop(p, "the handoff did not finish") }
+            val next = QuietExit.end()
             if (l.quit) {
                 if (done) {
                     mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
                     PermaLanClient.allowStopNow()
+                } else {
+                    QuietExit.unhide(mc)
                 }
                 mc.stop()
+            } else if (done) {
+                mc.leaveWorld(next)
+                if (mc.currentScreen !== next) mc.show(next)
             } else {
                 mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
                 mc.show(TitleScreen()) // the screen of the upload to the cloud, if there is one, comes on top
@@ -362,8 +376,10 @@ object HandoffHost {
         l.stage = Stage.PASSING
         val frozenAt = System.nanoTime()
         server.submit {
+            putAway(server)
             l.frozen = true
             freeze(server, true)
+            hold(server, true)
             r.last { p.pipe.send(message(Msg.FINAL) { utf(head) }) }
         }.get(LAST_SAVE_MILLIS, TimeUnit.MILLISECONDS)
         PermaLan.LOG.info("Handoff: last changes collected in {} ms", ms(frozenAt))
@@ -383,6 +399,9 @@ object HandoffHost {
             if (session.cancelHandoff() != HostSession.TakeBack.THEIRS) return false
         }
         session.confirmHandoff()
+        // They stay in this world until the other one is open.
+        val end = System.nanoTime() + LINGER_MILLIS * 1_000_000
+        while (server.playerCount > 1 && System.nanoTime() < end) Thread.sleep(50)
         PermaLan.LOG.info("Handoff: done after {} ms", ms(t0))
         return true
     }
@@ -392,9 +411,28 @@ object HandoffHost {
         if (session.handedOff) return false
         if (session.cancelHandoff() == HostSession.TakeBack.THEIRS) return false
         l.frozen = false
-        server.execute { freeze(server, false) }
+        server.execute {
+            freeze(server, false)
+            hold(server, false)
+        }
         tell(server, p, LinkMessages.frame(LinkMessages.CANCEL, byteArrayOf()))
         return true
+    }
+
+    private fun hold(server: IntegratedServer, on: Boolean) {
+        val message = LinkMessages.frame(LinkMessages.HOLD, byteArrayOf(if (on) 1 else 0))
+        for (player in server.playerList.players) if (!isOwner(server, player)) Link.toGuest(player, message)
+    }
+
+    /**
+     * What a player holds with the mouse or has on a crafting grid is not saved with them: it goes back to the
+     * inventory, as when they leave.
+     */
+    private fun putAway(server: IntegratedServer) {
+        for (player in server.playerList.players) {
+            if (player.containerMenu !== player.inventoryMenu) player.closeContainer()
+            player.doCloseContainer()
+        }
     }
 
     /** To every guest but the successor. */
@@ -443,6 +481,7 @@ object HandoffHost {
     private const val LAST_SAVE_MILLIS = 30_000L
     private const val VERIFY_MILLIS = 20_000L
     private const val TAKEN_MILLIS = 30_000L
+    private const val LINGER_MILLIS = 40_000L
 
     /** Items of work. More than this cannot be done while the player waits. */
     private const val MAX_BEHIND = 2_000

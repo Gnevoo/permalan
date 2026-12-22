@@ -87,6 +87,15 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
             *///?} else
             2,
         )
+        loading.incrementAndGet()
+        try {
+            return load(init, here, cancelled)
+        } finally {
+            loading.decrementAndGet()
+        }
+    }
+
+    private fun load(init: WorldLoader.InitConfig, here: LinkedBlockingQueue<Runnable>, cancelled: () -> Boolean): Loaded {
         lateinit var stems: Registry<LevelStem>
         lateinit var worldgen: Worldgen
         val future: CompletableFuture<WorldStem> = WorldLoader.load(init, { ctx ->
@@ -142,6 +151,7 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
     override fun close() = access.close()
 
     companion object {
+        private val loading = java.util.concurrent.atomic.AtomicInteger()
         private val creating = ThreadLocal<Boolean>()
         private val shadows = java.util.Collections.synchronizedMap(java.util.WeakHashMap<net.minecraft.server.MinecraftServer, Boolean>())
         private val failures = java.util.Collections.synchronizedMap(java.util.WeakHashMap<net.minecraft.server.MinecraftServer, Throwable>())
@@ -149,6 +159,15 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
         /** A server that only repeats a world and never ticks. */
         @JvmStatic
         fun isShadow(server: net.minecraft.server.MinecraftServer): Boolean = creating.get() == true || shadows.containsKey(server)
+
+        /** Data that is loaded ahead belongs to the new world alone, except where a mod keeps it once for the whole game. */
+        @JvmStatic
+        fun applying(listener: net.minecraft.server.packs.resources.PreparableReloadListener, usual: java.util.concurrent.Executor): java.util.concurrent.Executor =
+            if (loading.get() > 0 && dev.permalan.compat.CobblemonAhead.concerns(listener)) dev.permalan.compat.CobblemonAhead.executor(usual) else usual
+
+        @JvmStatic
+        fun reading(listener: net.minecraft.server.packs.resources.PreparableReloadListener, usual: net.minecraft.server.packs.resources.ResourceManager): net.minecraft.server.packs.resources.ResourceManager =
+            if (loading.get() > 0 && dev.permalan.compat.CobblemonAhead.concerns(listener)) dev.permalan.compat.CobblemonAhead.resources(usual) else usual
 
         /** A chunk of a shadow world could not be generated: the copy is given up, the game goes on. */
         @JvmStatic

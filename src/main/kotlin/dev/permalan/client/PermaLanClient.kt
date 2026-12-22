@@ -23,7 +23,6 @@ import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
-import net.minecraft.util.HttpUtil
 import net.minecraft.world.level.storage.LevelResource
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
@@ -194,8 +193,10 @@ object PermaLanClient {
         }
         dev.permalan.handoff.PeerReporter.tick(mc)
         dev.permalan.handoff.HandoffTitle.tick(mc)
+        dev.permalan.handoff.QuietExit.tick(mc)
         dev.permalan.handoff.HandoffSuccessor.tick(mc)
         dev.permalan.compat.KeptJei.tick(mc)
+        dev.permalan.handoff.Between.tick(mc)
         val moving = dev.permalan.handoff.FastRejoin.tick(mc)
         dev.permalan.handoff.Curtain.tick(mc)
         if (moving) return
@@ -306,7 +307,7 @@ object PermaLanClient {
         pendingAutoPublishLevelId = null
         if (!server.isPublished) {
             try {
-                publishLan(server, server.defaultGameType, false, port ?: HttpUtil.getAvailablePort())
+                publishLan(server, server.defaultGameType, false, port ?: dev.permalan.util.GamePort.free())
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to auto-publish world '{}': {}", levelId, e.message)
             }

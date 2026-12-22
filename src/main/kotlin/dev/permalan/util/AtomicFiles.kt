@@ -43,6 +43,23 @@ object AtomicFiles {
     fun writeAtomic(target: Path, text: String) =
         writeAtomic(target) { tmp -> Files.writeString(tmp, text, StandardCharsets.UTF_8) }
 
+    /**
+     * Moves a folder. On Windows that fails for as long as any program looks into it, and an antivirus does with files
+     * that have just been written.
+     */
+    fun moveFolder(source: Path, target: Path, patienceMillis: Long = 15_000) {
+        val end = System.nanoTime() + patienceMillis * 1_000_000
+        while (true) {
+            try {
+                Files.move(source, target)
+                return
+            } catch (e: java.nio.file.FileSystemException) {
+                if (e is java.nio.file.FileAlreadyExistsException || e is java.nio.file.NoSuchFileException || System.nanoTime() > end) throw e
+                Thread.sleep(100)
+            }
+        }
+    }
+
     /** Deletes [root] and everything under it, deepest entries first. Does nothing if [root] does not exist. */
     fun deleteRecursively(root: Path) {
         if (!Files.exists(root)) return

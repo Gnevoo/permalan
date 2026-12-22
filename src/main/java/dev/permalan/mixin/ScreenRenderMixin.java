@@ -1,6 +1,7 @@
 package dev.permalan.mixin;
 
 import dev.permalan.client.SlowSaveHint;
+import dev.permalan.handoff.QuietExit;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import org.spongepowered.asm.mixin.Mixin;
@@ -29,5 +30,6 @@ public abstract class ScreenRenderMixin {
     private void permalan$onRender(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
     //?}
         SlowSaveHint.draw((Screen) (Object) this, guiGraphics);
+        QuietExit.draw((Screen) (Object) this, guiGraphics);
     }
 }

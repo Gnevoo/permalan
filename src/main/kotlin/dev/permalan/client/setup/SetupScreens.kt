@@ -53,7 +53,7 @@ fun finish(levelId: String) {
         // (PermaLanClient.onLanOpened) records the port and starts hosting with transports/P2P.
         // Starting the session without a LAN port would publish a lease with no way to join.
         try {
-            dev.hopline.compat.publishLan(server, server.defaultGameType, false, net.minecraft.util.HttpUtil.getAvailablePort())
+            dev.hopline.compat.publishLan(server, server.defaultGameType, false, dev.permalan.util.GamePort.free())
         } catch (e: Exception) {
             dev.permalan.PermaLan.LOG.warn("Failed to open world '{}' to LAN after setup: {}", levelId, e.message)
             HostController.startFor(server, levelId)

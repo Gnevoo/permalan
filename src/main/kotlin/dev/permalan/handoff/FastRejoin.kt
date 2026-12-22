@@ -64,13 +64,17 @@ object FastRejoin {
                 if (ActiveJoin.current() == null) cancel() // the player left
                 return false
             }
+            if (mc.level == null && !lost) { // by themselves, while the next host was opening the world
+                cancel()
+                return false
+            }
+            if (m.searchedSince == 0L) m.search(mc)
+            // Otherwise the player stays in the old world until the new one answers.
             if (lost) {
-                m.leave(mc, FastRejoinScreen(m), false)
-            } else if (!m.leaving) {
-                m.leaving = true
-                Curtain.before(mc, Component.translatable("permalan.handoff.moving", m.next.holder.name)) {
-                    if (move === m && m.leftAt == 0L) m.leave(mc, FastRejoinScreen(m), mc.level != null)
-                }
+                m.leave(mc, false)
+            } else if (m.waited() > GIVE_UP_MILLIS) {
+                cancel()
+                Between.end()
             }
             return m.leftAt != 0L
         }
@@ -99,8 +103,9 @@ object FastRejoin {
     class Move(val next: NextHost, val active: ActiveJoin.Session) {
         @Volatile var switched = false
         @Volatile var connecting = false
-        var leftAt = 0L
-        var leaving = false
+        @Volatile var leftAt = 0L
+        var searchedSince = 0L
+            private set
         @Volatile
         private var closed = false
 
@@ -113,15 +118,18 @@ object FastRejoin {
 
         fun elapsed() = (System.nanoTime() - leftAt) / 1_000_000
 
-        fun leave(mc: Minecraft, screen: FastRejoinScreen, playing: Boolean) {
+        fun waited() = (System.nanoTime() - searchedSince) / 1_000_000
+
+        fun leave(mc: Minecraft, playing: Boolean) {
             leftAt = System.nanoTime()
             if (playing) {
                 dev.permalan.compat.KeptJei.leaving()
-                mc.leaveWorld(screen)
+                Between.leaving(mc)
+                mc.leaveWorld(FastRejoinScreen(this))
             } else {
-                mc.show(screen)
+                Between.end()
+                mc.show(FastRejoinScreen(this))
             }
-            search(mc)
         }
 
         fun openTunnel() = Thread({
@@ -148,7 +156,12 @@ object FastRejoin {
         }, "PermaLAN-NextTunnel").apply { isDaemon = true }.start()
 
         /** Asks every address until the world answers, then connects. */
-        fun search(mc: Minecraft) = Thread({
+        fun search(mc: Minecraft) {
+            searchedSince = System.nanoTime()
+            Thread({ ask(mc) }, "PermaLAN-FastRejoin").apply { isDaemon = true }.start()
+        }
+
+        private fun ask(mc: Minecraft) {
             val direct = TransportConnector.allowed(next.transports).filter { it.type in DIRECT }
             while (!closed) {
                 val round = System.nanoTime()
@@ -157,31 +170,40 @@ object FastRejoin {
                 val viaTunnel = tunnel
                 val tunnelAnswers = viaTunnel?.let { CompletableFuture.supplyAsync { StatusPing.answers(it.host, it.port) } }
                 val found = answers.firstNotNullOfOrNull { runCatching { it.get(1_500, TimeUnit.MILLISECONDS) }.getOrNull() }
-                if (closed) return@Thread
-                if (found != null) return@Thread connect(mc, found.first, found.second, null)
+                if (closed) return
+                if (found != null) return connect(mc, found.first, found.second, null)
                 if (viaTunnel != null && runCatching { tunnelAnswers!!.get(1_500, TimeUnit.MILLISECONDS) }.getOrNull() == true) {
-                    return@Thread connect(mc, viaTunnel.host, viaTunnel.port, viaTunnel.closeable)
+                    return connect(mc, viaTunnel.host, viaTunnel.port, viaTunnel.closeable)
                 }
                 val rest = PROBE_MILLIS - (System.nanoTime() - round) / 1_000_000
                 if (rest > 0) Thread.sleep(rest)
             }
-        }, "PermaLAN-FastRejoin").apply { isDaemon = true }.start()
+        }
 
         private fun address(t: Transport) = TransportConnector.parseHostPort(t.addr, TransportConnector.DEFAULT_PORT)
 
         private fun connect(mc: Minecraft, host: String, port: Int, way: AutoCloseable?) {
-            PermaLan.LOG.info("Handoff: {} answers {} ms after leaving", next.holder.name, elapsed())
+            PermaLan.LOG.info("Handoff: {} answers after {} ms", next.holder.name, waited())
             mc.execute {
                 if (closed) return@execute
-                connecting = true
-                if (way != null) {
-                    tunnelUsed = true
-                    dev.hopline.join.ActiveTunnel.set(way)
-                } else {
-                    JoinFlow.closeActiveP2p()
+                if (leftAt != 0L) return@execute enter(mc, host, port, way)
+                Curtain.before(mc, Component.translatable("permalan.handoff.moving", next.holder.name)) {
+                    if (closed) return@before
+                    if (leftAt == 0L) leave(mc, mc.level != null)
+                    enter(mc, host, port, way)
                 }
-                JoinFlow.enterAsGuest(mc, null, host, port, active.worldName, active.cloudId, active.accountId, next.holder.id)
             }
+        }
+
+        private fun enter(mc: Minecraft, host: String, port: Int, way: AutoCloseable?) {
+            connecting = true
+            if (way != null) {
+                tunnelUsed = true
+                dev.hopline.join.ActiveTunnel.set(way)
+            } else {
+                JoinFlow.closeActiveP2p()
+            }
+            JoinFlow.enterAsGuest(mc, null, host, port, active.worldName, active.cloudId, active.accountId, next.holder.id)
         }
 
         /** Playing: what is still open and not needed goes. */

@@ -235,6 +235,7 @@ class HandoffScreen(
                                 hostFailureReported = true
                                 failWithComponent(mc, myAttempt, comp)
                             },
+                            playedBefore = true,
                         )) {
                             HostResult.Started -> true
                             else -> false
@@ -259,6 +260,7 @@ class HandoffScreen(
                             onFailure = { _ ->
                                 // Wait/retry within the 90s takeover window in case P2P transport is still starting.
                             },
+                            playedBefore = true,
                         )
                     },
                     rejoinImmediately = rejoinImmediately,

@@ -286,7 +286,7 @@ class BackupStore(val dir: Path, private val clock: () -> Long = System::current
         val baseName = "${sanitize(worldName)}$ANTERIOR_TAG-${stampOf(createdAt)}"
         val targetName = freeChildName(dir, baseName)
         val target = dir.resolve(targetName)
-        Files.move(oldWorldDir, target)
+        dev.permalan.util.AtomicFiles.moveFolder(oldWorldDir, target)
         try {
             Files.deleteIfExists(target.resolve("session.lock"))
         } catch (e: Exception) {

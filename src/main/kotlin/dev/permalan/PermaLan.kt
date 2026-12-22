@@ -128,6 +128,7 @@ object PermaLan {
         dev.permalan.handoff.HandoffHost.register()
         dev.permalan.handoff.HandoffSuccessor.register()
         dev.permalan.handoff.FastRejoin.register()
+        dev.permalan.handoff.Between.register()
     }
 
     fun modsHash(): String {

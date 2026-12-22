@@ -75,8 +75,9 @@ object JoinFlow {
         onFailure: (Component) -> Unit,
         /** Called instead of onFailure when the player stopped at the mod check (not a network failure). */
         onModsDeclined: ((Component) -> Unit)? = null,
+        playedBefore: Boolean = false,
     ): Boolean {
-        if (confirmMods(mc, backend, cloudId, forHost = false, isCancelled = isCancelled, onFailure = onModsDeclined ?: onFailure) == null) {
+        if (confirmMods(mc, backend, cloudId, forHost = false, playedBefore = playedBefore, isCancelled = isCancelled, onFailure = onModsDeclined ?: onFailure) == null) {
             return false
         }
         onStatus(Component.translatable("permalan.join.connecting", decision.holderName))
@@ -146,6 +147,7 @@ object JoinFlow {
         onBeforeOpen: () -> Unit = {},
         onFailure: (Component) -> Unit,
         onProgress: (Long, Long) -> Unit = { _, _ -> },
+        playedBefore: Boolean = false,
     ): HostResult {
         if (head == null) {
             onFailure(Component.translatable("permalan.join.empty_world"))
@@ -193,6 +195,7 @@ object JoinFlow {
             isCancelled = isCancelled,
             onFailure = onFailure,
             onBeforeConfirm = { publishClaimPhase(leaseManager, "confirming", null) },
+            playedBefore = playedBefore,
         )
         if (removeIds == null) {
             claimStop.set(true)
@@ -550,6 +553,8 @@ object JoinFlow {
         onFailure: (Component) -> Unit,
         /** Called on the worker thread right before a confirmation screen is shown to the player. */
         onBeforeConfirm: () -> Unit = {},
+        /** A moment ago, in this very world: other versions of its mods are no news and the others are waiting. */
+        playedBefore: Boolean = false,
     ): Set<String>? {
         val cloud = ModCheck.readCloud(backend, cloudId)
         // Client-only mods (minimaps, shaders, HUD…) never need to match, either way (B56).
@@ -559,6 +564,7 @@ object JoinFlow {
         val verdict = if (forHost) ModCheck.forHost(cloud?.mods, local, hidden) else ModCheck.forJoin(cloud?.mods, local, hidden)
         if (verdict is ModVerdict.Ok) return emptySet()
         PermaLan.LOG.info("Mod check ({}): {}", if (forHost) "host" else "join", verdict.javaClass.simpleName)
+        if (playedBefore && verdict is ModVerdict.Warn && verdict.onlyVersions) return emptySet()
         onBeforeConfirm()
         val removable = if (forHost && verdict is ModVerdict.Block) verdict.missingIds.toSet() else emptySet()
         // 0 = cancel, 1 = continue anyway (warnings), 2 = remove the missing mods (host block)

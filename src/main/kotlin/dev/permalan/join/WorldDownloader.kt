@@ -225,15 +225,15 @@ class WorldDownloader(
             val hadTarget = Files.exists(normalizedTarget)
             if (hadTarget) {
                 AtomicFiles.deleteRecursively(oldDir)
-                Files.move(normalizedTarget, oldDir)
+                AtomicFiles.moveFolder(normalizedTarget, oldDir)
             }
 
             try {
-                Files.move(tempDir, normalizedTarget)
+                AtomicFiles.moveFolder(tempDir, normalizedTarget)
             } catch (e: Exception) {
                 if (hadTarget && Files.exists(oldDir) && !Files.exists(normalizedTarget)) {
                     try {
-                        Files.move(oldDir, normalizedTarget)
+                        AtomicFiles.moveFolder(oldDir, normalizedTarget)
                     } catch (restoreError: Exception) {
                         e.addSuppressed(restoreError)
                     }

@@ -27,6 +27,7 @@ import dev.permalan.replica.Msg
 import dev.permalan.replica.SuccessorReplica
 import dev.permalan.replica.zipMessage
 import dev.permalan.util.AtomicFiles
+import dev.permalan.util.GamePort
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsApplier
 import dev.permalan.world.WorldSettingsStore
@@ -39,7 +40,6 @@ import java.util.concurrent.TimeUnit
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
-import net.minecraft.util.HttpUtil
 
 /**
  * The next host's side: keeps a copy of the world while playing as a guest and opens it when the host leaves. The copy
@@ -247,7 +247,7 @@ object HandoffSuccessor {
             val backend = backend ?: return
             replica?.prepare()
             settings = readSettings(backend)
-            val port = HttpUtil.getAvailablePort()
+            val port = GamePort.free()
             val key = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
             val p2p = P2pHost(StorageSignalStore(backend), offer.cloudId, port, key, useUpnp = true)
             val offered = try {
@@ -363,9 +363,10 @@ object HandoffSuccessor {
             }
             ActiveJoin.set(offer.cloudId, active.accountId, active.worldName, active.selfName, ActiveJoin.ROLE_HOST, self.id)
             HostController.prepared = routes
-            opening = Opening(levelId, routes?.port ?: HttpUtil.getAvailablePort(), settings)
+            opening = Opening(levelId, routes?.port ?: GamePort.free(), settings)
             PermaLanClient.requestAutoPublish(levelId)
             dev.permalan.compat.KeptJei.leaving()
+            Between.leaving(mc)
             mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening")))
             JoinFlow.closeActiveP2p()
             dev.permalan.compat.ModLeftovers.clear()
