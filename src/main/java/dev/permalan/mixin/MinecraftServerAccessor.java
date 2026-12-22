@@ -10,6 +10,12 @@ public interface MinecraftServerAccessor {
     @Accessor("storageSource")
     LevelStorageSource.LevelStorageAccess getStorageSource();
 
-    @org.spongepowered.asm.mixin.gen.Invoker("loadLevel")
-    void permalan$loadLevel();
+    /** The levels and nothing else: loading the area around the spawn point as well would generate chunks. */
+    //? if >=1.21.9 {
+    /*@org.spongepowered.asm.mixin.gen.Invoker("createLevels")
+    void permalan$createLevels();
+    *///?} else {
+    @org.spongepowered.asm.mixin.gen.Invoker("createLevels")
+    void permalan$createLevels(net.minecraft.server.level.progress.ChunkProgressListener listener);
+    //?}
 }

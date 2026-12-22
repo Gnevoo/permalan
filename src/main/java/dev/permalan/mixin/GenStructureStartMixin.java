@@ -19,10 +19,10 @@ public abstract class GenStructureStartMixin {
     private void permalan$placed(CallbackInfo ci) {
         if (!GenTrace.on()) return;
         //? if >=1.21.2 {
-        var id = GenTrace.level().registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(getStructure());
-        //?} else {
-        /*var id = GenTrace.level().registryAccess().registryOrThrow(Registries.STRUCTURE).getKey(getStructure());
-        *///?}
+        /*var id = GenTrace.level().registryAccess().lookupOrThrow(Registries.STRUCTURE).getKey(getStructure());
+        *///?} else {
+        var id = GenTrace.level().registryAccess().registryOrThrow(Registries.STRUCTURE).getKey(getStructure());
+        //?}
         GenTrace.mark("structure:" + id);
     }
 }

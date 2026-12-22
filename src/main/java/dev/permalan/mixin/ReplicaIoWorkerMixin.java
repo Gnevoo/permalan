@@ -39,19 +39,19 @@ public abstract class ReplicaIoWorkerMixin implements RegionHooks.Folder {
     }
 
     //? if >=1.21.2 {
-    @Inject(method = "store(Lnet/minecraft/world/level/ChunkPos;Ljava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;", at = @At("HEAD"), cancellable = true)
+    /*@Inject(method = "store(Lnet/minecraft/world/level/ChunkPos;Ljava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;", at = @At("HEAD"), cancellable = true)
     private void permalan$refuse(ChunkPos pos, Supplier<CompoundTag> data, CallbackInfoReturnable<CompletableFuture<Void>> cir) {
-    //?} else {
-    /*@Inject(method = "store", at = @At("HEAD"), cancellable = true)
+    *///?} else {
+    @Inject(method = "store", at = @At("HEAD"), cancellable = true)
     private void permalan$refuse(ChunkPos pos, CompoundTag data, CallbackInfoReturnable<CompletableFuture<Void>> cir) {
-    *///?}
+    //?}
         if (!RegionHooks.active()) return;
         RegionHooks.Sink sink = RegionHooks.sink(permalan$folder);
         if (sink != null && !sink.accepts(RegionHooks.name(permalan$folder))) cir.setReturnValue(CompletableFuture.completedFuture(null));
     }
 
     //? if >=1.21.2 {
-    @ModifyVariable(method = "store(Lnet/minecraft/world/level/ChunkPos;Ljava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;", at = @At("HEAD"), argsOnly = true)
+    /*@ModifyVariable(method = "store(Lnet/minecraft/world/level/ChunkPos;Ljava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;", at = @At("HEAD"), argsOnly = true)
     private Supplier<CompoundTag> permalan$store(Supplier<CompoundTag> data, ChunkPos pos) {
         if (!RegionHooks.active()) return data;
         RegionHooks.Sink sink = RegionHooks.sink(permalan$folder);
@@ -62,14 +62,14 @@ public abstract class ReplicaIoWorkerMixin implements RegionHooks.Folder {
             return tag == null ? null : sink.store(folder, permalan$x(pos), permalan$z(pos), tag);
         };
     }
-    //?} else {
-    /*@ModifyVariable(method = "store", at = @At("HEAD"), argsOnly = true)
+    *///?} else {
+    @ModifyVariable(method = "store", at = @At("HEAD"), argsOnly = true)
     private CompoundTag permalan$store(CompoundTag tag, ChunkPos pos) {
         if (tag == null || !RegionHooks.active()) return tag;
         RegionHooks.Sink sink = RegionHooks.sink(permalan$folder);
         return sink == null ? tag : sink.store(RegionHooks.name(permalan$folder), permalan$x(pos), permalan$z(pos), tag);
     }
-    *///?}
+    //?}
 
     @Inject(method = "loadAsync", at = @At("RETURN"), cancellable = true)
     private void permalan$load(ChunkPos pos, CallbackInfoReturnable<CompletableFuture<Optional<CompoundTag>>> cir) {

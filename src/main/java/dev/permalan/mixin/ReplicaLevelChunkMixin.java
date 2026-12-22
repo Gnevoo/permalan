@@ -13,12 +13,12 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(LevelChunk.class)
 public abstract class ReplicaLevelChunkMixin {
     //? if >=1.21.5 {
-    @Inject(method = "setBlockState", at = @At("RETURN"))
-    private void permalan$changed(BlockPos pos, BlockState state, int flags, CallbackInfoReturnable<BlockState> cir) {
-    //?} else {
     /*@Inject(method = "setBlockState", at = @At("RETURN"))
+    private void permalan$changed(BlockPos pos, BlockState state, int flags, CallbackInfoReturnable<BlockState> cir) {
+    *///?} else {
+    @Inject(method = "setBlockState", at = @At("RETURN"))
     private void permalan$changed(BlockPos pos, BlockState state, boolean moving, CallbackInfoReturnable<BlockState> cir) {
-    *///?}
+    //?}
         BlockHook.Listener listener = BlockHook.listener;
         if (listener == null || cir.getReturnValue() == null) return;
         LevelChunk self = (LevelChunk) (Object) this;

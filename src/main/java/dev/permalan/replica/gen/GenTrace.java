@@ -94,10 +94,10 @@ public final class GenTrace {
         this.expected = expected;
         this.recording = expected == Expected.NONE;
         //? if >=1.21.2 {
-        minSection = level.getMinSectionY();
-        //?} else {
-        /*minSection = level.getMinSection();
-        *///?}
+        /*minSection = level.getMinSectionY();
+        *///?} else {
+        minSection = level.getMinSection();
+        //?}
         for (int i = 0; i < 9; i++) {
             LevelChunkSection[] s = level.getChunk(cx + i % 3 - 1, cz + i / 3 - 1).getSections();
             for (int y = 0; y < s.length; y++) index.put(s[y], i << 8 | y);

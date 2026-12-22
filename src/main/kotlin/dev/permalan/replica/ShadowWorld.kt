@@ -14,7 +14,10 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.ChunkPos
 import net.minecraft.world.level.chunk.LevelChunk
+//? if >=1.20.5 {
 import net.minecraft.world.level.chunk.status.ChunkStatus
+//?} else
+//import net.minecraft.world.level.chunk.ChunkStatus
 import net.minecraft.world.level.levelgen.Heightmap
 import java.nio.file.Path
 
@@ -248,8 +251,24 @@ class ShadowWorld(
     }
 
     private fun settledLight(): CompletableFuture<*> = CompletableFuture.allOf(
-        *levels.values.map { it.chunkSource.lightEngine.waitForPendingTasks(0, 0) }.toTypedArray(),
+        *levels.values.map { settled(it.chunkSource.lightEngine) }.toTypedArray(),
     )
+
+    private fun settled(engine: net.minecraft.server.level.ThreadedLevelLightEngine): CompletableFuture<*> {
+        //? if >=1.20.2 {
+        return engine.waitForPendingTasks(0, 0)
+        //?} else {
+        /*// A marker comes before the light of its own round is spread, so the second one is behind all that was waiting.
+        val first = LightMarker()
+        engine.setLightEnabled(first, false)
+        return first.reached.thenCompose {
+            val second = LightMarker()
+            engine.setLightEnabled(second, false)
+            engine.tryScheduleUpdate()
+            second.reached
+        }
+        *///?}
+    }
 
     private fun request(level: ServerLevel, x: Int, z: Int, status: ChunkStatus): CompletableFuture<*> =
         (level.chunkSource as ServerChunkCacheAccessor).`permalan$request`(x, z, status, true)
@@ -365,7 +384,10 @@ class ShadowWorld(
     }
 
     private fun touched(key: ColumnKey, chunk: LevelChunk) {
-        chunk.markUnsaved()
+        //? if >=1.21.2 {
+        /*chunk.markUnsaved()
+        *///?} else
+        chunk.setUnsaved(true)
         store.stored.remove(key)
         dirty[key] = chunk
     }

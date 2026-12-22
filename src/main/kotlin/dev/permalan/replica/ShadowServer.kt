@@ -14,8 +14,17 @@ import net.minecraft.server.WorldStem
 import net.minecraft.server.packs.repository.PackRepository
 import net.minecraft.server.packs.repository.ServerPacksSource
 import net.minecraft.Util
+//? if >=1.20.5 {
+import net.minecraft.world.level.chunk.status.ChunkStatus
+//?} else
+//import net.minecraft.world.level.chunk.ChunkStatus
 import net.minecraft.world.level.dimension.LevelStem
 import net.minecraft.world.level.storage.LevelStorageSource
+
+//? if >=1.21.2 {
+/*private typealias Worldgen = HolderLookup.Provider
+*///?} else
+private typealias Worldgen = net.minecraft.core.RegistryAccess.Frozen
 
 /** What it takes to open a world without the game's loading screen: a server for the shadow, or data loaded ahead. */
 class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
@@ -23,30 +32,75 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
     val packs: PackRepository = ServerPacksSource.createPackRepository(access)
 
     /** Registries for one server. They cannot be shared: some mods change them once per server and refuse a second time. */
-    inner class Loaded(val stem: WorldStem, private val stems: Registry<LevelStem>, private val worldgen: HolderLookup.Provider) {
+    inner class Loaded(val stem: WorldStem, private val stems: Registry<LevelStem>, private val worldgen: Worldgen) {
         /** The same data with the world's settings as level.dat has them now. */
         fun refreshed(): WorldStem {
-            val data = LevelStorageSource.getLevelDataAndDimensions(access.dataTag, stem.worldData().dataConfiguration, stems, worldgen)
-            return WorldStem(stem.resourceManager(), stem.dataPackResources(), stem.registries(), data.worldData())
+            val data = read(stem.data().dataConfiguration, stems, worldgen).settings
+            return WorldStem(stem.resourceManager(), stem.dataPackResources(), stem.registries(), data)
         }
     }
 
+    private class Settings(
+        //? if >=26.1 {
+        /*val settings: net.minecraft.world.level.storage.LevelDataAndDimensions.WorldDataAndGenSettings,
+        *///?} else
+        val settings: net.minecraft.world.level.storage.WorldData,
+        val dimensions: net.minecraft.core.RegistryAccess.Frozen,
+    )
+
+    private fun WorldStem.data(): net.minecraft.world.level.storage.WorldData =
+        //? if >=26.1 {
+        /*worldDataAndGenSettings().data()
+        *///?} else
+        worldData()
+
+    /** level.dat as it is now. */
+    private fun read(packs: net.minecraft.world.level.WorldDataConfiguration, stems: Registry<LevelStem>, worldgen: Worldgen): Settings {
+        //? if >=26.1 {
+        /*val d = LevelStorageSource.getLevelDataAndDimensions(access, access.getUnfixedDataTag(false), packs, stems, worldgen)
+        return Settings(d.worldDataAndGenSettings(), d.dimensions().dimensionsRegistryAccess())
+        *///?} else if >=1.20.5 {
+        val d = LevelStorageSource.getLevelDataAndDimensions(access.dataTag, packs, stems, worldgen)
+        return Settings(d.worldData(), d.dimensions().dimensionsRegistryAccess())
+        //?} else {
+        /*val ops = net.minecraft.resources.RegistryOps.create(net.minecraft.nbt.NbtOps.INSTANCE, worldgen)
+        val d = access.getDataTag(ops, packs, stems, worldgen.allRegistriesLifecycle()) ?: throw java.io.IOException("level.dat cannot be read")
+        return Settings(d.first, d.second.dimensionsRegistryAccess())
+        *///?}
+    }
+
+    private fun packConfig(): WorldLoader.PackConfig =
+        //? if >=26.1 {
+        /*LevelStorageSource.getPackConfig(access.getUnfixedDataTag(false), packs, false)
+        *///?} else if >=1.20.5 {
+        LevelStorageSource.getPackConfig(access.dataTag, packs, false)
+        //?} else
+        //WorldLoader.PackConfig(packs, access.dataConfiguration ?: throw java.io.IOException("level.dat cannot be read"), false, false)
+
     /** Blocks this thread, and does on it what Minecraft would do on the render thread, so the game does not stutter. */
     fun load(): Loaded {
-        val data = access.dataTag
         val here = LinkedBlockingQueue<Runnable>()
         val init = WorldLoader.InitConfig(
-            LevelStorageSource.getPackConfig(data, packs, false),
+            packConfig(),
             Commands.CommandSelection.INTEGRATED,
-            net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER,
+            //? if >=1.21.11 {
+            /*net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER,
+            *///?} else
+            2,
         )
         lateinit var stems: Registry<LevelStem>
-        lateinit var worldgen: HolderLookup.Provider
+        lateinit var worldgen: Worldgen
         val future: CompletableFuture<WorldStem> = WorldLoader.load(init, { ctx ->
-            stems = ctx.datapackDimensions().lookupOrThrow(Registries.LEVEL_STEM)
+            //? if >=1.21.2 {
+            /*stems = ctx.datapackDimensions().lookupOrThrow(Registries.LEVEL_STEM)
+            *///?} else
+            stems = ctx.datapackDimensions().registryOrThrow(Registries.LEVEL_STEM)
+            //? if >=26.3 {
+            /*worldgen = ctx.datapackWorldRegistries()
+            *///?} else
             worldgen = ctx.datapackWorldgen()
-            val d = LevelStorageSource.getLevelDataAndDimensions(data, ctx.dataConfiguration(), stems, worldgen)
-            WorldLoader.DataLoadOutput(d.worldData(), d.dimensions().dimensionsRegistryAccess())
+            val d = read(ctx.dataConfiguration(), stems, worldgen)
+            WorldLoader.DataLoadOutput(d.settings, d.dimensions)
         }, ::WorldStem, Util.backgroundExecutor(), { here.add(it) })
         while (!future.isDone) here.poll(20, TimeUnit.MILLISECONDS)?.run()
         return Loaded(future.join(), stems, worldgen)
@@ -56,11 +110,26 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
     fun open(loaded: Loaded): IntegratedServer {
         creating.set(true)
         try {
+            //? if >=1.21.9 {
+            /*val progress = net.minecraft.server.level.progress.LoggingLevelLoadListener.forSingleplayer()
             val server = IntegratedServer(
-                Thread.currentThread(), mc, access, packs, loaded.stem, mc.services(),
-                net.minecraft.server.level.progress.LoggingLevelLoadListener.forSingleplayer(),
+                Thread.currentThread(), mc, access, packs, loaded.stem,
+                //? if >=26.1
+                //java.util.Optional.empty(),
+                mc.services(), progress,
             )
-            (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$loadLevel`()
+            (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$createLevels`()
+            *///?} else {
+            val services = net.minecraft.server.Services.create((mc as dev.permalan.mixin.MinecraftAuthAccessor).`permalan$authentication`(), mc.gameDirectory)
+            val progress = object : net.minecraft.server.level.progress.ChunkProgressListener {
+                override fun updateSpawnPos(center: net.minecraft.world.level.ChunkPos) = Unit
+                override fun onStatusChange(pos: net.minecraft.world.level.ChunkPos, status: ChunkStatus?) = Unit
+                override fun start() = Unit
+                override fun stop() = Unit
+            }
+            val server = IntegratedServer(Thread.currentThread(), mc, access, packs, loaded.stem, services) { progress }
+            (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$createLevels`(progress)
+            //?}
             return server
         } finally {
             creating.remove()

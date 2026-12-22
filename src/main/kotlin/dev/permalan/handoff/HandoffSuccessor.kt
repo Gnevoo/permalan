@@ -339,7 +339,12 @@ object HandoffSuccessor {
             mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening")))
             JoinFlow.closeActiveP2p()
             PermaLan.LOG.info("Handoff: left the previous host after {} ms", (System.nanoTime() - t0) / 1_000_000)
+            //? if >=26.1 {
+            /*mc.doWorldLoad(world.server.access, world.server.packs, world.stem, java.util.Optional.empty(), false)
+            *///?} else if >=1.20.5 {
             mc.doWorldLoad(world.server.access, world.server.packs, world.stem, false)
+            //?} else
+            //mc.doWorldLoad(levelId, world.server.access, world.server.packs, world.stem, false)
             PermaLan.LOG.info("Handoff: world open after {} ms", (System.nanoTime() - t0) / 1_000_000)
         }
 

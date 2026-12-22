@@ -42,10 +42,10 @@ public abstract class GenPlacedFeatureMixin {
     @Unique
     private static void permalan$mark(PlacedFeature feature) {
         //? if >=1.21.2 {
-        var id = GenTrace.level().registryAccess().lookupOrThrow(Registries.PLACED_FEATURE).getKey(feature);
-        //?} else {
-        /*var id = GenTrace.level().registryAccess().registryOrThrow(Registries.PLACED_FEATURE).getKey(feature);
-        *///?}
+        /*var id = GenTrace.level().registryAccess().lookupOrThrow(Registries.PLACED_FEATURE).getKey(feature);
+        *///?} else {
+        var id = GenTrace.level().registryAccess().registryOrThrow(Registries.PLACED_FEATURE).getKey(feature);
+        //?}
         // Mods place features that are not in the registry; the class is the best name for them.
         GenTrace.mark(id == null ? "?" + feature.feature().value().getClass().getName() : id.toString());
     }

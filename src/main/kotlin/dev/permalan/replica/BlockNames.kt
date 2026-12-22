@@ -11,10 +11,10 @@ object BlockNames {
 
     fun parse(name: String): BlockState = states[name] ?: try {
         //? if >=1.21.2 {
-        BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, name, false).blockState()
-        //?} else {
-        /*BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), name, false).blockState()
-        *///?}
+        /*BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, name, false).blockState()
+        *///?} else {
+        BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK.asLookup(), name, false).blockState()
+        //?}
     } catch (e: com.mojang.brigadier.exceptions.CommandSyntaxException) {
         throw WireException("Unknown block $name")
     }.also { states[name] = it }

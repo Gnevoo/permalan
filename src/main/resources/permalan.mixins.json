@@ -5,6 +5,7 @@
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
     "ChunkMapAccessor",
+    "LightMarkerMixin",
     "ServerChunkCacheAccessor",
     "GenChunkGeneratorMixin",
     "GenLevelChunkSectionMixin",
@@ -16,6 +17,7 @@
     "ReplicaLevelChunkMixin"
   ],
   "client": [
+    "MinecraftAuthAccessor",
     "ChatPublishLineMixin",
     "LevelStorageSourceMixin",
     "SelectWorldScreenMixin",

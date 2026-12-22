@@ -203,22 +203,22 @@ object ChunkNbt {
 
     private fun keys(tag: CompoundTag): Set<String> =
         //? if >=1.21.5 {
-        tag.keySet()
-        //?} else {
-        /*tag.allKeys
-        *///?}
+        /*tag.keySet()
+        *///?} else {
+        tag.allKeys
+        //?}
 
     private fun string(tag: Tag?): String =
         //? if >=1.21.5 {
-        (tag as? StringTag)?.value() ?: ""
-        //?} else {
-        /*(tag as? StringTag)?.asString ?: ""
-        *///?}
+        /*(tag as? StringTag)?.value() ?: ""
+        *///?} else {
+        (tag as? StringTag)?.asString ?: ""
+        //?}
 
     private fun int(tag: NumericTag): Int =
         //? if >=1.21.5 {
-        tag.intValue()
-        //?} else {
-        /*tag.asInt
-        *///?}
+        /*tag.intValue()
+        *///?} else {
+        tag.asInt
+        //?}
 }
