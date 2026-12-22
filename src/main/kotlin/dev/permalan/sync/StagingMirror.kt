@@ -141,6 +141,9 @@ object StagingMirror {
         }
         // Make sure an incomplete copy can never look current next time.
         Files.deleteIfExists(dst)
-        throw java.io.IOException("World file kept changing while copying: $rel")
+        throw SlowDiskException(
+            SlowDiskException.Stage.COPY, 0L,
+            "World file kept changing while copying: $rel (Minecraft was still writing it; slow disk?)",
+        )
     }
 }

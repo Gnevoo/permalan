@@ -18,6 +18,9 @@ import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.host.HostEvent
 import dev.permalan.host.HostSession
+import dev.permalan.host.LiveWorldCopy
+import dev.permalan.host.ServerStallWatch
+import dev.permalan.host.SyncSkippedException
 import dev.permalan.invite.InviteCodec
 import dev.permalan.lease.Holder
 import dev.permalan.lease.Transport
@@ -28,6 +31,7 @@ import dev.hopline.skins.SkinService
 import dev.permalan.cloud.CloudPlayerDataStore
 import dev.permalan.world.toSkinSettings
 import dev.permalan.sync.StagingMirror
+import dev.permalan.sync.WorldSettle
 import dev.hopline.transport.HostTransports
 import net.minecraft.ChatFormatting
 import net.minecraft.SharedConstants
@@ -45,6 +49,8 @@ import java.net.InetSocketAddress
 import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -76,6 +82,19 @@ object HostController {
     private const val KOFI_URL = "https://ko-fi.com/lxgnzlz05"
     private val lock = Any()
     private val ignoringOwnSave = ThreadLocal.withInitial { false }
+    private const val STALL_CHECK_INTERVAL_MILLIS = 1_000L
+
+    /** Per hosted server (1.3.2): the live world copier and the Server thread stall watch. */
+    private class ServerHelpers(
+        val server: IntegratedServer,
+        val liveCopy: LiveWorldCopy,
+        val stallWatchExec: ScheduledExecutorService,
+    ) {
+        @Volatile var stopping: Boolean = false
+    }
+
+    @Volatile
+    private var helpers: ServerHelpers? = null
 
     private var currentServer: IntegratedServer? = null
     private var currentLevelId: String? = null
@@ -171,6 +190,7 @@ object HostController {
         val worldName = server.worldData.levelName.ifBlank { levelId }
         val firstUpload = AtomicBoolean(true)
         val consecutiveErrors = AtomicInteger(0)
+        val liveCopy = startServerHelpers(server, worldDir).liveCopy
 
         val session = HostSession(
             backend = backend,
@@ -179,7 +199,7 @@ object HostController {
             modsHash = modsHash,
             mcVersion = mcVersion,
             cacheDir = cacheDir,
-            prepareStaging = { staging, freshSave -> prepareStaging(server, worldDir, staging, freshSave) },
+            prepareStaging = { staging, freshSave -> prepareStaging(server, worldDir, liveCopy, staging, freshSave) },
             events = { event -> handleEvent(event, firstUpload, consecutiveErrors, levelId, worldName) },
             modList = PermaLan.worldModList(),
             uploadIntervalMillis = uploadIntervalMillis(mc, cloudId),
@@ -488,10 +508,19 @@ object HostController {
 
     @JvmStatic
     fun onServerStopping(server: IntegratedServer) {
+        // Runs on the Server thread at the start of stopServer(). First of all, the shutdown save must
+        // never find chunk saving paused by a copy still in progress (its resume task may never run now).
+        helpers?.takeIf { it.server === server }?.let {
+            it.stopping = true
+            it.liveCopy.resumeNowOnServerThread()
+        }
         val active = synchronized(lock) {
             currentServer === server && (currentSession?.active == true || starting)
         }
         if (!active) return
+        // From here on only the final upload, after stopServer() has written everything, may copy the
+        // world: automatic uploads raced the slow shutdown save in the Xtroz98 log.
+        synchronized(lock) { currentSession }?.pausePeriodicUploads()
         val playerList = server.playerListOrNull ?: return
         val hasGuests = playerList.players.any { !isOwner(server, it) }
         if (hasGuests) {
@@ -512,6 +541,7 @@ object HostController {
     }
 
     fun onServerStopped(server: IntegratedServer) {
+        stopServerHelpers(server)
         val (sessionToStop, transportsToStop, p2pToStop) = synchronized(lock) {
             if (currentServer !== server) return
             val session = currentSession
@@ -662,7 +692,8 @@ object HostController {
         } ?: return false
 
         Thread({
-            session.syncNow()
+            // Never queues behind a running upload (1.3.2).
+            session.syncIfIdle()
         }, "PermaLAN-Sync").apply { isDaemon = true }.start()
         return true
     }
@@ -672,37 +703,107 @@ object HostController {
         for (w in stats.warnings) PermaLan.LOG.warn("World snapshot: {}", w)
     }
 
-    private fun prepareStaging(server: IntegratedServer, worldDir: Path, staging: Path, freshSave: Boolean) {
-        if (!server.isRunning) {
-            logMirrorWarnings(StagingMirror.mirror(worldDir, staging))
-            return
-        }
-        val previousNoSave = IdentityHashMap<ServerLevel, Boolean>()
-        server.submit {
-            if (!freshSave) {
+    /**
+     * Starts the live copier and the stall watch for [server], replacing those of an earlier start.
+     * The watch only reads the tick counter and, during a stall, the Server thread's stack.
+     */
+    private fun startServerHelpers(server: IntegratedServer, worldDir: Path): ServerHelpers {
+        helpers?.let { if (it.server === server) return it else it.stallWatchExec.shutdownNow() }
+        val liveCopy = LiveWorldCopy(
+            runOnServer = { r -> server.submit(r) },
+            // Non-flushing, like vanilla autosave: chunks go to Minecraft's IO worker and the Server
+            // thread carries on; a flushing save waited 7 min for a slow disk on the Server thread.
+            saveWorld = {
                 ignoringOwnSave.set(true)
                 try {
-                    server.saveEverything(true, true, true)
+                    server.saveEverything(true, false, false)
                 } finally {
                     ignoringOwnSave.set(false)
                 }
-            }
-            for (level in server.allLevels) {
-                previousNoSave[level] = level.noSave
-                level.noSave = true
-            }
-        }.get(15, java.util.concurrent.TimeUnit.SECONDS)
-        try {
-            logMirrorWarnings(StagingMirror.mirror(worldDir, staging))
-        } finally {
-            if (previousNoSave.isNotEmpty() && server.isRunning) {
-                server.submit {
-                    for ((level, prev) in previousNoSave) {
-                        level.noSave = prev
-                    }
-                }.get(15, java.util.concurrent.TimeUnit.SECONDS)
-            }
+            },
+            pauseSaving = {
+                val previous = IdentityHashMap<ServerLevel, Boolean>()
+                for (level in server.allLevels) {
+                    previous[level] = level.noSave
+                    level.noSave = true
+                }
+                val resume: () -> Unit = {
+                    for ((level, prev) in previous) level.noSave = prev
+                }
+                resume
+            },
+            settle = {
+                WorldSettle(
+                    lastWrite = { WorldSettle.scan(worldDir) },
+                    // Stop waiting once the server stops: its own save keeps the files busy, and the
+                    // final upload (which waits for this sync's lock) copies them afterwards.
+                    cancelled = { helpers.let { it == null || it.server !== server || it.stopping } },
+                ).await()
+            },
+        )
+        val exec = Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "PermaLAN-StallWatch").apply { isDaemon = true }
         }
+        val h = ServerHelpers(server, liveCopy, exec)
+        val watch = ServerStallWatch(
+            tickCount = { server.tickCount },
+            paused = { Minecraft.getInstance().isPaused },
+            permalanOnServerThread = { permalanOnServerThread(server, liveCopy) },
+            warn = { msg ->
+                PermaLan.LOG.warn(if (h.stopping) "$msg (the server is stopping and saving the world)" else msg)
+            },
+        )
+        exec.scheduleWithFixedDelay(
+            { runCatching { watch.check() } },
+            STALL_CHECK_INTERVAL_MILLIS,
+            STALL_CHECK_INTERVAL_MILLIS,
+            TimeUnit.MILLISECONDS,
+        )
+        helpers = h
+        return h
+    }
+
+    private fun stopServerHelpers(server: IntegratedServer) {
+        val h = helpers ?: return
+        if (h.server !== server) return
+        h.stallWatchExec.shutdownNow()
+        helpers = null
+    }
+
+    /** What PermaLAN is doing on the Server thread right now, or null: its save task or any PermaLAN frame. */
+    private fun permalanOnServerThread(server: IntegratedServer, liveCopy: LiveWorldCopy): String? {
+        if (liveCopy.serverTaskRunning()) return "its world save for the cloud copy"
+        val frame = try {
+            server.runningThread.stackTrace.firstOrNull { it.className.startsWith("dev.permalan.") }
+        } catch (_: Exception) {
+            null
+        }
+        return frame?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+    }
+
+    private fun prepareStaging(
+        server: IntegratedServer,
+        worldDir: Path,
+        liveCopy: LiveWorldCopy,
+        staging: Path,
+        freshSave: Boolean,
+    ) {
+        if (!server.isRunning) {
+            // Halted, but stopServer() may still be writing the world (minutes on a slow disk): only the
+            // final upload, which starts once the server has stopped, may copy the files.
+            if (synchronized(lock) { currentServer === server }) {
+                throw SyncSkippedException("the world is being saved for exit")
+            }
+            logMirrorWarnings(StagingMirror.mirror(worldDir, staging))
+            return
+        }
+        val t = liveCopy.take(freshSave) {
+            logMirrorWarnings(StagingMirror.mirror(worldDir, staging))
+        }
+        PermaLan.LOG.info(
+            "World snapshot: save {} ms, waiting for the disk {} ms, copy {} ms",
+            t.saveMillis, t.settleMillis, t.copyMillis,
+        )
     }
 
     private fun handleEvent(
@@ -837,6 +938,18 @@ object HostController {
                     }
                     PermaLan.LOG.warn("Mod mismatch warning: extra={}, changed={}", diff.extra, diff.changed)
                     // No chat line: the player already confirmed this on ModMismatchScreen before opening.
+                }
+            }
+            is HostEvent.SlowDisk -> {
+                // Once per session, in plain words: the interval grew so the game stays smooth.
+                if (!exiting) {
+                    showChat(Component.translatable("permalan.host.slow_disk", event.intervalMinutes))
+                }
+            }
+            is HostEvent.Skipped -> {
+                syncing = false
+                if (!exiting) {
+                    CloudIndicator.done()
                 }
             }
             is HostEvent.Error -> {

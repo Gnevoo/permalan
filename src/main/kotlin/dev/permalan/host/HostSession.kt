@@ -19,6 +19,7 @@ import dev.permalan.sync.PackCompactor
 import dev.permalan.sync.PackWriter
 import dev.permalan.sync.SnapshotBuilder
 import dev.permalan.sync.SnapshotResult
+import dev.permalan.sync.SlowDiskException
 import dev.permalan.sync.SnapshotStats
 import dev.permalan.util.AtomicFiles
 import java.io.IOException
@@ -52,7 +53,14 @@ sealed class HostEvent {
     data class ModsMismatch(val diff: ModDiff) : HostEvent()
     object LeaseLost : HostEvent()
     data class Error(val message: String) : HostEvent()
+    /** Sent once per session, the first time the disk turns out to be slow: uploads now wait [intervalMinutes]. */
+    data class SlowDisk(val intervalMinutes: Long) : HostEvent()
+    /** A sync that started was dropped without uploading (the server is stopping); not a failure. */
+    data class Skipped(val reason: String) : HostEvent()
 }
+
+/** Thrown by `prepareStaging` when this sync must not copy the world now (the server is stopping). */
+class SyncSkippedException(message: String) : Exception(message)
 
 class HostSession(
     private val backend: StorageBackend,
@@ -116,6 +124,17 @@ class HostSession(
 
     @Volatile
     private var consecutiveSyncFailures: Int = 0
+
+    // 1.3.2: each slow-disk finding doubles the automatic upload interval (at most [MAX_SLOW_DISK_LEVEL]
+    // times); [FAST_SYNCS_TO_RECOVER] fast copies in a row undo one step.
+    @Volatile
+    private var slowDiskLevel: Int = 0
+    private var fastSyncsInARow: Int = 0
+    private val slowDiskNoticeSent = AtomicBoolean(false)
+
+    // Set when the server starts stopping: only the final upload may run from then on.
+    @Volatile
+    private var periodicPaused: Boolean = false
 
     private var executor: ScheduledExecutorService? = null
     private var gcExecutor: ExecutorService? = null
@@ -279,10 +298,10 @@ class HostSession(
             }
             uploadFuture = exec.scheduleWithFixedDelay(
                 {
-                    if (active) {
+                    if (active && !periodicPaused) {
                         val last = lastUploadStartMillis
                         if (last > 0L && System.currentTimeMillis() - last >= effectiveUploadIntervalMillis() + FALLBACK_EXTRA_MILLIS) {
-                            syncNow(freshSave = false)
+                            syncIfIdle(freshSave = false)
                         }
                     }
                 },
@@ -295,16 +314,78 @@ class HostSession(
 
     fun currentGeneration(): Long? = previous?.generation
 
-    /** Delay before the next automatic upload: the normal interval, doubled per consecutive failure from the second on, at most 60 min. */
+    /**
+     * Delay before the next automatic upload: the normal interval, doubled per consecutive failure
+     * from the second on and once more per slow-disk step (1.3.2), at most 60 min.
+     */
     internal fun effectiveUploadIntervalMillis(): Long {
         val n = consecutiveSyncFailures
-        if (n <= 1) return uploadIntervalMillis
-        val factor = 1L shl minOf(n - 1, 4)   // 2, 4, 8, 16
-        return minOf(uploadIntervalMillis * factor, MAX_BACKOFF_INTERVAL_MILLIS)
+        val failureSteps = if (n <= 1) 0 else minOf(n - 1, 4)   // 2, 4, 8, 16
+        val steps = minOf(failureSteps + slowDiskLevel, 4)
+        if (steps == 0) return uploadIntervalMillis
+        return minOf(uploadIntervalMillis * (1L shl steps), MAX_BACKOFF_INTERVAL_MILLIS)
     }
 
     internal fun setConsecutiveSyncFailuresForTest(n: Int) {
         consecutiveSyncFailures = n
+    }
+
+    internal fun slowDiskLevelForTest(): Int = slowDiskLevel
+
+    /**
+     * Called when the server starts stopping: no automatic upload may start from now on (they raced
+     * the slow shutdown save in the Xtroz98 log and uploaded half-written chunks). The final upload
+     * after the server stopped ([stopAsync]) still runs.
+     */
+    fun pausePeriodicUploads() {
+        // Called on the Server thread: no lock (stopLock can be held across a lease write). The
+        // fallback timer and onWorldSaved check the flag; stopAsync cancels the timer itself.
+        periodicPaused = true
+    }
+
+    /**
+     * An automatic or manual upload that never queues: if another sync (or the cloud cleanup) holds
+     * the sync lock, this one is skipped and returns null; the fallback timer tries again later.
+     */
+    fun syncIfIdle(freshSave: Boolean = false): HostEvent? {
+        if (periodicPaused) return null
+        if (!syncLock.tryLock()) {
+            PermaLan.LOG.info("Upload skipped: the previous one is still running")
+            return null
+        }
+        try {
+            return syncNowAttempt(freshSave, true, 0)
+        } finally {
+            syncLock.unlock()
+        }
+    }
+
+    /** Copy time feedback (1.3.2): a slow copy lengthens the interval, a run of fast ones shortens it again. */
+    private fun recordPrepareMillis(millis: Long) {
+        if (millis >= SLOW_PREPARE_MILLIS) {
+            fastSyncsInARow = 0
+            noteSlowDisk("saving and copying the world took ${millis / 1000} s")
+        } else if (millis < SLOW_PREPARE_MILLIS / 4 && slowDiskLevel > 0) {
+            if (++fastSyncsInARow >= FAST_SYNCS_TO_RECOVER) {
+                fastSyncsInARow = 0
+                slowDiskLevel--
+                PermaLan.LOG.info(
+                    "The disk keeps up again; automatic uploads every {} min",
+                    effectiveUploadIntervalMillis() / 60_000L,
+                )
+            }
+        } else {
+            fastSyncsInARow = 0
+        }
+    }
+
+    private fun noteSlowDisk(reason: String) {
+        if (slowDiskLevel < MAX_SLOW_DISK_LEVEL) slowDiskLevel++
+        val minutes = effectiveUploadIntervalMillis() / 60_000L
+        PermaLan.LOG.warn("Slow disk: {}; automatic uploads now every {} min", reason, minutes)
+        if (slowDiskNoticeSent.compareAndSet(false, true)) {
+            events(HostEvent.SlowDisk(minutes))
+        }
     }
 
     fun nextSyncInMillis(): Long? {
@@ -315,7 +396,7 @@ class HostSession(
     }
 
     fun onWorldSaved() {
-        if (!active) return
+        if (!active || periodicPaused) return
         val last = lastUploadStartMillis
         if (last <= 0L || System.currentTimeMillis() - last < effectiveUploadIntervalMillis()) return
         synchronized(stopLock) {
@@ -323,7 +404,7 @@ class HostSession(
             try {
                 executor?.submit {
                     if (active && System.currentTimeMillis() - lastUploadStartMillis >= effectiveUploadIntervalMillis()) {
-                        syncNow(freshSave = true)
+                        syncIfIdle(freshSave = true)
                     }
                 }
             } catch (_: Exception) {
@@ -369,7 +450,10 @@ class HostSession(
             val startNanos = System.nanoTime()
             try {
                 Files.createDirectories(stagingDir)
+                val prepareStart = System.nanoTime()
                 prepareStaging(stagingDir, freshSave)
+                // The exit copy runs after the server stopped and copies all of it: not a measure of the disk.
+                if (closingProgress == null) recordPrepareMillis((System.nanoTime() - prepareStart) / 1_000_000L)
 
                 val prev = previous
                 val generation = nextGeneration(prev)
@@ -416,8 +500,30 @@ class HostSession(
                 val uploaded = reportUploaded(generation, stats, packBytes, startNanos, runGc, finalManifest)
                 consecutiveSyncFailures = 0
                 return uploaded
+            } catch (e: SyncSkippedException) {
+                PermaLan.LOG.info("Upload skipped: {}", e.message)
+                val skipped = HostEvent.Skipped(e.message ?: "skipped")
+                events(skipped)
+                return skipped
             } catch (e: Exception) {
-                val err = HostEvent.Error(e.message ?: e.javaClass.simpleName)
+                if (periodicPaused && closingProgress == null) {
+                    // An automatic upload caught by the shutdown: the final upload takes over.
+                    PermaLan.LOG.info("Upload stopped by the shutdown: {}", SyncErrors.describe(e))
+                    val skipped = HostEvent.Skipped("the world is being saved for exit")
+                    events(skipped)
+                    return skipped
+                }
+                val slow = e as? SlowDiskException ?: e.cause as? SlowDiskException
+                if (slow != null) {
+                    // Not a cloud failure: wait longer and say why, in plain words.
+                    noteSlowDisk(slow.message ?: "slow disk")
+                    val minutes = effectiveUploadIntervalMillis() / 60_000L
+                    val err = HostEvent.Error("${SyncErrors.describe(slow)}; retrying in $minutes min")
+                    PermaLan.LOG.warn("Host sync failed for {}: {}", cloudId, err.message)
+                    events(err)
+                    return err
+                }
+                val err = HostEvent.Error(SyncErrors.describe(e))
                 PermaLan.LOG.warn("Host sync failed for {}: {}", cloudId, err.message)
                 val failures = ++consecutiveSyncFailures
                 if (failures >= 2) {
@@ -1093,6 +1199,10 @@ class HostSession(
         private const val FALLBACK_CHECK_INTERVAL_MILLIS = 30_000L
         private const val FALLBACK_EXTRA_MILLIS = 120_000L
         private const val MAX_BACKOFF_INTERVAL_MILLIS = 60 * 60_000L
+        /** Save + settle + copy longer than this counts as a slow disk. */
+        internal const val SLOW_PREPARE_MILLIS = 20_000L
+        private const val MAX_SLOW_DISK_LEVEL = 2
+        private const val FAST_SYNCS_TO_RECOVER = 3
         private const val GC_SHUTDOWN_TIMEOUT_MILLIS = 2_000L
         private val FINAL_SYNC_RETRY_DELAYS = longArrayOf(3_000L, 8_000L)
 

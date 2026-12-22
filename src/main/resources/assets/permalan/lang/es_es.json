@@ -241,6 +241,7 @@
   "permalan.exit.timeout": "La nube no responde; se cerrará igualmente.",
   "permalan.exit_sync.attempt": "Intento %1$s de %2$s (último error: %3$s)",
   "permalan.exit_sync.retry_wait": "Falló el intento %1$s de %2$s; se reintenta en %3$s s (%4$s)",
+  "permalan.host.slow_disk": "[PermaLAN] Tu disco va lento: guardar y copiar el mundo tarda mucho. Para que la partida no se trabe, la copia en la nube se hará cada %s min.",
   "permalan.host.sync_failed_repeat": "[PermaLAN] La subida a la nube ha fallado 3 veces seguidas: %s",
   "permalan.join.p2p": "Estableciendo conexión directa con %s…",
   "permalan.p2p.peer": "%s — directo (%s) · %s ms",

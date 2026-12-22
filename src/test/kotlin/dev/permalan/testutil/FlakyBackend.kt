@@ -21,6 +21,8 @@ class FlakyBackend(val delegate: StorageBackend) : StorageBackend {
     @Volatile var failWriteIfMatchMatching: (String) -> Boolean = { false }
     @Volatile var truncateDownloads: (String) -> Boolean = { false }
     @Volatile var corruptDownloads: (String) -> Boolean = { false }
+    @Volatile var uploadDelayMillis: Long = 0L
+    @Volatile var uploadException: (String) -> Exception? = { null }
 
     private val counts = ConcurrentHashMap<Op, AtomicInteger>()
     private val failNth = ConcurrentHashMap<Op, MutableSet<Int>>()
@@ -36,6 +38,8 @@ class FlakyBackend(val delegate: StorageBackend) : StorageBackend {
         failWriteIfMatchMatching = { false }
         truncateDownloads = { false }
         corruptDownloads = { false }
+        uploadDelayMillis = 0L
+        uploadException = { null }
         failNth.clear()
     }
 
@@ -64,6 +68,8 @@ class FlakyBackend(val delegate: StorageBackend) : StorageBackend {
     override fun upload(path: String, file: Path, progress: (Long) -> Unit) {
         tally(Op.UPLOAD, path)
         if (failUploadsMatching(path)) throw IOException("injected upload: $path")
+        if (uploadDelayMillis > 0) Thread.sleep(uploadDelayMillis)
+        uploadException(path)?.let { throw it }
         delegate.upload(path, file, progress)
     }
 
