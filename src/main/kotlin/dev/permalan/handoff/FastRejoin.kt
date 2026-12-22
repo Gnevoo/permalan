@@ -64,7 +64,12 @@ object FastRejoin {
                 return false
             }
             m.leftAt = System.nanoTime()
-            if (lost) mc.show(FastRejoinScreen(m)) else mc.leaveWorld(FastRejoinScreen(m))
+            if (lost) {
+                mc.show(FastRejoinScreen(m))
+            } else {
+                dev.permalan.compat.KeptJei.leaving()
+                mc.leaveWorld(FastRejoinScreen(m))
+            }
             m.search(mc)
             return true
         }

@@ -335,7 +335,7 @@ object HandoffHost {
         val pace = CatchUp(READY_MILLIS)
         val ready = await(server, r, p, READY_MILLIS) {
             if (!pace.possible(ms(t0), p.behind)) p.gone = p.gone ?: "too slow, ${p.behind} behind"
-            l.cancelled || (p.next != null && p.behind == 0)
+            l.cancelled || (p.next != null && p.behind <= behindAllowed(ms(t0)))
         }
         val next = p.next
         if (!ready || l.cancelled || next == null) {
@@ -344,7 +344,7 @@ object HandoffHost {
             return false
         }
         l.stage = Stage.ROUTES
-        PermaLan.LOG.info("Handoff: {} ready after {} ms", p.name, ms(t0))
+        PermaLan.LOG.info("Handoff: {} ready after {} ms, {} behind", p.name, ms(t0), p.behind)
         // The others open their way to the next host while they still play here.
         tell(server, p, LinkMessages.frame(LinkMessages.NEXT, next.encode()))
         if (!session.beginHandoff(next.holder)) return !takeBack(server, session, p, l)
@@ -431,7 +431,7 @@ object HandoffHost {
     private const val SYNC_RETRY_MILLIS = 30_000L
     private const val RETRY_MILLIS = 10 * 60_000L
     private const val BASE_TIMEOUT_MILLIS = 20 * 60_000L
-    private const val READY_MILLIS = 25_000L
+    private const val READY_MILLIS = 40_000L
     private const val LAST_SAVE_MILLIS = 30_000L
     private const val VERIFY_MILLIS = 20_000L
     private const val TAKEN_MILLIS = 30_000L

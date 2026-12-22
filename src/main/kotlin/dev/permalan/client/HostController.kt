@@ -41,6 +41,7 @@ import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.HoverEvent
+import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.storage.LevelResource
 import java.net.Inet4Address
@@ -208,6 +209,7 @@ object HostController {
         val firstUpload = AtomicBoolean(true)
         val consecutiveErrors = AtomicInteger(0)
         val liveCopy = startServerHelpers(server, worldDir).liveCopy
+        server.execute { dev.permalan.compat.ModBackups.opened(server, levelId, cacheDir) }
 
         val session = HostSession(
             backend = backend,
@@ -582,6 +584,7 @@ object HostController {
         // Runs on the Server thread at the start of stopServer(). First of all, the shutdown save must
         // never find chunk saving paused by a copy still in progress (its resume task may never run now).
         HandoffHost.serverStopping()
+        dev.permalan.compat.ModBackups.closing(server)
         helpers?.takeIf { it.server === server }?.let {
             it.stopping = true
             it.liveCopy.resumeNowOnServerThread()
@@ -808,8 +811,15 @@ object HostController {
                     previous[level] = level.noSave
                     level.noSave = true
                 }
+                val hold = SaveHold(server)
+                saveHold = hold
                 val resume: () -> Unit = {
                     for ((level, prev) in previous) level.noSave = prev
+                    saveHold = null
+                    // A server that is stopping saves everything next anyway.
+                    if (hold.missed && helpers?.takeIf { it.server === server }?.stopping != true) {
+                        server.saveEverything(true, false, false)
+                    }
                 }
                 resume
             },
@@ -843,6 +853,25 @@ object HostController {
         )
         helpers = h
         return h
+    }
+
+    /** The files of the world are being copied and must not change. */
+    private class SaveHold(val server: MinecraftServer) {
+        var missed = false
+    }
+
+    /** Server thread only. */
+    private var saveHold: SaveHold? = null
+
+    /**
+     * Server thread, before anybody saves the world. True to leave it for the moment the copy is done. Backup mods save
+     * even when saving is paused, and while Minecraft replaces level.dat there is none for a moment.
+     */
+    @JvmStatic
+    fun postponeSave(server: MinecraftServer): Boolean {
+        val hold = saveHold?.takeIf { it.server === server } ?: return false
+        hold.missed = true
+        return true
     }
 
     private fun stopServerHelpers(server: IntegratedServer) {

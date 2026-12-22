@@ -195,6 +195,7 @@ object PermaLanClient {
         dev.permalan.handoff.PeerReporter.tick(mc)
         dev.permalan.handoff.HandoffTitle.tick(mc)
         dev.permalan.handoff.HandoffSuccessor.tick(mc)
+        dev.permalan.compat.KeptJei.tick(mc)
         if (dev.permalan.handoff.FastRejoin.tick(mc)) return
         if (++handoffTickCounter >= 20) {
             handoffTickCounter = 0
@@ -389,6 +390,9 @@ object PermaLanClient {
             false
         }
     }
+
+    @JvmStatic
+    fun postponeSave(server: MinecraftServer): Boolean = server is IntegratedServer && HostController.postponeSave(server)
 
     @JvmStatic
     fun onServerSaved(server: MinecraftServer, suppressLog: Boolean, flush: Boolean, force: Boolean) {

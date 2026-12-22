@@ -188,6 +188,7 @@ class SuccessorReplica(
             val openedAt = System.nanoTime()
             var movedAt = openedAt
             while (!stopped) {
+                ShadowServer.failure(minecraft)?.let { throw IllegalStateException("A chunk could not be generated", it) }
                 var progress = false
                 while (true) {
                     val action = work.peek() ?: break

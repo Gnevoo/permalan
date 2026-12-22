@@ -10,6 +10,13 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(MinecraftServer.class)
 public abstract class ServerSaveMixin {
 
+    @Inject(method = "saveEverything(ZZZ)Z", at = @At("HEAD"), cancellable = true)
+    private void permalan$postponeSave(boolean suppressLog, boolean flush, boolean force, CallbackInfoReturnable<Boolean> cir) {
+        if (PermaLanClient.postponeSave((MinecraftServer) (Object) this)) {
+            cir.setReturnValue(true);
+        }
+    }
+
     @Inject(method = "saveEverything(ZZZ)Z", at = @At("RETURN"))
     private void permalan$onSaveEverything(
         boolean suppressLog,

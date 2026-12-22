@@ -148,10 +148,28 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
     companion object {
         private val creating = ThreadLocal<Boolean>()
         private val shadows = java.util.Collections.synchronizedMap(java.util.WeakHashMap<net.minecraft.server.MinecraftServer, Boolean>())
+        private val failures = java.util.Collections.synchronizedMap(java.util.WeakHashMap<net.minecraft.server.MinecraftServer, Throwable>())
 
         /** A server that only repeats a world and never ticks. */
         @JvmStatic
         fun isShadow(server: net.minecraft.server.MinecraftServer): Boolean = creating.get() == true || shadows.containsKey(server)
+
+        /** A chunk of a shadow world could not be generated: the copy is given up, the game goes on. */
+        @JvmStatic
+        fun failed(server: net.minecraft.server.MinecraftServer, cause: Throwable) {
+            if (isShadow(server)) failures.putIfAbsent(server, cause)
+        }
+
+        fun failure(server: net.minecraft.server.MinecraftServer): Throwable? = failures[server]
+
+        /** [step] itself, except that it never fails: then it just does not end, and [failure] says why. */
+        @JvmStatic
+        fun <T> guarded(server: net.minecraft.server.MinecraftServer, step: CompletableFuture<T>): CompletableFuture<T> {
+            if (step.isDone && !step.isCompletedExceptionally) return step
+            val out = CompletableFuture<T>()
+            step.whenComplete { value, cause -> if (cause == null) out.complete(value) else failed(server, cause) }
+            return out
+        }
 
         /** True while a shadow server is being created on this thread: it is not a world the player has opened. */
         @JvmStatic

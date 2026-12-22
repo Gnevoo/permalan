@@ -43,3 +43,10 @@ class CatchUp(private val limitMs: Long) {
         const val TOLERANCE = 1.5
     }
 }
+
+/**
+ * How much the next host may still have to do when the world is stopped. Nothing at first; while people play something
+ * new arrives all the time, and a busy computer never gets to the end of it. Better a slightly longer pause than none
+ * of this and everybody waiting for the cloud.
+ */
+fun behindAllowed(elapsedMs: Long): Int = ((elapsedMs - 5_000) / 100).coerceIn(0, 100).toInt()

@@ -363,6 +363,7 @@ object HandoffSuccessor {
             HostController.prepared = routes
             opening = Opening(levelId, routes?.port ?: HttpUtil.getAvailablePort(), settings)
             PermaLanClient.requestAutoPublish(levelId)
+            dev.permalan.compat.KeptJei.leaving()
             mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening")))
             JoinFlow.closeActiveP2p()
             dev.permalan.compat.ModLeftovers.clear()

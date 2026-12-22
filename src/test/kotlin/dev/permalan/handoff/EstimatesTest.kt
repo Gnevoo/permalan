@@ -28,4 +28,12 @@ class EstimatesTest {
         assertTrue(CatchUp(25_000).run { possible(0, 400); possible(7_000, 200) })
         assertTrue(CatchUp(25_000).run { possible(0, 2); possible(7_000, 54) && possible(20_000, 180) }) // a few new ones are normal
     }
+
+    @Test
+    fun `the longer it takes the more may be left for the pause`() {
+        assertEquals(0, behindAllowed(0))
+        assertEquals(0, behindAllowed(5_000))
+        assertEquals(50, behindAllowed(10_000))
+        assertEquals(100, behindAllowed(60_000))
+    }
 }
