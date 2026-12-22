@@ -26,6 +26,6 @@ class EstimatesTest {
         assertTrue(CatchUp(25_000).run { possible(0, 1300) && possible(5_000, 1290) })
         assertFalse(CatchUp(25_000).run { possible(0, 1300); possible(7_000, 1200) })
         assertTrue(CatchUp(25_000).run { possible(0, 400); possible(7_000, 200) })
-        assertTrue(CatchUp(25_000).run { possible(0, 10); possible(20_000, 40) }) // a few new ones are normal
+        assertTrue(CatchUp(25_000).run { possible(0, 2); possible(7_000, 54) && possible(20_000, 180) }) // a few new ones are normal
     }
 }

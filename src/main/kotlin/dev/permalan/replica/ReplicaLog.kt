@@ -78,7 +78,15 @@ class ReplicaLog(private val maxBlocks: Int = 4_000_000, private val keepGenBloc
         while (recent.size > keepGenBlocks) recent.removeFirst().trim(literalKinds)
     }
 
+    private var round = 0L
+    private val unstored = HashMap<SectionKey, ArrayList<Pair<Long, SectionOps>>>()
+    private val unstoredIn = HashMap<ColumnKey, HashSet<SectionKey>>()
+
     fun ops(changes: Map<SectionKey, SectionOps>) {
+        for ((key, more) in changes) {
+            unstored.getOrPut(key) { ArrayList(1) }.add(round to more)
+            unstoredIn.getOrPut(ColumnKey(key.folder, key.x, key.z)) { HashSet() }.add(key)
+        }
         val ops = epochs.last().ops
         for ((key, more) in changes) {
             val into = ops.getOrPut(key) { SectionOps() }
@@ -116,11 +124,31 @@ class ReplicaLog(private val maxBlocks: Int = 4_000_000, private val keepGenBloc
         return if (from < 0) null else epochs.drop(from)
     }
 
-    /** The logged state of a section, for whoever has just been given an older version of it. */
-    fun sectionOps(key: SectionKey): SectionOps {
+    /**
+     * Changes of a section that its stored column may not have yet. Older ones must not be put on top of it: some mods
+     * write blocks without anybody being told, and what is stored is then the newer state.
+     */
+    fun unstoredOps(key: SectionKey): SectionOps {
         val out = SectionOps()
-        for (e in epochs) e.ops[key]?.let(out::putAll)
+        unstored[key]?.forEach { out.putAll(it.second) }
         return out
+    }
+
+    /** The chunk of [key] has been stored, at some point of the current [round]. */
+    fun stored(key: ColumnKey) {
+        val sections = unstoredIn.remove(key) ?: return
+        val left = sections.filterTo(HashSet()) { section ->
+            val batches = unstored[section] ?: return@filterTo false
+            batches.removeIf { it.first < round }
+            if (batches.isEmpty()) unstored.remove(section)
+            batches.isNotEmpty()
+        }
+        if (left.isNotEmpty()) unstoredIn[key] = left
+    }
+
+    /** What was changed and stored from now on belongs together. */
+    fun nextRound() {
+        round++
     }
 
     fun find(dimension: String, x: Int, z: Int): GenRecord? {

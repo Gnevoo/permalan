@@ -31,14 +31,15 @@ class CatchUp(private val limitMs: Long) {
 
     fun possible(elapsedMs: Long, behind: Int): Boolean {
         if (first < 0) first = behind
-        if (elapsedMs < OBSERVE_MS || behind < FEW) return true
+        // A little more or less says nothing: while it loads the world's data the next host does not work on the rest.
+        if (elapsedMs < OBSERVE_MS || first < MANY || behind < MANY / 2) return true
         val perMs = (first - behind).toDouble() / elapsedMs
         return perMs * (limitMs - elapsedMs) * TOLERANCE >= behind
     }
 
     private companion object {
         const val OBSERVE_MS = 6_000L
-        const val FEW = 50
+        const val MANY = 300
         const val TOLERANCE = 1.5
     }
 }

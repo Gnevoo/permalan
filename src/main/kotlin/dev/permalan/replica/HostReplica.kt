@@ -91,6 +91,7 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
     }
 
     private val reported = HashMap<String, Int>()
+    private val requested = HashMap<ColumnKey, Int>()
 
     /** Once or twice may be bad luck with something else; a kind that cannot be repeated keeps coming back. */
     private fun literalKind(kind: String) {
@@ -114,10 +115,12 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
             if (theirs[y] == hash) continue
             val section = SectionKey(key.folder, key.x, y, key.z)
             val blocks = world.section(chunk, y) ?: continue
-            blocks.putAll(log.sectionOps(section)) // the stored column may be older than what was already sent
+            blocks.putAll(log.unstoredOps(section)) // the stored column may be older than what was already sent
             sections[section] = blocks
         }
-        PermaLan.LOG.debug("Replica: chunk {} differs in {} sections, sending them", key, sections.size)
+        if (requested.merge(key, 1, Int::plus)!! >= 4) {
+            PermaLan.LOG.info("Replica: chunk {} asked for again: {} sections differ, biomes {}", key, sections.keys.map { it.y }, mine.biomes != theirBiomes)
+        }
         ops(sections)
         if (mine.biomes != theirBiomes) {
             send(ByteOut().u8(Msg.BIOMES).utf(key.toString()).raw(ReplicaLog.deflate(ChunkNbt.toBytes(ChunkNbt.biomes(chunk)))).toByteArray())

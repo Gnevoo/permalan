@@ -65,7 +65,15 @@ public final class RegionHooks {
         return worker.store(pos, null);
     }
 
-    // ---- called by the mixin
+    /** Told of chunks that another mod is about to store by itself. */
+    public static volatile java.util.function.Consumer<net.minecraft.world.level.chunk.LevelChunk> departures;
+
+    // ---- called by the mixins
+
+    public static void onItsWay(net.minecraft.world.level.chunk.LevelChunk chunk) {
+        var to = departures;
+        if (to != null) to.accept(chunk);
+    }
 
     public static void created(IOWorker worker) {
         synchronized (WORKERS) {

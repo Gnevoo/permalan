@@ -12,6 +12,7 @@ import java.util.IdentityHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
+import java.util.function.Consumer
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
@@ -45,6 +46,18 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     @Volatile
     private var closed = false
 
+    /** Chunks saved only to see whether they come past here, and whether one ever has. */
+    private val probes = java.util.concurrent.ConcurrentHashMap.newKeySet<ColumnKey>()
+
+    @Volatile
+    private var watching = false
+
+    /** Chunks that another mod is storing by itself, on their way here. */
+    private val coming = java.util.concurrent.ConcurrentHashMap.newKeySet<ColumnKey>()
+
+    @Volatile
+    private var lastStored = 0L
+
     init {
         post {
             log.start(head)
@@ -54,10 +67,20 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
             override fun accepts(folder: String) = true
             override fun load(folder: String, x: Int, z: Int, tag: CompoundTag) = tag
             override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?): CompoundTag? {
-                synchronized(lock) { columns[ColumnKey(folder, x, z)] = tag }
+                val key = ColumnKey(folder, x, z)
+                synchronized(lock) { columns[key] = tag }
+                if (tag != null && probes.remove(key)) watching = true
+                coming.remove(key)
+                lastStored = System.nanoTime()
                 return tag
             }
         })
+        RegionHooks.departures = Consumer { chunk ->
+            val level = chunk.level
+            if (level is ServerLevel && level.server === server) {
+                coming.add(ColumnKey(folder(level), chunk.pos.minBlockX shr 4, chunk.pos.minBlockZ shr 4))
+            }
+        }
         // After the hook: whatever was on its way to the disk before it is waited for, the rest comes through it.
         post(::findStored)
         GenHooks.install(server, object : GenHooks.Listener {
@@ -95,6 +118,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         }
         if (blocks.isEmpty() && stored.isEmpty()) return
         post {
+            log.nextRound()
             val sections = sections(blocks)
             log.ops(sections)
             replica?.ops(sections)
@@ -138,6 +162,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         val value = if (isChunks(key.folder)) {
             // Unfinished chunks are the successor's own business: nobody has seen them yet.
             if (!ChunkNbt.isFull(tag)) return
+            log.stored(key)
             HostReplica.columnBlob(ChunkNbt.split(tag))
         } else {
             ChunkNbt.toBytes(tag)
@@ -156,8 +181,10 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
 
     /** Server thread: [save] writes the copy that will be uploaded. Both ends forget the worldgen heights at this point. */
     fun mark(id: Long, save: () -> Unit) = GenHooks.paused(server) {
+        flush()
         save()
         SkippedChunks.save(server)
+        probe()
         flush()
         GenHooks.heights(server)?.clear()
         post {
@@ -170,20 +197,55 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     fun last(then: () -> Unit) {
         Light.settle(server, 1_000)
         GenHooks.paused(server) {
+            flush() // What is stored from here on has all of these changes.
             server.saveEverything(true, false, true)
             SkippedChunks.save(server)
+            probe()
         }
+        // Mods with their own storage may still be turning chunks into data on other threads.
+        val foreign = RegionHooks.workers(root).values.any { it.javaClass != net.minecraft.world.level.chunk.storage.IOWorker::class.java }
+        val end = System.nanoTime() + COMING_NANOS
+        val from = System.nanoTime()
+        server.managedBlock {
+            val now = System.nanoTime()
+            coming.isEmpty() && (!foreign || now - maxOf(lastStored, from) > QUIET_NANOS) || now - end > 0
+        }
+        if (coming.isNotEmpty()) throw WireException("${coming.size} chunks are still being stored by another mod")
         // Written in the background otherwise.
         //? if >=1.21.2
         //for (level in server.allLevels) level.dataStorage.saveAndJoin()
         // Chunks are turned into data on the storage threads, in order: when this answers, they all have been.
         for (w in RegionHooks.workers(root).values) RegionHooks.direct { w.loadAsync(ChunkPos(0, 0)) }.join()
+        checkWatching()
         flush()
         saved()
         post(then)
     }
 
-    fun committed(id: Long, head: String) = post { log.committed(id, head) }
+    fun committed(id: Long, head: String) = post {
+        checkWatching()
+        log.committed(id, head)
+    }
+
+    /**
+     * Some mods replace the way worlds are stored. If chunks do not come past here the copy would lack things without
+     * anybody noticing, so one that is always there is saved to see.
+     */
+    private fun probe() {
+        val player = server.playerList.players.firstOrNull() ?: return
+        val level = player.level() as? ServerLevel ?: return
+        val chunk = level.chunkSource.getChunkNow(player.blockX shr 4, player.blockZ shr 4) ?: return
+        //? if >=1.21.2 {
+        /*chunk.markUnsaved()
+        *///?} else
+        chunk.setUnsaved(true)
+        probes.add(ColumnKey(folder(level), player.blockX shr 4, player.blockZ shr 4))
+        (level.chunkSource.chunkMap as dev.permalan.mixin.ChunkMapAccessor).`permalan$save`(chunk)
+    }
+
+    private fun checkWatching() {
+        if (probes.isNotEmpty() || !watching) throw WireException("Another mod stores this world in a way that cannot be followed")
+    }
 
     /** Copy the successor has to start from, or null while there is none. [use] runs on the replica thread. */
     fun attach(send: (ByteArray) -> Unit, use: (HostReplica, String?) -> Unit) = post {
@@ -233,6 +295,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     override fun close() {
         closed = true
         BlockHook.listener = null
+        RegionHooks.departures = null
         GenHooks.remove(server)
         RegionHooks.remove(root)
         thread.shutdown()
@@ -241,6 +304,8 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     companion object {
         /** Prefix of the blobs that are files and not columns. */
         const val FILE = "f|"
+        private const val QUIET_NANOS = 300_000_000L
+        private const val COMING_NANOS = 10_000_000_000L
 
         /** From the headers of the region files: 4 KB of each one. */
         internal fun storedColumns(folder: Path): LongOpenHashSet {

@@ -18,6 +18,7 @@ import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.DisconnectedScreen
 import dev.hopline.compat.MessageScreen
 import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen
 import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
@@ -271,7 +272,14 @@ object PermaLanClient {
         }
 
         val levelId = pendingAutoPublishLevelId ?: return
-        if (System.currentTimeMillis() > pendingAutoPublishExpiresAt) {
+        // A large modpack can need minutes to open its world: the time only counts back at the menus.
+        val opening = when (val running = mc.singleplayerServer) {
+            null -> mc.currentScreen.let { it !is TitleScreen && it !is JoinMultiplayerScreen && it !is SelectWorldScreen }
+            else -> (running as MinecraftServerAccessor).storageSource.levelId == levelId
+        }
+        if (opening) {
+            pendingAutoPublishExpiresAt = System.currentTimeMillis() + AUTO_PUBLISH_TIMEOUT_MS
+        } else if (System.currentTimeMillis() > pendingAutoPublishExpiresAt) {
             pendingAutoPublishLevelId = null
             return
         }

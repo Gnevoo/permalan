@@ -13,6 +13,9 @@ public interface ChunkMapAccessor {
     @Accessor("visibleChunkMap")
     Long2ObjectLinkedOpenHashMap<ChunkHolder> permalan$chunks();
 
+    @Invoker("getUpdatingChunkIfPresent")
+    ChunkHolder permalan$chunk(long pos);
+
     @Invoker("save")
     boolean permalan$save(ChunkAccess chunk);
 }

@@ -1,7 +1,9 @@
 package dev.permalan.replica
 
 import dev.permalan.mixin.ChunkMapAccessor
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet
 import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ChunkHolder
 import net.minecraft.world.level.chunk.ChunkAccess
 import net.minecraft.world.level.chunk.ImposterProtoChunk
 //? if >=1.20.5 {
@@ -15,6 +17,9 @@ import net.minecraft.world.level.chunk.status.ChunkStatus
  * replica a different world.
  */
 object SkippedChunks {
+    /** How far from a loaded chunk others are kept for it, and one more. */
+    private const val EDGE = 12
+
     /**
      * Before this point nothing but the chunk's own generation writes in it, on another thread and maybe right now;
      * without it the chunk comes out the same again. From here on only decoration does, which waits for the caller.
@@ -27,16 +32,39 @@ object SkippedChunks {
         //?} else
         /*chunk.status.isOrAfter(ChunkStatus.CARVERS)*/
 
+    /**
+     * All chunks in memory. With C2ME the map only has those that are fully loaded, and not even finished ones at the
+     * edge that something has just flowed into; it does give the others when asked for them one by one.
+     */
+    private fun holders(map: ChunkMapAccessor): List<ChunkHolder> {
+        val chunks = map.`permalan$chunks`()
+        val out = ArrayList(chunks.values)
+        val near = LongOpenHashSet()
+        for (at in chunks.keys) {
+            val x = at.toInt()
+            val z = (at shr 32).toInt()
+            for (dz in -EDGE..EDGE) for (dx in -EDGE..EDGE) near.add(((z + dz).toLong() shl 32) or ((x + dx).toLong() and 0xFFFFFFFFL))
+        }
+        for (at in near) if (!chunks.containsKey(at)) map.`permalan$chunk`(at)?.let(out::add)
+        return out
+    }
+
+    private fun latest(holder: ChunkHolder): ChunkAccess? = try {
+        //? if >=1.21 {
+        holder.latestChunk
+        //?} else {
+        /*holder.lastAvailable
+        *///?}
+    } catch (_: NullPointerException) {
+        null // C2ME: not even read from the disk yet
+    }
+
     /** On the server's thread, with decoration paused. Does not wait for the disk. */
     fun save(server: MinecraftServer) {
         for (level in server.allLevels) {
             val map = level.chunkSource.chunkMap as ChunkMapAccessor
-            for (holder in map.`permalan$chunks`().values) {
-                //? if >=1.21 {
-                val latest = holder.latestChunk
-                //?} else {
-                /*val latest = holder.lastAvailable
-                *///?}
+            for (holder in holders(map)) {
+                val latest = latest(holder)
                 // A finished chunk that is only loaded for its neighbours is wrapped, and the wrapper is never saved.
                 val chunk = if (latest is ImposterProtoChunk) latest.wrapped else latest
                 if (chunk != null && chunk.isUnsaved && carved(chunk)) map.`permalan$save`(chunk)
