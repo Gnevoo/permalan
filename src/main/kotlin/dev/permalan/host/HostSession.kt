@@ -153,6 +153,7 @@ class HostSession(
         if (modList.isNotEmpty() && !checkAndPublishModList()) return false
 
         if (!loadPreviousManifest(head)) return false
+        committedHead = head
 
         leaseLostEmitted.set(false)
         active = true
@@ -442,7 +443,7 @@ class HostSession(
         closingProgress: ((doneBytes: Long, totalBytes: Long) -> Unit)? = null,
     ): HostEvent {
         syncLock.withLock {
-            if (!active) {
+            if (!active || handingOff) {
                 return HostEvent.Error("Session is not active")
             }
             lastUploadStartMillis = System.currentTimeMillis()
@@ -687,6 +688,7 @@ class HostSession(
     /** After the head commit: records the new head locally, moves the uploaded packs to the cache and prunes it. */
     private fun adoptCommittedHead(manifestPath: String, finalManifest: Manifest, allPacks: List<Path>) {
         saveState(LocalState(lastHead = manifestPath))
+        committedHead = manifestPath
         previous = finalManifest
         uploadedPacks.clear()
         uploadedGeneration = null
@@ -1089,7 +1091,7 @@ class HostSession(
     }
 
     private fun runHeartbeat() {
-        if (!active) return
+        if (!active || handingOff) return
         val ok = try {
             lease.heartbeat(transports.get())
         } catch (e: Exception) {
@@ -1099,6 +1101,89 @@ class HostSession(
         if (!ok) {
             handleLeaseLost()
         }
+    }
+
+    /** Copy of the world in the cloud that this session has started from or uploaded last. */
+    @Volatile
+    var committedHead: String? = null
+        private set
+
+    /** Between [beginHandoff] and its end: no uploads and no heartbeats. */
+    @Volatile
+    private var handingOff = false
+
+    /** The world now belongs to another player's computer, and this one must not upload it. */
+    @Volatile
+    var handedOff = false
+        private set
+
+    /**
+     * Offers the lease to [to], who may take it from now on. Until then it is still ours ([cancelHandoff]).
+     * False when an upload is running that does not end soon, or the cloud did not accept it.
+     */
+    fun beginHandoff(to: Holder): Boolean {
+        periodicPaused = true
+        if (!syncLock.tryLock(HANDOFF_SYNC_WAIT_SECONDS, TimeUnit.SECONDS)) {
+            periodicPaused = false
+            return false
+        }
+        try {
+            if (!active) return false
+            handingOff = true
+            return try {
+                lease.release(handoffTo = to)
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Could not offer the lease of {}: {}", cloudId, e.message)
+                false
+            }
+        } finally {
+            syncLock.unlock()
+        }
+    }
+
+    /** Takes the lease back. False when the other player already has it: the world is theirs. */
+    fun cancelHandoff(): Boolean {
+        repeat(3) { attempt ->
+            try {
+                when (lease.tryAcquire(transports.get(), modsHash, mcVersion)) {
+                    is AcquireResult.Acquired -> {
+                        handingOff = false
+                        periodicPaused = false
+                        return true
+                    }
+                    is AcquireResult.HeldBy -> return false
+                    is AcquireResult.LostRace -> Unit // read again: it is either ours or theirs
+                }
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Could not take the lease of {} back: {}", cloudId, e.message)
+                Thread.sleep(1_000L * (attempt + 1))
+            }
+        }
+        // Unknown: as after any other network failure, the lease decides. The next heartbeat finds out.
+        handingOff = false
+        periodicPaused = false
+        return true
+    }
+
+    /** The other player has the lease and the world. This session ends without uploading. */
+    fun confirmHandoff() {
+        handedOff = true
+    }
+
+    /**
+     * After the server has written its files: they are the same world the other player has, so they are not progress
+     * that was never uploaded.
+     */
+    fun finishHandedOff() {
+        synchronized(stopLock) {
+            active = false
+            heartbeatFuture?.cancel(false)
+            uploadFuture?.cancel(false)
+            executor?.shutdownNow()
+            executor = null
+        }
+        committedHead?.let { saveState(LocalState(lastHead = it)) }
+        shutdownGcExecutor()
     }
 
     private fun handleLeaseLost() {
@@ -1195,6 +1280,7 @@ class HostSession(
         private const val PROGRESS_INTERVAL_MS = 500L
         private const val CLOSING_PHASE_INTERVAL_MS = 3_000L
         private const val CLOSING_PHASE_MIN_STEP = 10
+        private const val HANDOFF_SYNC_WAIT_SECONDS = 8L
         private const val RELEASE_RETRY_DELAY_MS = 1_500L
         private const val FALLBACK_CHECK_INTERVAL_MILLIS = 30_000L
         private const val FALLBACK_EXTRA_MILLIS = 120_000L

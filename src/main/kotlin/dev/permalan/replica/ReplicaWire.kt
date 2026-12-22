@@ -73,6 +73,9 @@ object Msg {
     const val SWITCH = 11
     const val CANCEL = 12
 
+    /** Another message, compressed. Either direction. */
+    const val ZIP = 13
+
     // successor to host
     const val BASE_READY = 32
     const val NEED_GEN = 33
@@ -84,6 +87,16 @@ object Msg {
     const val FAILED = 39
     const val KIND = 40
 }
+
+/** Blobs are compressed already, with a better dictionary. */
+fun zipMessage(message: ByteArray): ByteArray {
+    if (message.size < 200 || message[0].toInt() == Msg.BLOB) return message
+    val small = ReplicaLog.deflate(message)
+    return if (small.size + 1 < message.size) byteArrayOf(Msg.ZIP.toByte()) + small else message
+}
+
+fun unzipMessage(message: ByteArray): ByteArray =
+    if (message.isNotEmpty() && message[0].toInt() == Msg.ZIP) ReplicaLog.inflate(message.copyOfRange(1, message.size)) else message
 
 /** Encodes what the host sends. One per successor: it holds the names already sent. */
 class HostEncoder {

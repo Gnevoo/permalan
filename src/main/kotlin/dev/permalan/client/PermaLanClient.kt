@@ -186,14 +186,20 @@ object PermaLanClient {
         if (!backupMaintenanceStarted) {
             backupMaintenanceStarted = true
             Backups.startupMaintenance(mc)
+            Thread({ dev.permalan.handoff.HandoffSuccessor.deleteLeftovers(mc) }, "PermaLAN-HandoffCleanup").apply { isDaemon = true }.start()
         }
         dev.permalan.handoff.PeerReporter.tick(mc)
         dev.permalan.handoff.HandoffTitle.tick(mc)
+        dev.permalan.handoff.HandoffSuccessor.tick(mc)
+        if (dev.permalan.handoff.FastRejoin.tick(mc)) return
         if (++handoffTickCounter >= 20) {
             handoffTickCounter = 0
             val srv = mc.singleplayerServer
             if (srv != null && srv.isRunning && HostController.isSessionActive()) {
-                srv.execute { dev.permalan.handoff.SuccessorService.serverTick(srv) }
+                srv.execute {
+                    dev.permalan.handoff.SuccessorService.serverTick(srv)
+                    dev.permalan.handoff.HandoffHost.serverTick(srv)
+                }
             }
         }
         if (ExitSync.running) {
@@ -272,10 +278,12 @@ object PermaLanClient {
         val runningId = (server as MinecraftServerAccessor).storageSource.levelId
         if (runningId != levelId) return
         if (mc.player == null) return
+        val port = dev.permalan.handoff.HandoffSuccessor.publishPort(server, levelId)
+        if (port == 0) return
         pendingAutoPublishLevelId = null
         if (!server.isPublished) {
             try {
-                publishLan(server, server.defaultGameType, false, HttpUtil.getAvailablePort())
+                publishLan(server, server.defaultGameType, false, port ?: HttpUtil.getAvailablePort())
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to auto-publish world '{}': {}", levelId, e.message)
             }
@@ -384,6 +392,7 @@ object PermaLanClient {
     @JvmStatic
     fun shouldDeferStop(mc: Minecraft): Boolean {
         if (allowingStop) return false
+        if (dev.permalan.handoff.HandoffHost.tryLeave(mc, quit = true)) return true
         val hosting = HostController.isHosting()
         val sync = ExitSync.snapshot()
         val syncingExit = sync.running

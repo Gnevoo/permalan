@@ -1,5 +1,6 @@
 package dev.permalan.handoff
 
+import dev.permalan.replica.ByteOut
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -9,6 +10,32 @@ import java.io.DataOutputStream
 object LinkMessages {
     const val REPORT = 1
     const val STATUS = 2
+
+    /** Pieces of the replica's messages, both ways: session (1 byte), fragment. */
+    const val DATA = 3
+
+    /** Bytes of [DATA] received so far, both ways: session (1 byte), total (8 bytes). */
+    const val ACK = 4
+
+    /** Host -> successor: [Offer]. */
+    const val OFFER = 5
+
+    /** Host -> the other guests: [NextHost], who is about to take over. */
+    const val NEXT = 6
+
+    /** Host -> everybody: the world is open at the next host from now on. */
+    const val SWITCH = 7
+
+    /** Host -> everybody: forget [OFFER] or [NEXT]. */
+    const val CANCEL = 8
+
+    /** Successor -> host: it cannot keep the copy. Session (1 byte), reason. */
+    const val GIVE_UP = 9
+
+    fun data(session: Int, fragment: ByteArray): ByteArray =
+        ByteOut(fragment.size + 2).u8(DATA).u8(session).raw(fragment).toByteArray()
+
+    fun ack(session: Int, total: Long): ByteArray = ByteOut(10).u8(ACK).u8(session).long8(total).toByteArray()
 
     fun frame(type: Int, body: ByteArray): ByteArray {
         val out = ByteArray(1 + body.size)

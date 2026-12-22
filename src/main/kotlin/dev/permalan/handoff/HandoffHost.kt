@@ -1,0 +1,423 @@
+package dev.permalan.handoff
+
+import dev.hopline.compat.MessageScreen
+import dev.hopline.compat.isOwner
+import dev.hopline.compat.leaveWorld
+import dev.hopline.compat.show
+import dev.permalan.PermaLan
+import dev.permalan.client.HostController
+import dev.permalan.client.PermaLanClient
+import dev.permalan.host.HostSession
+import dev.permalan.lease.Transport
+import dev.permalan.link.Link
+import dev.permalan.mixin.MinecraftServerAccessor
+import dev.permalan.replica.ByteIn
+import dev.permalan.replica.ByteOut
+import dev.permalan.replica.HostRecorder
+import dev.permalan.replica.HostReplica
+import dev.permalan.replica.MessageAssembler
+import dev.permalan.replica.MessagePipe
+import dev.permalan.replica.Msg
+import dev.permalan.replica.unzipMessage
+import dev.permalan.replica.zipMessage
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.screens.TitleScreen
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.network.chat.Component
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.world.level.storage.LevelResource
+
+/**
+ * The host's side: keeps the chosen successor's copy of the world up to date while playing, and on leaving passes the
+ * game to it. Anything that goes wrong ends in the ordinary exit, with the world saved to the cloud.
+ */
+object HandoffHost {
+    private class Peer(val id: UUID, val name: String, val session: Int, @Volatile var player: ServerPlayer) {
+        val since = System.currentTimeMillis()
+
+        // Replica thread only.
+        val pipe = MessagePipe({ Link.toGuest(player, LinkMessages.data(session, it)) })
+        lateinit var assembler: MessageAssembler
+        var replica: HostReplica? = null
+
+        /** It has the base copy and gets every change. */
+        @Volatile var live = false
+        @Volatile var behind = Int.MAX_VALUE
+
+        /** Where the others will find the world. Null until it is ready to take over. */
+        @Volatile var next: NextHost? = null
+        @Volatile var verified = false
+
+        /** Why it cannot take over. */
+        @Volatile var gone: String? = null
+    }
+
+    @Volatile
+    private var recorder: HostRecorder? = null
+
+    @Volatile
+    private var peer: Peer? = null
+
+    /** The cloud has a copy the recorder knows all later changes of. */
+    @Volatile
+    private var based = false
+
+    @Volatile
+    private var savedMark = 0L
+    private var marks = 0L
+    private var sessions = 0
+    private var lastChoiceAt = 0L
+    private var lastSyncRequest = 0L
+    private var recorderRetryAt = 0L
+    private val retryAt = HashMap<UUID, Long>()
+
+    @Volatile
+    var leaving: Leaving? = null
+        private set
+
+    /** True while changes are being recorded: the copy for the cloud must then be saved through [save]. */
+    val recording: Boolean get() = recorder != null
+
+    fun register() {
+        LinkRouter.onGuest(LinkMessages.DATA) { player, body ->
+            onPeer(player, body) { p -> p.assembler.onFragment(body.copyOfRange(1, body.size)) }
+        }
+        LinkRouter.onGuest(LinkMessages.ACK) { player, body ->
+            onPeer(player, body) { p -> p.pipe.onAck(ByteIn(body).run { u8(); long8() }) }
+        }
+        LinkRouter.onGuest(LinkMessages.GIVE_UP) { player, body ->
+            val p = peer
+            if (p != null && p.id == player.uuid && body.isNotEmpty() && body[0].toInt() and 0xFF == p.session) {
+                p.gone = ByteIn(body).run { u8(); utf() }
+            }
+        }
+    }
+
+    /** On the replica thread. What a guest sends must never stop the recorder. */
+    private fun onPeer(player: ServerPlayer, body: ByteArray, action: (Peer) -> Unit) {
+        val p = peer ?: return
+        if (p.id != player.uuid || body.isEmpty() || body[0].toInt() and 0xFF != p.session) return
+        recorder?.post {
+            if (p.gone != null) return@post
+            try {
+                action(p)
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Handoff: message of {} not understood", p.name, e)
+                p.gone = "bad message"
+            }
+        }
+    }
+
+    // ---- while playing
+
+    /** Server thread, once a second while hosting, after [SuccessorService.serverTick]. */
+    fun serverTick(server: IntegratedServer) {
+        if (leaving != null) return
+        val now = System.currentTimeMillis()
+        val choice = SuccessorService.current
+        val r = recorder
+        r?.flush()
+        peer?.let { p ->
+            val online = server.playerList.getPlayer(p.id)
+            when {
+                online == null -> drop(p, "left the game")
+                p.gone != null -> {
+                    retryAt[p.id] = now + RETRY_MILLIS
+                    drop(p, p.gone!!)
+                }
+                choice?.name != p.name -> drop(p, "another successor was chosen")
+                !p.live && now - p.since > BASE_TIMEOUT_MILLIS -> {
+                    retryAt[p.id] = now + RETRY_MILLIS
+                    drop(p, "no copy of the world after ${BASE_TIMEOUT_MILLIS / 60_000} min")
+                }
+                else -> {
+                    p.player = online
+                    r?.post(p.pipe::pump)
+                }
+            }
+        }
+        if (choice == null) {
+            if (r != null && now - lastChoiceAt > IDLE_MILLIS) stopRecorder()
+            return
+        }
+        lastChoiceAt = now
+        if (r == null) {
+            if (now >= recorderRetryAt) startRecorder(server)
+            return
+        }
+        if (!based) {
+            // The recording starts from a copy in the cloud made after it began.
+            if (now - lastSyncRequest > SYNC_RETRY_MILLIS) {
+                lastSyncRequest = now
+                HostController.syncNowAsync()
+            }
+            return
+        }
+        if (peer == null) {
+            val player = server.playerList.players.firstOrNull { it.gameProfile.name == choice.name } ?: return
+            if (now >= (retryAt[player.uuid] ?: 0L)) offer(r, player)
+        }
+    }
+
+    private fun startRecorder(server: IntegratedServer) {
+        val root = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+        based = false
+        savedMark = 0L
+        lastSyncRequest = 0L
+        recorder = HostRecorder(server, root, null).also { r ->
+            r.failed = {
+                peer?.gone = "the recording failed"
+                server.execute {
+                    if (recorder === r) {
+                        recorderRetryAt = System.currentTimeMillis() + RETRY_MILLIS
+                        stopRecorder()
+                    }
+                }
+            }
+        }
+        PermaLan.LOG.info("Handoff: recording the world for the next host")
+    }
+
+    private fun stopRecorder() {
+        peer?.let { drop(it, "the recording ended") }
+        recorder?.close()
+        recorder = null
+        based = false
+    }
+
+    private fun offer(r: HostRecorder, player: ServerPlayer) {
+        sessions = (sessions + 1) and 0xFF
+        val p = Peer(player.uuid, player.gameProfile.name, sessions, player)
+        val context = HostController.handoffContext() ?: return
+        p.assembler = MessageAssembler({ onMessage(p, it) }, { Link.toGuest(p.player, LinkMessages.ack(p.session, it)) })
+        peer = p
+        r.attach({ p.pipe.send(it) }) { replica, head ->
+            p.replica = replica
+            if (head == null) {
+                p.gone = "nothing in the cloud to start from"
+                return@attach
+            }
+            PermaLan.LOG.info("Handoff: {} gets a copy of the world", p.name)
+            val offer = Offer(p.session, context.cloudId, head, context.worldName)
+            if (!Link.toGuest(p.player, LinkMessages.frame(LinkMessages.OFFER, offer.encode()))) p.gone = "no link"
+        }
+    }
+
+    private fun drop(p: Peer, reason: String) {
+        PermaLan.LOG.info("Handoff: {} no longer keeps a copy of the world: {}", p.name, reason)
+        if (peer === p) peer = null
+        p.gone = p.gone ?: reason
+        Link.toGuest(p.player, LinkMessages.frame(LinkMessages.CANCEL, byteArrayOf()))
+        recorder?.detach()
+    }
+
+    /** Replica thread. */
+    private fun onMessage(p: Peer, message: ByteArray) {
+        val input = ByteIn(unzipMessage(message))
+        when (val type = input.u8()) {
+            Msg.BASE_READY -> {
+                if (p.replica?.baseReady(input.utf()) == true) {
+                    p.live = true
+                    PermaLan.LOG.info("Handoff: {} has the base copy, sending changes ({} KB queued)", p.name, p.pipe.queuedBytes / 1024)
+                } else {
+                    p.gone = "its base copy is too old"
+                }
+            }
+            Msg.PROGRESS -> p.behind = input.varInt()
+            Msg.READY -> p.next = NextHost.decode(input)
+            Msg.VERIFIED -> p.verified = true
+            Msg.FAILED -> p.gone = input.utf()
+            else -> if (p.replica?.onMessage(type, input) != true) PermaLan.LOG.debug("Handoff: unknown message {}", type)
+        }
+    }
+
+    // ---- hooks of the hosting session
+
+    /** Server thread: [save] writes the world for the next copy in the cloud. */
+    fun save(save: () -> Unit) {
+        val r = recorder
+        if (r == null || leaving?.frozen == true) return save()
+        val id = ++marks
+        r.mark(id, save)
+        savedMark = id
+    }
+
+    /** Server thread, after any save. */
+    fun saved() {
+        if (leaving?.frozen != true) recorder?.saved()
+    }
+
+    /** The copy made with the last [save] is in the cloud. */
+    fun committed(head: String?) {
+        val r = recorder ?: return
+        val id = savedMark
+        if (id == 0L || head == null) return
+        r.committed(id, head)
+        based = true
+    }
+
+    /** Server thread, first thing when the server stops. */
+    fun serverStopping() {
+        stopRecorder()
+        retryAt.clear()
+    }
+
+    // ---- leaving
+
+    enum class Stage { PREPARING, ROUTES, PASSING, DONE, FAILED }
+
+    class Leaving(val name: String, val quit: Boolean) {
+        @Volatile var stage = Stage.PREPARING
+        @Volatile var cancelled = false
+
+        /** From here on what happens in this world is not part of the game any more. */
+        @Volatile var frozen = false
+        val cancellable: Boolean get() = stage == Stage.PREPARING
+    }
+
+    /**
+     * Client thread, when the player leaves the world or closes the game. True when the game is being passed on first:
+     * the caller must not leave, this does it at the end.
+     */
+    @JvmStatic
+    fun tryLeave(mc: Minecraft, quit: Boolean): Boolean {
+        leaving?.let { return it.stage != Stage.DONE && it.stage != Stage.FAILED }
+        val server = mc.singleplayerServer ?: return false
+        val p = peer ?: return false
+        val r = recorder ?: return false
+        val session = HostController.handoffContext()?.session ?: return false
+        if (!p.live || p.gone != null || p.behind > MAX_BEHIND) return false
+        val l = Leaving(p.name, quit)
+        leaving = l
+        mc.show(HandoffLeaveScreen(l))
+        Thread({ leave(mc, server, session, r, p, l) }, "PermaLAN-HandoffLeave").apply { isDaemon = true }.start()
+        return true
+    }
+
+    private fun leave(mc: Minecraft, server: IntegratedServer, session: HostSession, r: HostRecorder, p: Peer, l: Leaving) {
+        val done = try {
+            pass(server, session, r, p, l)
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Handoff: failed", e)
+            !takeBack(server, session, p, l)
+        }
+        l.stage = if (done) Stage.DONE else Stage.FAILED
+        mc.execute {
+            // A failed handoff leaves through the ordinary exit, which saves the world to the cloud.
+            if (!done) server.execute { if (peer === p) drop(p, "the handoff did not finish") }
+            if (l.quit) {
+                if (done) {
+                    mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
+                    PermaLanClient.allowStopNow()
+                }
+                mc.stop()
+            } else {
+                mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
+                if (done) mc.show(TitleScreen())
+            }
+            leaving = null
+        }
+    }
+
+    /** True when the other player has the world. */
+    private fun pass(server: IntegratedServer, session: HostSession, r: HostRecorder, p: Peer, l: Leaving): Boolean {
+        val t0 = System.nanoTime()
+        r.post { p.pipe.send(message(Msg.PREPARE)) }
+        val ready = await(server, r, p, READY_MILLIS) {
+            l.cancelled || (p.next != null && p.behind == 0)
+        }
+        val next = p.next
+        if (!ready || l.cancelled || next == null) {
+            PermaLan.LOG.info("Handoff: not done: {}", if (l.cancelled) "cancelled" else p.gone ?: "${p.name} was not ready in time")
+            tell(server, p, LinkMessages.frame(LinkMessages.CANCEL, byteArrayOf()))
+            return false
+        }
+        l.stage = Stage.ROUTES
+        PermaLan.LOG.info("Handoff: {} ready after {} ms", p.name, ms(t0))
+        // The others open their way to the next host while they still play here.
+        tell(server, p, LinkMessages.frame(LinkMessages.NEXT, next.encode()))
+        val head = session.committedHead
+        if (head == null || !session.beginHandoff(next.holder)) return !takeBack(server, session, p, l)
+
+        l.stage = Stage.PASSING
+        val frozenAt = System.nanoTime()
+        server.submit {
+            l.frozen = true
+            freeze(server, true)
+            r.last { p.pipe.send(message(Msg.FINAL) { utf(head) }) }
+        }.get(LAST_SAVE_MILLIS, TimeUnit.MILLISECONDS)
+        PermaLan.LOG.info("Handoff: last changes collected in {} ms", ms(frozenAt))
+        if (!await(server, null, p, VERIFY_MILLIS) { p.verified }) {
+            PermaLan.LOG.warn("Handoff: {} did not confirm the world: {}", p.name, p.gone ?: "no answer")
+            if (takeBack(server, session, p, l)) return false
+        }
+        session.confirmHandoff()
+        val switch = LinkMessages.frame(LinkMessages.SWITCH, byteArrayOf())
+        server.submit {
+            Link.toGuest(p.player, switch)
+            guests(server, p) { Link.toGuest(it, switch) }
+        }.get(5, TimeUnit.SECONDS)
+        PermaLan.LOG.info("Handoff: {} has the world, {} ms after stopping it here", p.name, ms(frozenAt))
+        return true
+    }
+
+    /** False when it is too late: the other player already owns the world. */
+    private fun takeBack(server: IntegratedServer, session: HostSession, p: Peer, l: Leaving): Boolean {
+        if (session.handedOff) return false
+        if (!session.cancelHandoff()) return false
+        l.frozen = false
+        server.execute { freeze(server, false) }
+        tell(server, p, LinkMessages.frame(LinkMessages.CANCEL, byteArrayOf()))
+        return true
+    }
+
+    /** To every guest but the successor. */
+    private fun tell(server: IntegratedServer, p: Peer, data: ByteArray) =
+        server.execute { guests(server, p) { Link.toGuest(it, data) } }
+
+    private fun guests(server: IntegratedServer, except: Peer, action: (ServerPlayer) -> Unit) {
+        for (player in server.playerList.players) {
+            if (player.uuid != except.id && !isOwner(server, player)) action(player)
+        }
+    }
+
+    /** Meanwhile does what [serverTick] no longer does; [r] = null when nothing more is recorded. */
+    private fun await(server: IntegratedServer, r: HostRecorder?, p: Peer, millis: Long, until: () -> Boolean): Boolean {
+        val end = System.nanoTime() + millis * 1_000_000
+        var round = 0
+        while (System.nanoTime() < end) {
+            if (until()) return true
+            if (p.gone != null) return false
+            if (round++ % 12 == 0) {
+                server.execute {
+                    r?.flush()
+                    if (server.playerList.getPlayer(p.id) == null) p.gone = p.gone ?: "left the game"
+                }
+            }
+            Thread.sleep(20)
+        }
+        return false
+    }
+
+    private fun message(type: Int, body: ByteOut.() -> Unit = {}): ByteArray = zipMessage(ByteOut().u8(type).apply(body).toByteArray())
+
+    private fun ms(since: Long) = (System.nanoTime() - since) / 1_000_000
+
+    private fun freeze(server: IntegratedServer, frozen: Boolean) {
+        //? if >=1.20.3
+        server.tickRateManager().setFrozen(frozen)
+    }
+
+    private const val IDLE_MILLIS = 60_000L
+    private const val SYNC_RETRY_MILLIS = 30_000L
+    private const val RETRY_MILLIS = 10 * 60_000L
+    private const val BASE_TIMEOUT_MILLIS = 20 * 60_000L
+    private const val READY_MILLIS = 25_000L
+    private const val LAST_SAVE_MILLIS = 30_000L
+    private const val VERIFY_MILLIS = 20_000L
+
+    /** Items of work. More than this cannot be done while the player waits. */
+    private const val MAX_BEHIND = 2_000
+}

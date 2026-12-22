@@ -4,6 +4,7 @@ import dev.permalan.PermaLan
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.locks.LockSupport
 import net.minecraft.client.Minecraft
@@ -54,6 +55,11 @@ class SuccessorReplica(
     @Volatile
     private var preload = false
 
+    /** The world's data for opening it is loaded: see [prepare]. */
+    @Volatile
+    var prepared = false
+        private set
+
     @Volatile
     private var finish = false
     private val files = LinkedHashMap<String, ByteArray?>()
@@ -80,17 +86,21 @@ class SuccessorReplica(
 
     private fun onLink(action: () -> Unit) {
         if (stopped) return
-        link.execute {
-            try {
-                action()
-            } catch (t: Throwable) {
-                fail(t)
+        try {
+            link.execute {
+                try {
+                    action()
+                } catch (t: Throwable) {
+                    fail(t)
+                }
             }
+        } catch (_: RejectedExecutionException) {
+            // Finished: nothing that still arrives matters.
         }
     }
 
     private fun decode(message: ByteArray) {
-        val input = ByteIn(message)
+        val input = ByteIn(unzipMessage(message))
         when (val type = input.u8()) {
             Msg.GEN -> decoder.gen(input).let { m -> queue { it.gen(m) } }
             // Not queued: the shadow thread itself may be waiting for the decoration that needs it.
@@ -160,7 +170,10 @@ class SuccessorReplica(
                     progress = true
                 }
                 progress = world.step() || progress
-                if (preload && next == null && work.isEmpty() && world.backlog == 0) next = server.load()
+                if (preload && next == null && work.isEmpty() && world.backlog == 0) {
+                    next = server.load()
+                    prepared = true
+                }
                 if (finish && work.isEmpty() && world.idle && world.verify() == 0) break
                 if (!progress) LockSupport.parkNanos(1_000_000)
             }

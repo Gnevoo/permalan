@@ -14,8 +14,11 @@ interface HostWorld {
 }
 
 /** Sends one successor all it needs. One thread only (the one of [ReplicaLog]). */
-class HostReplica(private val log: ReplicaLog, private val world: HostWorld, private val send: (ByteArray) -> Unit) {
+class HostReplica(private val log: ReplicaLog, private val world: HostWorld, private val transmit: (ByteArray) -> Unit) {
     private val encoder = HostEncoder()
+
+    private fun send(message: ByteArray) = transmit(zipMessage(message))
+
     private val blobs = BlobSender(DICTIONARY)
 
     /** False while the successor is still getting the base copy: the log keeps what it is missing. */

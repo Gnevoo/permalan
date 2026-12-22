@@ -762,5 +762,15 @@
   "permalan.title.host": "Host: %1$s",
   "permalan.settings.priority_hosts.recommended": "Recommended",
   "permalan.settings.priority_hosts.auto_hint_now": "If the list is empty, PermaLAN picks by itself. Right now it recommends %s.",
-  "permalan.settings.priority_hosts.auto_hint": "If the list is empty, PermaLAN picks whoever can best continue the game."
+  "permalan.settings.priority_hosts.auto_hint": "If the list is empty, PermaLAN picks whoever can best continue the game.",
+  "permalan.handoff.passing": "Passing the game to %s…",
+  "permalan.handoff.passing.preparing": "%s is catching up. The others keep playing.",
+  "permalan.handoff.passing.routes": "Opening the connection to %s…",
+  "permalan.handoff.passing.last": "Sending the last changes to %s…",
+  "permalan.handoff.passing.done": "%s has the game now.",
+  "permalan.handoff.passing.failed": "The game could not be passed to %s. Saving the world to the cloud…",
+  "permalan.handoff.use_cloud": "Save to the cloud and leave",
+  "permalan.handoff.moving": "The game goes on with %s",
+  "permalan.handoff.moving.status": "Joining as soon as the world is open…",
+  "permalan.handoff.opening": "Opening the world: you are the host now…"
 }

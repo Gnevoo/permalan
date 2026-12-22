@@ -115,9 +115,6 @@ object JoinFlow {
                 )
                 return true
             }
-            val localPort = route.port
-            val addr = dev.hopline.compat.serverAddress("127.0.0.1", localPort)
-            val serverLabel = worldName.ifBlank { "PermaLAN" }
             mc.execute {
                 if (isCancelled()) {
                     p2pClient.close()
@@ -125,21 +122,7 @@ object JoinFlow {
                 }
                 setActiveP2p(p2pClient)
                 onBeforeConnect()
-                PermaLanClient.resetWorldSession()
-                ActiveJoin.set(
-                    cloudId = cloudId,
-                    accountId = accountId,
-                    worldName = worldName,
-                    selfName = mc.user.name,
-                    role = ActiveJoin.ROLE_GUEST,
-                    hostId = hostId,
-                )
-                dev.hopline.compat.connectToServer(
-                    parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
-                    mc,
-                    addr,
-                    dev.hopline.compat.otherServerData(serverLabel, "127.0.0.1:$localPort"),
-                )
+                enterAsGuest(mc, parentScreen, "127.0.0.1", route.port, worldName, cloudId, accountId, hostId)
             }
             return true
         }
@@ -265,10 +248,7 @@ object JoinFlow {
     ): HostResult {
         val savesDir = mc.levelSource.baseDir
         val existingBinding = store.bindingForCloud(cloudId)
-        val levelId = existingBinding?.levelId ?: uniqueLevelId(
-            savesDir,
-            "PermaLAN-${sanitizeWorldName(worldName)}-${cloudId.take(8)}",
-        )
+        val levelId = existingBinding?.levelId ?: newLevelId(mc, worldName, cloudId)
         val targetDir = savesDir.resolve(levelId)
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
 
@@ -725,28 +705,41 @@ object JoinFlow {
         isCancelled: () -> Boolean,
         onBeforeConnect: () -> Unit,
     ) {
-        val serverLabel = worldName.ifBlank { "PermaLAN" }
         mc.execute {
             if (isCancelled()) {
                 return@execute
             }
             onBeforeConnect()
-            PermaLanClient.resetWorldSession()
-            ActiveJoin.set(
-                cloudId = cloudId,
-                accountId = accountId,
-                worldName = worldName,
-                selfName = mc.user.name,
-                role = ActiveJoin.ROLE_GUEST,
-                hostId = hostId,
-            )
-            dev.hopline.compat.connectToServer(
-                parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
-                mc,
-                addr,
-                dev.hopline.compat.otherServerData(serverLabel, "${addr.host}:${addr.port}"),
-            )
+            enterAsGuest(mc, parentScreen, addr.host, addr.port, worldName, cloudId, accountId, hostId)
         }
+    }
+
+    /** Client thread: connects to a host that is known to answer at [host]:[port]. */
+    fun enterAsGuest(
+        mc: Minecraft,
+        parentScreen: Screen?,
+        host: String,
+        port: Int,
+        worldName: String,
+        cloudId: String,
+        accountId: String,
+        hostId: String?,
+    ) {
+        PermaLanClient.resetWorldSession()
+        ActiveJoin.set(
+            cloudId = cloudId,
+            accountId = accountId,
+            worldName = worldName,
+            selfName = mc.user.name,
+            role = ActiveJoin.ROLE_GUEST,
+            hostId = hostId,
+        )
+        dev.hopline.compat.connectToServer(
+            parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
+            mc,
+            dev.hopline.compat.serverAddress(host, port),
+            dev.hopline.compat.otherServerData(worldName.ifBlank { "PermaLAN" }, "$host:$port"),
+        )
     }
 
     private fun sanitizeWorldName(name: String): String {
@@ -756,6 +749,10 @@ object JoinFlow {
             .trim('_')
         return cleaned.ifEmpty { "world" }.take(32)
     }
+
+    /** A folder name for a copy of the world that does not exist yet. */
+    fun newLevelId(mc: Minecraft, worldName: String, cloudId: String): String =
+        uniqueLevelId(mc.levelSource.baseDir, "PermaLAN-${sanitizeWorldName(worldName)}-${cloudId.take(8)}")
 
     private fun uniqueLevelId(savesDir: Path, base: String): String {
         if (!Files.exists(savesDir.resolve(base))) return base

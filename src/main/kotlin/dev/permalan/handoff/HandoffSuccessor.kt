@@ -1,0 +1,401 @@
+package dev.permalan.handoff
+
+import dev.hopline.compat.MessageScreen
+import dev.hopline.compat.leaveWorld
+import dev.hopline.compat.mcVersionName
+import dev.hopline.compat.show
+import dev.hopline.p2p.P2pHost
+import dev.hopline.util.Json
+import dev.permalan.PermaLan
+import dev.permalan.client.ActiveJoin
+import dev.permalan.client.Backups
+import dev.permalan.client.HandoffScreen
+import dev.permalan.client.HostController
+import dev.permalan.client.JoinFlow
+import dev.permalan.client.PermaLanClient
+import dev.permalan.cloud.Backends
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.cloud.StorageSignalStore
+import dev.permalan.join.WorldDownloader
+import dev.permalan.lease.AcquireResult
+import dev.permalan.lease.Holder
+import dev.permalan.lease.LeaseManager
+import dev.permalan.link.Link
+import dev.permalan.replica.ByteIn
+import dev.permalan.replica.ByteOut
+import dev.permalan.replica.Msg
+import dev.permalan.replica.SuccessorReplica
+import dev.permalan.replica.zipMessage
+import dev.permalan.util.AtomicFiles
+import dev.permalan.world.WorldSettings
+import dev.permalan.world.WorldSettingsApplier
+import dev.permalan.world.WorldSettingsStore
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import net.minecraft.client.Minecraft
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.network.chat.Component
+import net.minecraft.util.HttpUtil
+
+/**
+ * The next host's side: keeps a copy of the world while playing as a guest and opens it when the host leaves. The copy
+ * is a folder of its own; the player's own copy of this world, if there is one, is not touched until then.
+ */
+object HandoffSuccessor {
+    private const val MARKER = "replica-level"
+    private const val LEASE_MILLIS = 60_000L
+    private const val PRELOAD_MILLIS = 12_000L
+
+    @Volatile
+    private var run: Run? = null
+
+    /** The world being opened: its settings go in before the other players can. */
+    private class Opening(val levelId: String, val port: Int, val settings: WorldSettings, var applied: CompletableFuture<*>? = null)
+
+    private var opening: Opening? = null
+
+    fun register() {
+        LinkRouter.onHost(LinkMessages.OFFER) { body -> onOffer(Offer.decode(body)) }
+        LinkRouter.onHost(LinkMessages.DATA) { body ->
+            run?.takeIf { it.owns(body) }?.replica?.received(body.copyOfRange(1, body.size))
+        }
+        LinkRouter.onHost(LinkMessages.ACK) { body ->
+            run?.takeIf { it.owns(body) }?.replica?.acked(ByteIn(body).run { u8(); long8() })
+        }
+    }
+
+    private fun onOffer(offer: Offer) {
+        val active = ActiveJoin.current() ?: return
+        if (active.role != ActiveJoin.ROLE_GUEST || active.cloudId != offer.cloudId) return
+        run?.stop("replaced")
+        run = Run(Minecraft.getInstance(), offer, active).also { it.start() }
+    }
+
+    fun cancel() {
+        run?.stop("the host does not need it any more")
+    }
+
+    /** The host has left the world to its successor. False when that is somebody else. */
+    fun onSwitch(): Boolean = run?.onSwitch() ?: false
+
+    /** Client thread, every tick. */
+    fun tick(mc: Minecraft) {
+        val r = run ?: return
+        if (mc.level == null || mc.isLocalServer) r.connectionLost()
+    }
+
+    /** Client thread. The port to open the world on, 0 = not yet, null = this is no handoff. */
+    fun publishPort(server: IntegratedServer, levelId: String): Int? {
+        val o = opening ?: return null
+        if (o.levelId != levelId) return null
+        val applied = o.applied ?: server.submit { WorldSettingsApplier.apply(server, o.settings) }.also { o.applied = it }
+        if (!applied.isDone) return 0
+        opening = null
+        return o.port
+    }
+
+    /** Copies that never became a world of the player (the game was closed meanwhile, for example). */
+    fun deleteLeftovers(mc: Minecraft) {
+        val caches = mc.gameDirectory.toPath().resolve("permalan-cache")
+        if (!Files.isDirectory(caches)) return
+        val markers = Files.list(caches).use { s -> s.map { it.resolve(MARKER) }.filter { Files.isRegularFile(it) }.toList() }
+        for (m in markers) {
+            try {
+                discard(mc, m, Files.readString(m).trim())
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Handoff: leftover copy not deleted: {}", e.toString())
+            }
+        }
+    }
+
+    private fun discard(mc: Minecraft, marker: Path, levelId: String) {
+        val saves = mc.levelSource.baseDir
+        val dir = saves.resolve(levelId).normalize()
+        val ours = levelId.startsWith("PermaLAN-") && dir.parent == saves.normalize()
+        if (ours && PermaLanClient.store.binding(levelId) == null && Files.isDirectory(dir)) {
+            Files.walk(dir).use { s -> s.sorted(Comparator.reverseOrder()).forEach(Files::delete) }
+        }
+        // By now it may name the copy of a later session.
+        if (Files.isRegularFile(marker) && Files.readString(marker).trim() == levelId) Files.delete(marker)
+    }
+
+    private class Run(val mc: Minecraft, val offer: Offer, val active: ActiveJoin.Session) {
+        private val account = PermaLanClient.store.account(active.accountId)
+        private val backend: StorageBackend? = account?.let { Backends.forWorld(it, offer.cloudId) }
+        private val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        private val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(offer.cloudId)
+        private val marker = cacheDir.resolve(MARKER)
+        private val levelId: String by lazy { JoinFlow.newLevelId(mc, offer.worldName, offer.cloudId) }
+
+        @Volatile
+        var replica: SuccessorReplica? = null
+            private set
+
+        @Volatile
+        private var routes: HostController.PreparedHost? = null
+
+        @Volatile
+        private var settings = WorldSettings()
+
+        /** Head of the cloud when the host stopped: this copy continues from there. */
+        @Volatile
+        private var head = offer.head
+
+        private val lock = Any()
+        private var stopped = false
+        private var ready: SuccessorReplica.Ready? = null
+        private var mayOpen = false
+        private var opened = false
+        private val leaseSettled = CountDownLatch(1)
+
+        fun owns(body: ByteArray) = body.isNotEmpty() && body[0].toInt() and 0xFF == offer.session
+
+        fun start() = background("PermaLAN-ReplicaBase") {
+            val backend = backend ?: throw IOException("no account for this world")
+            deleteLeftovers(mc)
+            AtomicFiles.writeAtomic(marker, levelId)
+            settings = readSettings(backend)
+            val t0 = System.nanoTime()
+            WorldDownloader(backend, offer.cloudId, cacheDir, recordHead = false)
+                .download(offer.head, mc.levelSource.baseDir.resolve(levelId)) { _, _ -> if (isStopped()) throw InterruptedException() }
+            PermaLan.LOG.info("Handoff: base copy of the world ready in {} ms", (System.nanoTime() - t0) / 1_000_000)
+            val r = SuccessorReplica(
+                mc, levelId,
+                transmit = { Link.toHost(LinkMessages.data(offer.session, it)) },
+                acknowledge = { Link.toHost(LinkMessages.ack(offer.session, it)) },
+                events = events,
+            )
+            synchronized(lock) {
+                if (stopped) return@background
+                replica = r
+                r.start()
+            }
+        }
+
+        private fun readSettings(backend: StorageBackend): WorldSettings = try {
+            WorldSettingsStore.read(backend, offer.cloudId).first.also {
+                WorldSettingsStore.writeCache(mc.gameDirectory.toPath(), offer.cloudId, it)
+            }
+        } catch (e: Exception) {
+            WorldSettingsStore.readCache(mc.gameDirectory.toPath(), offer.cloudId)
+        }
+
+        private val events = object : SuccessorReplica.Events {
+            override fun opened() {
+                send(Msg.BASE_READY) { utf(offer.head) }
+                background("PermaLAN-ReplicaProgress") {
+                    while (!isStopped()) {
+                        val r = replica ?: break
+                        send(Msg.PROGRESS) { varInt(r.backlog) }
+                        Thread.sleep(if (routes == null) 1_000 else 100)
+                    }
+                }
+            }
+
+            override fun message(type: Int, input: ByteIn) {
+                when (type) {
+                    Msg.PREPARE -> background("PermaLAN-HandoffRoutes", ::prepare)
+                    Msg.FINAL -> {
+                        head = input.utf()
+                        replica?.finish()
+                    }
+                }
+            }
+
+            override fun verified(world: SuccessorReplica.Ready) {
+                val late = synchronized(lock) {
+                    if (!stopped) ready = world
+                    stopped
+                }
+                if (late) return world.server.close()
+                send(Msg.VERIFIED)
+                PermaLan.LOG.info("Handoff: the copy is the host's world")
+                background("PermaLAN-HandoffLease", ::takeLease)
+                openIfReady()
+            }
+
+            override fun failed(cause: Throwable) = giveUp(cause)
+        }
+
+        /** The host is leaving: a port and a way in for the others, and the world's data loaded ahead. */
+        private fun prepare() {
+            val backend = backend ?: return
+            replica?.prepare()
+            settings = readSettings(backend)
+            val port = HttpUtil.getAvailablePort()
+            val key = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
+            val p2p = P2pHost(StorageSignalStore(backend), offer.cloudId, port, key, useUpnp = true)
+            val offered = try {
+                p2p.start()
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Handoff: no P2P route: {}", e.message)
+                null
+            }
+            val r = HostController.PreparedHost(levelId, port, p2p.takeIf { offered != null }, offered) {
+                leaseSettled.await(LEASE_MILLIS, TimeUnit.MILLISECONDS)
+            }
+            r.start()
+            val late = synchronized(lock) {
+                if (!stopped) routes = r
+                stopped
+            }
+            if (late) return r.stop()
+            val until = System.nanoTime() + PRELOAD_MILLIS * 1_000_000
+            while (replica?.prepared == false && System.nanoTime() < until && !isStopped()) Thread.sleep(20)
+            val next = NextHost(self, r.transports())
+            send(Msg.READY) { raw(next.encode()) }
+        }
+
+        /** The host has offered it to us; it may still take it back while we have not got it. */
+        private fun takeLease() {
+            try {
+                val lease = LeaseManager(backend ?: return, "worlds/${offer.cloudId}/lease.json", self)
+                val until = System.nanoTime() + LEASE_MILLIS * 1_000_000
+                while (System.nanoTime() < until && !isStopped()) {
+                    if (synchronized(lock) { opened }) return // the world's own session takes it
+                    val result = try {
+                        lease.tryAcquire(routes?.transports() ?: emptyList(), PermaLan.modsHash(), mcVersionName())
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Handoff: lease not reachable: {}", e.message)
+                        null
+                    }
+                    when (result) {
+                        is AcquireResult.Acquired -> {
+                            PermaLan.LOG.info("Handoff: this player owns the world now")
+                            allowOpen()
+                            return
+                        }
+                        is AcquireResult.HeldBy -> {
+                            // Not after SWITCH: the host only sends that once it has given up the world for good.
+                            if (synchronized(lock) { !mayOpen }) stop("the host took the world back")
+                            return
+                        }
+                        else -> Thread.sleep(500)
+                    }
+                }
+            } finally {
+                leaseSettled.countDown()
+            }
+        }
+
+        fun onSwitch(): Boolean {
+            if (synchronized(lock) { stopped || ready == null }) return false
+            allowOpen()
+            return true
+        }
+
+        private fun allowOpen() {
+            synchronized(lock) { mayOpen = true }
+            openIfReady()
+        }
+
+        private fun openIfReady() {
+            mc.execute {
+                val world = synchronized(lock) {
+                    if (stopped || opened || !mayOpen) return@execute
+                    val w = ready ?: return@execute
+                    opened = true
+                    w
+                }
+                try {
+                    open(world)
+                } catch (t: Throwable) {
+                    // The copy is complete, belongs to this player and is the one that opens next time.
+                    PermaLan.LOG.error("Handoff: could not open the world, trying the ordinary way", t)
+                    HostController.prepared = null
+                    routes?.stop()
+                    world.server.close()
+                    mc.show(HandoffScreen(active, hostClosedServer = true))
+                } finally {
+                    if (run === this) run = null
+                }
+            }
+        }
+
+        private fun open(world: SuccessorReplica.Ready) {
+            val t0 = System.nanoTime()
+            val routes = routes
+            val store = PermaLanClient.store
+            // The player's previous copy of this world makes way, as when a newer one is downloaded.
+            val previous = store.bindingForCloud(offer.cloudId)?.levelId
+            AtomicFiles.writeAtomic(cacheDir.resolve("state.json"), Json.default.toJson(mapOf("lastHead" to head)))
+            store.bindRemote(levelId, active.accountId, offer.cloudId)
+            Files.deleteIfExists(marker)
+            if (previous != null && previous != levelId) {
+                store.unbind(previous)
+                val dir = mc.levelSource.baseDir.resolve(previous)
+                background("PermaLAN-HandoffBackup") {
+                    if (Files.isDirectory(dir)) Backups.store(mc).adoptReplaced(dir, offer.worldName)
+                }
+            }
+            ActiveJoin.set(offer.cloudId, active.accountId, active.worldName, active.selfName, ActiveJoin.ROLE_HOST, self.id)
+            HostController.prepared = routes
+            opening = Opening(levelId, routes?.port ?: HttpUtil.getAvailablePort(), settings)
+            PermaLanClient.requestAutoPublish(levelId)
+            mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening")))
+            JoinFlow.closeActiveP2p()
+            PermaLan.LOG.info("Handoff: left the previous host after {} ms", (System.nanoTime() - t0) / 1_000_000)
+            mc.doWorldLoad(world.server.access, world.server.packs, world.stem, false)
+            PermaLan.LOG.info("Handoff: world open after {} ms", (System.nanoTime() - t0) / 1_000_000)
+        }
+
+        /** Disconnected from the host. With a finished copy the lease decides; without one the cloud has the world. */
+        fun connectionLost() {
+            if (synchronized(lock) { ready == null }) stop("the connection to the host ended")
+        }
+
+        private fun giveUp(cause: Throwable) {
+            if (isStopped()) return
+            PermaLan.LOG.warn("Handoff: this computer cannot keep a copy of the world: {}", cause.toString())
+            Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(cause.javaClass.simpleName).toByteArray())
+            stop("it failed")
+        }
+
+        fun stop(reason: String) {
+            val world = synchronized(lock) {
+                if (stopped || opened) return
+                stopped = true
+                ready
+            }
+            PermaLan.LOG.info("Handoff: copy of the world dropped: {}", reason)
+            if (run === this) run = null
+            replica?.stop()
+            background("PermaLAN-HandoffCleanup") {
+                routes?.stop()
+                world?.server?.close()
+                // The shadow server needs a moment to let go of its files.
+                for (attempt in 1..20) {
+                    Thread.sleep(500)
+                    if (run?.levelId == levelId) return@background
+                    try {
+                        discard(mc, marker, levelId)
+                        return@background
+                    } catch (_: IOException) {
+                    }
+                }
+                PermaLan.LOG.warn("Handoff: the copy will be deleted at the next start")
+            }
+        }
+
+        private fun isStopped() = synchronized(lock) { stopped || opened }
+
+        private fun send(type: Int, body: ByteOut.() -> Unit = {}) {
+            replica?.send(zipMessage(ByteOut().u8(type).apply(body).toByteArray()))
+        }
+
+        private fun background(name: String, action: () -> Unit) {
+            Thread({
+                try {
+                    action()
+                } catch (_: InterruptedException) {
+                } catch (t: Throwable) {
+                    giveUp(t)
+                }
+            }, name).apply { isDaemon = true }.start()
+        }
+    }
+}

@@ -18,7 +18,6 @@ class MessagePipeTest {
     ) {
         val received = ArrayList<ByteArray>()
         var frames = 0
-        private var acked = 0L
         private var assembler: MessageAssembler? = null
         val pipe = MessagePipe(
             transmit = { frame ->
@@ -34,8 +33,7 @@ class MessagePipeTest {
             assembler = MessageAssembler(
                 onMessage = { received.add(it) },
                 ack = { n ->
-                    acked += n
-                    pipe.onAck(acked)
+                    pipe.onAck(n)
                 },
                 ackEvery = ackEvery,
                 maxMessage = maxMessage,
@@ -147,13 +145,11 @@ class MessagePipeTest {
     fun `transmit refusing then accepting loses nothing and keeps order`() {
         var refuse = true
         val received = ArrayList<ByteArray>()
-        var acked = 0L
         var pipeRef: MessagePipe? = null
         val assembler = MessageAssembler(
             onMessage = { received.add(it) },
             ack = { n ->
-                acked += n
-                pipeRef!!.onAck(acked)
+                pipeRef!!.onAck(n)
             },
         )
         val pipe = MessagePipe(
@@ -238,7 +234,7 @@ class MessagePipeTest {
         assembler.onFragment(frame(3, false, payload))
         assembler.onFragment(frame(4, false, payload))
         assembler.onFragment(frame(5, true, payload))
-        assertEquals(List(6) { 10L }, chunks)
+        assertEquals(List(6) { (it + 1) * 10L }, chunks)
     }
 
     @Test

@@ -13,6 +13,7 @@ class MessagePipe(
     private var current: ByteArray? = null
     private var currentOff = 0
     private var seq = 0
+    private var pumping = false
 
     private var queued = 0L
     private var sent = 0L
@@ -42,6 +43,17 @@ class MessagePipe(
      * keeps the unsent fragment for the next pump.
      */
     fun pump() {
+        // An acknowledgement may arrive inside [transmit]; the loop below goes on with it by itself.
+        if (pumping) return
+        pumping = true
+        try {
+            sendWhatFits()
+        } finally {
+            pumping = false
+        }
+    }
+
+    private fun sendWhatFits() {
         while (true) {
             if (current == null) {
                 val next = queue.removeFirstOrNull() ?: return
@@ -75,7 +87,7 @@ class MessagePipe(
 
     /** Cumulative fragment bytes (headers included) the other side received; ignores regressions. Sends what now fits. */
     fun onAck(totalReceived: Long) {
-        if (totalReceived < acked) return
+        if (totalReceived <= acked) return
         if (totalReceived > sent) throw WireException("ack $totalReceived above sent $sent")
         acked = totalReceived
         pump()

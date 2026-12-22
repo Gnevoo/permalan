@@ -125,6 +125,9 @@ object PermaLan {
         dev.permalan.handoff.LinkRouter.install()
         dev.permalan.handoff.SuccessorService.register()
         dev.permalan.handoff.PeerReporter.register()
+        dev.permalan.handoff.HandoffHost.register()
+        dev.permalan.handoff.HandoffSuccessor.register()
+        dev.permalan.handoff.FastRejoin.register()
     }
 
     fun modsHash(): String {

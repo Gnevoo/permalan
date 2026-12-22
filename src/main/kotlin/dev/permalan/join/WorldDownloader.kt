@@ -32,6 +32,8 @@ class WorldDownloader(
     private val backend: StorageBackend,
     private val cloudId: String,
     private val cacheDir: Path,
+    /** False for a copy apart from the player's own world: state.json describes that one. */
+    private val recordHead: Boolean = true,
     /** Receives the replaced local copy after a successful swap (moved into the backup manager); null = keep it as <levelId>.permalan-old. */
     private val onReplaced: ((Path) -> Unit)? = null,
 ) {
@@ -82,7 +84,7 @@ class WorldDownloader(
         } catch (e: BlobHashMismatchException) {
             recoverFromCorruptPack(manifest, targetDir, e, remotePacks, cachedBytes, totalBytes, progress)
         }
-        saveState(LocalState(lastHead = headPath))
+        if (recordHead) saveState(LocalState(lastHead = headPath))
         PackCache.prune(packsDir, manifest)
         PermaLan.LOG.info(
             "Downloaded world {} ({} bytes) in {} ms",

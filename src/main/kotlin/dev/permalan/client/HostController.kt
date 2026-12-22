@@ -17,6 +17,7 @@ import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.host.HostEvent
+import dev.permalan.handoff.HandoffHost
 import dev.permalan.host.HostSession
 import dev.permalan.host.LiveWorldCopy
 import dev.permalan.host.ServerStallWatch
@@ -148,19 +149,29 @@ object HostController {
         val session = start.session
 
         val port = PermaLanClient.lanPort(levelId)
-        val transports = createTransports(port, levelId, session)
+        val ready = prepared?.takeIf { it.levelId == levelId && it.port == port }
+        prepared = null
+        val transports = createTransports(port, levelId, session, ready)
 
         if (!claimHosting(server, levelId, cloudId, start, transports)) {
+            ready?.stop()
             return
         }
 
+        val p2p = ready?.p2p()
+        if (p2p != null) {
+            synchronized(lock) {
+                currentP2pHost = p2p.first
+                currentP2pTransport = p2p.second
+            }
+        }
         transports?.start()
-
-        startP2pHostAsync(start.mc, start.backend, cloudId, port, session, transports)
+        if (ready != null) session.updateTransports(ready.transports())
+        if (p2p == null) startP2pHostAsync(start.mc, start.backend, cloudId, port, session, transports)
 
         startSessionAsync(
             server, levelId, cloudId, start.mc, start.backend, start.worldName,
-            start.firstUpload, start.consecutiveErrors, session,
+            start.firstUpload, start.consecutiveErrors, session, ready,
         )
     }
 
@@ -211,17 +222,18 @@ object HostController {
         return HostStart(account, mc, backend, worldName, firstUpload, consecutiveErrors, session)
     }
 
-    private fun createTransports(port: Int?, levelId: String, session: HostSession): HostTransports? {
+    private fun createTransports(port: Int?, levelId: String, session: HostSession, ready: PreparedHost?): HostTransports? {
         var transports: HostTransports? = null
         if (port == null) {
             PermaLan.LOG.warn("No LAN port recorded for world '{}'; skipping transport discovery", levelId)
         } else {
-            transports = HostTransports(port) { list ->
+            val onChange = { list: List<Transport> ->
                 val p2p = synchronized(lock) {
                     if (currentSession === session) currentP2pTransport else null
                 }
                 session.updateTransports(mergeP2pTransport(list, p2p))
             }
+            transports = ready?.adopt(onChange) ?: HostTransports(port, onChange)
         }
         return transports
     }
@@ -326,6 +338,7 @@ object HostController {
         firstUpload: AtomicBoolean,
         consecutiveErrors: AtomicInteger,
         session: HostSession,
+        ready: PreparedHost?,
     ) {
         Thread({
             var started = false
@@ -359,11 +372,14 @@ object HostController {
                 }
                 PermaLan.LOG.info("World settings applied in {} ms", (System.nanoTime() - settingsNanos) / 1_000_000)
 
+                ready?.settled?.invoke()
                 val startNanos = System.nanoTime()
                 started = session.start()
                 PermaLan.LOG.info("Host session start took {} ms (started={})", (System.nanoTime() - startNanos) / 1_000_000, started)
                 if (started && session.active) {
                     server.execute { SkinService.start(server, CloudPlayerDataStore(backend, cloudId), settings.toSkinSettings()) }
+                    // The cloud is behind by what was played since the previous host's last upload.
+                    if (ready != null) syncNowAsync()
                 }
             } catch (e: Exception) {
                 PermaLan.LOG.error("Failed to start PermaLAN host session", e)
@@ -482,6 +498,48 @@ object HostController {
         }
     }
 
+    class HandoffContext(val session: HostSession, val cloudId: String, val worldName: String)
+
+    /** What passing the hosted world on needs, or null while no session is active. */
+    fun handoffContext(): HandoffContext? = synchronized(lock) {
+        val session = currentSession?.takeIf { it.active } ?: return null
+        HandoffContext(session, currentCloudId ?: return null, currentWorldName ?: return null)
+    }
+
+    /** Routes opened before the world: the other players are already finding their way to them. */
+    class PreparedHost(
+        val levelId: String,
+        val port: Int,
+        private val p2pHost: P2pHost?,
+        private val p2pTransport: Transport?,
+        /** Blocks until nobody else touches the lease for this player. */
+        val settled: () -> Unit,
+    ) {
+        @Volatile
+        private var onChange: (List<Transport>) -> Unit = {}
+        private val direct = HostTransports(port) { onChange(it) }
+
+        fun start() = direct.start()
+
+        fun transports(): List<Transport> = mergeP2pTransport(direct.current(), p2pTransport)
+
+        fun adopt(onChange: (List<Transport>) -> Unit): HostTransports {
+            this.onChange = onChange
+            return direct
+        }
+
+        fun p2p(): Pair<P2pHost, Transport>? = if (p2pHost != null && p2pTransport != null) p2pHost to p2pTransport else null
+
+        fun stop() {
+            p2pHost?.stop()
+            direct.stop()
+        }
+    }
+
+    /** Set when this player takes over a world being played; used by the next [startFor] of that world. */
+    @Volatile
+    var prepared: PreparedHost? = null
+
     fun isHosting(): Boolean = synchronized(lock) {
         currentSession?.active == true || starting
     }
@@ -509,6 +567,7 @@ object HostController {
     }
 
     fun onServerSaved(server: IntegratedServer) {
+        HandoffHost.saved()
         if (ignoringOwnSave.get()) return
         val session = synchronized(lock) {
             if (currentServer === server) currentSession else null
@@ -520,6 +579,7 @@ object HostController {
     fun onServerStopping(server: IntegratedServer) {
         // Runs on the Server thread at the start of stopServer(). First of all, the shutdown save must
         // never find chunk saving paused by a copy still in progress (its resume task may never run now).
+        HandoffHost.serverStopping()
         helpers?.takeIf { it.server === server }?.let {
             it.stopping = true
             it.liveCopy.resumeNowOnServerThread()
@@ -532,7 +592,9 @@ object HostController {
         SlowSaveHint.begin()
         // From here on only the final upload, after stopServer() has written everything, may copy the
         // world: automatic uploads raced the slow shutdown save in the Xtroz98 log.
-        synchronized(lock) { currentSession }?.pausePeriodicUploads()
+        val leaving = synchronized(lock) { currentSession }
+        leaving?.pausePeriodicUploads()
+        if (leaving?.handedOff == true) return // the game goes on with the next host
         val playerList = server.playerListOrNull ?: return
         val hasGuests = playerList.players.any { !isOwner(server, it) }
         if (hasGuests) {
@@ -578,7 +640,10 @@ object HostController {
         p2pToStop?.stop()
         transportsToStop?.stop()
         SkinService.stop()
-        if (sessionToStop != null && sessionToStop.active) {
+        if (sessionToStop?.handedOff == true) {
+            sessionToStop.finishHandedOff()
+            PermaLanClient.resetWorldSession()
+        } else if (sessionToStop != null && sessionToStop.active) {
             ExitSync.begin()
             sessionToStop.stopAsync {
                 // Only the final outcome speaks: attempts that will be retried stayed silent,
@@ -730,7 +795,7 @@ object HostController {
             saveWorld = {
                 ignoringOwnSave.set(true)
                 try {
-                    server.saveEverything(true, false, false)
+                    HandoffHost.save { server.saveEverything(true, false, false) }
                 } finally {
                     ignoringOwnSave.set(false)
                 }
@@ -821,7 +886,8 @@ object HostController {
             logMirrorWarnings(StagingMirror.mirror(worldDir, staging))
             return
         }
-        val t = liveCopy.take(freshSave) {
+        // While the world is being recorded for the next host, every copy starts with a save of ours that it knows of.
+        val t = liveCopy.take(freshSave && !HandoffHost.recording) {
             logMirrorWarnings(StagingMirror.mirror(worldDir, staging))
         }
         PermaLan.LOG.info(
@@ -874,6 +940,7 @@ object HostController {
                     "Host upload complete: generation={}, chunksChanged={}, bytes={}, millis={}, first={}",
                     event.generation, event.chunksChanged, event.bytes, event.millis, isFirst,
                 )
+                HandoffHost.committed(synchronized(lock) { currentSession }?.committedHead)
                 if (!exiting) {
                     CloudIndicator.done()
                     if (debug) {
@@ -903,6 +970,7 @@ object HostController {
                 lastSyncMillis = System.currentTimeMillis()
                 lastError = null
                 PermaLan.LOG.info("Host sync: nothing changed")
+                HandoffHost.committed(synchronized(lock) { currentSession }?.committedHead)
                 if (!exiting) {
                     CloudIndicator.done()
                 }

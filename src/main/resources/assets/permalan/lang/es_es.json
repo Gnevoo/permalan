@@ -762,5 +762,15 @@
   "permalan.title.host": "Anfitrión: %1$s",
   "permalan.settings.priority_hosts.recommended": "Recomendado",
   "permalan.settings.priority_hosts.auto_hint_now": "Si la lista está vacía, PermaLAN elige solo. Ahora mismo recomienda a %s.",
-  "permalan.settings.priority_hosts.auto_hint": "Si la lista está vacía, PermaLAN elige solo a quien mejor pueda seguir la partida."
+  "permalan.settings.priority_hosts.auto_hint": "Si la lista está vacía, PermaLAN elige solo a quien mejor pueda seguir la partida.",
+  "permalan.handoff.passing": "Pasando la partida a %s…",
+  "permalan.handoff.passing.preparing": "%s se está poniendo al día. Los demás siguen jugando.",
+  "permalan.handoff.passing.routes": "Abriendo la conexión con %s…",
+  "permalan.handoff.passing.last": "Enviando los últimos cambios a %s…",
+  "permalan.handoff.passing.done": "%s ya tiene la partida.",
+  "permalan.handoff.passing.failed": "No se ha podido pasar la partida a %s. Guardando el mundo en la nube…",
+  "permalan.handoff.use_cloud": "Guardar en la nube y salir",
+  "permalan.handoff.moving": "La partida sigue con %s",
+  "permalan.handoff.moving.status": "Entrando en cuanto abra el mundo…",
+  "permalan.handoff.opening": "Abriendo el mundo: ahora eres el anfitrión…"
 }
