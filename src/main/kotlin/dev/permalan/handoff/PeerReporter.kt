@@ -1,0 +1,96 @@
+package dev.permalan.handoff
+
+import dev.permalan.PermaLan
+import dev.permalan.client.ActiveJoin
+import dev.permalan.link.Link
+import net.minecraft.client.Minecraft
+import java.util.concurrent.atomic.AtomicBoolean
+
+/** Guest-side reporter sending machine stats to the host and storing the host's successor status. */
+object PeerReporter {
+    private const val SEND_INTERVAL_MS = 10_000L
+    private const val RETRY_INTERVAL_MS = 1_000L
+    private const val BYTES_PER_MB = 1024L * 1024L
+
+    @Volatile
+    var status: SuccessorStatus? = null
+        private set
+
+    @Volatile
+    private var cachedModsHash: String? = null
+    private val hashing = AtomicBoolean(false)
+
+    private var nextSendAtMs = 0L
+    private var wasGuestInWorld = false
+
+    fun register() {
+        LinkRouter.onHost(LinkMessages.STATUS) { body ->
+            status = SuccessorStatus.decode(body)
+        }
+    }
+
+    fun tick(mc: Minecraft) {
+        val active = ActiveJoin.current()
+        val inGuestWorld = active != null &&
+            active.role == ActiveJoin.ROLE_GUEST &&
+            active.inWorld &&
+            mc.level != null &&
+            !mc.isLocalServer
+        if (!inGuestWorld) {
+            if (wasGuestInWorld || status != null) {
+                clear()
+            }
+            return
+        }
+        if (!wasGuestInWorld) {
+            wasGuestInWorld = true
+            nextSendAtMs = 0L
+        }
+
+        val now = System.currentTimeMillis()
+        if (now < nextSendAtMs) return
+
+        val modsHash = ensureModsHash()
+        if (modsHash == null) {
+            nextSendAtMs = now + RETRY_INTERVAL_MS
+            return
+        }
+
+        val rt = Runtime.getRuntime()
+        val maxBytes = rt.maxMemory()
+        val usedBytes = (rt.totalMemory() - rt.freeMemory()).coerceAtLeast(0L)
+        val freeBytes = (maxBytes - usedBytes).coerceAtLeast(0L)
+        val report = PeerReport(
+            protocol = PeerReport.PROTOCOL,
+            modsHash = modsHash,
+            cloudAccess = true,
+            maxHeapMb = (maxBytes / BYTES_PER_MB).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+            freeHeapMb = (freeBytes / BYTES_PER_MB).coerceIn(0L, Int.MAX_VALUE.toLong()).toInt(),
+            cores = rt.availableProcessors().coerceAtLeast(0),
+            // No guest-side direct/relay status is exposed in PermaLanStatus/JoinFlow.
+            direct = true,
+        )
+        val sent = Link.toHost(LinkMessages.frame(LinkMessages.REPORT, report.encode()))
+        nextSendAtMs = now + if (sent) SEND_INTERVAL_MS else RETRY_INTERVAL_MS
+    }
+
+    fun clear() {
+        status = null
+        wasGuestInWorld = false
+        nextSendAtMs = 0L
+    }
+
+    private fun ensureModsHash(): String? {
+        cachedModsHash?.let { return it }
+        if (hashing.compareAndSet(false, true)) {
+            Thread({
+                try {
+                    cachedModsHash = PermaLan.modsHash()
+                } finally {
+                    hashing.set(false)
+                }
+            }, "PermaLAN-ModsHash").apply { isDaemon = true }.start()
+        }
+        return cachedModsHash
+    }
+}

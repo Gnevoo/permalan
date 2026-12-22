@@ -1,0 +1,128 @@
+package dev.permalan.replica
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.StringTag
+
+class ChunkNbtTest {
+    private fun state(name: String, vararg properties: Pair<String, String>) = CompoundTag().apply {
+        putString("Name", name)
+        if (properties.isNotEmpty()) put("Properties", CompoundTag().apply { properties.forEach { (k, v) -> putString(k, v) } })
+    }
+
+    private fun list(vararg tags: net.minecraft.nbt.Tag) = ListTag().apply { tags.forEach { add(it) } }
+
+    /** Packs like Minecraft: at least 4 bits, entries never span two longs. */
+    private fun pack(blocks: IntArray, paletteSize: Int): LongArray {
+        val bits = maxOf(4, 32 - (paletteSize - 1).countLeadingZeroBits())
+        val perLong = 64 / bits
+        val out = LongArray((blocks.size + perLong - 1) / perLong)
+        blocks.forEachIndexed { i, v -> out[i / perLong] = out[i / perLong] or (v.toLong() shl (i % perLong * bits)) }
+        return out
+    }
+
+    private fun section(y: Int, palette: ListTag, blocks: IntArray?, light: Boolean = true) = CompoundTag().apply {
+        putByte("Y", y.toByte())
+        put("block_states", CompoundTag().apply {
+            put("palette", palette)
+            if (blocks != null) putLongArray("data", pack(blocks, palette.size))
+        })
+        put("biomes", CompoundTag().apply { put("palette", list(StringTag.valueOf("minecraft:plains"))) })
+        if (light) putByteArray("SkyLight", ByteArray(2048))
+    }
+
+    private fun chunk(vararg sections: CompoundTag) = CompoundTag().apply {
+        putString("Status", "minecraft:full")
+        putLong("InhabitedTime", 7)
+        putBoolean("isLightOn", true)
+        put("Heightmaps", CompoundTag())
+        put("block_entities", list(CompoundTag().apply { putString("id", "minecraft:chest") }))
+        put("sections", list(*sections))
+    }
+
+    private fun hashOf(c: CompoundTag) = ChunkNbt.split(c).hash
+
+    private val stone = state("minecraft:stone")
+    private val lever = state("minecraft:lever", "powered" to "true", "face" to "wall")
+
+    @Test
+    fun `the hash does not depend on the order of the palette or of the properties`() {
+        val lever2 = state("minecraft:lever", "face" to "wall", "powered" to "true")
+        val a = section(0, list(stone, lever), IntArray(4096) { if (it == 77) 1 else 0 })
+        val b = section(0, list(lever2, stone), IntArray(4096) { if (it == 77) 0 else 1 })
+        assertEquals(hashOf(chunk(a)), hashOf(chunk(b)))
+    }
+
+    @Test
+    fun `one block, its position or a biome change the hash`() {
+        val base = hashOf(chunk(section(0, list(stone, lever), IntArray(4096) { if (it == 77) 1 else 0 })))
+        assertNotEquals(base, hashOf(chunk(section(0, list(stone, lever), IntArray(4096) { if (it == 78) 1 else 0 }))))
+        assertNotEquals(base, hashOf(chunk(section(0, list(stone), null))))
+        val desert = section(0, list(stone, lever), IntArray(4096) { if (it == 77) 1 else 0 })
+        (desert.get("biomes") as CompoundTag).put("palette", list(StringTag.valueOf("minecraft:desert")))
+        assertNotEquals(base, hashOf(chunk(desert)))
+    }
+
+    @Test
+    fun `an unused palette entry and a uniform section with data hash the same as the plain one`() {
+        val plain = hashOf(chunk(section(0, list(stone), null)))
+        assertEquals(plain, hashOf(chunk(section(0, list(stone, lever), IntArray(4096)))))
+    }
+
+    @Test
+    fun `palettes over 16 entries use 5 bits and still match`() {
+        val names = Array(20) { state("test:b$it") }
+        val blocks = IntArray(4096) { it % 20 }
+        val reversed = IntArray(4096) { 19 - it % 20 }
+        assertEquals(
+            hashOf(chunk(section(-4, list(*names), blocks))),
+            hashOf(chunk(section(-4, list(*names.reversedArray()), reversed))),
+        )
+    }
+
+    @Test
+    fun `split and merge give the chunk back`() {
+        val c = chunk(section(-4, list(stone), null), section(3, list(lever), null))
+        val column = ChunkNbt.split(c)
+        assertEquals(setOf(-4, 3), column.sections.keys)
+        assertNull(column.rest.get("sections"))
+        assertNull(column.rest.get("Heightmaps"))
+        assertEquals(c, ChunkNbt.merge(c, column.rest))
+        assertEquals(column.rest, ChunkNbt.fromBytes(ChunkNbt.toBytes(column.rest)))
+    }
+
+    @Test
+    fun `merge takes the host's block entities and not the successor's`() {
+        val own = chunk(section(0, list(stone), null)).apply { put("block_entities", ListTag()); putLong("InhabitedTime", 0) }
+        val host = chunk(section(0, list(lever), null))
+        val merged = ChunkNbt.merge(own, ChunkNbt.split(host).rest)
+        assertEquals(host.get("block_entities"), merged.get("block_entities"))
+        assertEquals(own.get("sections"), merged.get("sections"))
+    }
+
+    @Test
+    fun `biomes changed by the host are merged in`() {
+        val host = chunk(section(0, list(stone), null), section(1, list(stone), null))
+        val changed = host.copy()
+        ((changed.get("sections") as ListTag)[1] as CompoundTag).put("biomes", CompoundTag().apply { put("palette", list(StringTag.valueOf("minecraft:desert"))) })
+        assertEquals(ChunkNbt.split(host).sections, ChunkNbt.split(changed).sections)
+        assertNotEquals(ChunkNbt.split(host).biomes, ChunkNbt.split(changed).biomes)
+        assertEquals(hashOf(changed), hashOf(ChunkNbt.merge(host, ChunkNbt.split(changed).rest, ChunkNbt.biomes(changed))))
+    }
+
+    @Test
+    fun `sections with only light have no hash, and unfinished chunks are not full`() {
+        val lightOnly = CompoundTag().apply { putByte("Y", 20); putByteArray("SkyLight", ByteArray(2048)) }
+        val c = chunk(section(0, list(stone), null), lightOnly)
+        assertEquals(setOf(0), ChunkNbt.split(c).sections.keys)
+        assertTrue(ChunkNbt.isFull(c))
+        c.putString("Status", "minecraft:features")
+        assertFalse(ChunkNbt.isFull(c))
+    }
+}

@@ -1,6 +1,10 @@
 package dev.permalan.neoforge;
 
 import dev.permalan.PermaLan;
+import dev.permalan.link.Link;
+import dev.permalan.link.LinkPayload;
+import net.minecraft.client.Minecraft;
+import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
@@ -10,10 +14,37 @@ final class PermaLanNeoForgeNet {
 
     static void register(IEventBus modBus) {
         modBus.addListener(PermaLanNeoForgeNet::onRegisterPayloads);
+
+        // Two-way binary link (permalan:link): both sides check hasChannel before sending.
+        Link.transport = new Link.Transport() {
+            @Override
+            public boolean toGuest(ServerPlayer player, LinkPayload payload) {
+                var connection = player.connection;
+                if (connection == null || !connection.hasChannel(LinkPayload.TYPE)) return false;
+                connection.send(payload);
+                return true;
+            }
+
+            @Override
+            public boolean toHost(LinkPayload payload) {
+                var connection = Minecraft.getInstance().getConnection();
+                if (connection == null || !connection.hasChannel(LinkPayload.TYPE)) return false;
+                connection.send(payload);
+                return true;
+            }
+        };
     }
 
     private static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
-        event.registrar(PermaLan.MOD_ID).optional()
-            .playToClient(dev.permalan.join.WorldInfoPayload.TYPE, dev.permalan.join.WorldInfoPayload.STREAM_CODEC, (p, ctx) -> dev.permalan.client.GuestLink.onWorldInfo(p));
+        var registrar = event.registrar(PermaLan.MOD_ID).optional();
+        registrar.playToClient(dev.permalan.join.WorldInfoPayload.TYPE, dev.permalan.join.WorldInfoPayload.STREAM_CODEC, (p, ctx) -> dev.permalan.client.GuestLink.onWorldInfo(p));
+        registrar.playBidirectional(LinkPayload.TYPE, LinkPayload.STREAM_CODEC, (p, ctx) ->
+            ctx.enqueueWork(() -> {
+                if (ctx.player() instanceof ServerPlayer player) {
+                    Link.receivedFromGuest(player, p);
+                } else {
+                    Link.receivedFromHost(p);
+                }
+            }));
     }
 }

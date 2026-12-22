@@ -1,0 +1,215 @@
+package dev.permalan.replica
+
+import dev.permalan.PermaLan
+import dev.permalan.replica.gen.GenHooks
+import dev.permalan.replica.gen.GenTrace
+import it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap
+import java.nio.file.Path
+import java.util.IdentityHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.resources.ResourceKey
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerLevel
+import net.minecraft.world.level.ChunkPos
+import net.minecraft.world.level.Level
+import net.minecraft.world.level.block.state.BlockState
+import net.minecraft.world.level.chunk.LevelChunk
+import net.minecraft.world.level.dimension.DimensionType
+
+/**
+ * Records the hosted world into a [ReplicaLog] and feeds the successor's [HostReplica]. Changes are collected where
+ * they happen (server thread, worldgen threads, storage threads) and handled on one thread of its own.
+ */
+class HostRecorder(private val server: MinecraftServer, private val root: Path, head: String?) : AutoCloseable {
+    private val thread = Executors.newSingleThreadScheduledExecutor { r ->
+        Thread(r, "PermaLAN-Replica").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1 }
+    }
+    private val log = ReplicaLog()
+    private val files = WorldFiles(root) { RegionHooks.workers(root).keys }
+    private var replica: HostReplica? = null
+
+    private val lock = Any()
+    private var changed = IdentityHashMap<LevelChunk, Int2ObjectOpenHashMap<BlockState>>()
+    private var columns = LinkedHashMap<ColumnKey, CompoundTag>()
+    private val folders = HashMap<ResourceKey<Level>, String>()
+
+    @Volatile
+    private var closed = false
+
+    init {
+        post {
+            log.start(head)
+            files.baseline()
+        }
+        RegionHooks.install(root, object : RegionHooks.Sink {
+            override fun accepts(folder: String) = true
+            override fun load(folder: String, x: Int, z: Int, tag: CompoundTag) = tag
+            override fun store(folder: String, x: Int, z: Int, tag: CompoundTag): CompoundTag {
+                synchronized(lock) { columns[ColumnKey(folder, x, z)] = tag }
+                return tag
+            }
+        })
+        GenHooks.install(server, object : GenHooks.Listener {
+            override fun begin(level: ServerLevel, x: Int, z: Int): GenTrace.Expected = GenTrace.Expected.NONE
+            override fun end(level: ServerLevel, x: Int, z: Int, trace: GenTrace) {
+                val record = GenRecord(folder(level), x, z, trace.lights(), trace.segments())
+                post {
+                    log.gen(record)
+                    replica?.gen(record)
+                }
+            }
+        })
+        BlockHook.listener = BlockHook.Listener { level, chunk, pos, state ->
+            if (level.server === server) {
+                val at = (pos.y shl 8) or ((pos.z and 15) shl 4) or (pos.x and 15)
+                synchronized(lock) { changed.getOrPut(chunk) { Int2ObjectOpenHashMap() }.put(at, state) }
+            }
+        }
+    }
+
+    /** The folder with the chunks of a level, relative to the world: how both ends call the dimension. */
+    fun folder(level: ServerLevel): String = synchronized(folders) {
+        folders.getOrPut(level.dimension()) { regionFolder(root, level) }
+    }
+
+    /** Hands over what has been collected. Once a second, and on the server thread before [mark] and at the end. */
+    fun flush() {
+        val blocks: Map<LevelChunk, Int2ObjectOpenHashMap<BlockState>>
+        val stored: Map<ColumnKey, CompoundTag>
+        synchronized(lock) {
+            blocks = changed
+            stored = columns
+            changed = IdentityHashMap()
+            columns = LinkedHashMap()
+        }
+        if (blocks.isEmpty() && stored.isEmpty()) return
+        post {
+            val sections = sections(blocks)
+            log.ops(sections)
+            replica?.ops(sections)
+            // After the blocks: a stored chunk may already contain them, and its hash is checked against ours.
+            for ((key, tag) in stored) column(key, tag)
+        }
+    }
+
+    private fun sections(blocks: Map<LevelChunk, Int2ObjectOpenHashMap<BlockState>>): Map<SectionKey, SectionOps> {
+        val out = LinkedHashMap<SectionKey, SectionOps>()
+        for ((chunk, states) in blocks) {
+            val folder = folder(chunk.level as ServerLevel)
+            val x = chunk.pos.minBlockX shr 4
+            val z = chunk.pos.minBlockZ shr 4
+            for (e in states.int2ObjectEntrySet()) {
+                val y = e.intKey shr 8
+                out.getOrPut(SectionKey(folder, x, y shr 4, z)) { SectionOps() }[(y and 15 shl 8) or (e.intKey and 255)] = e.value
+            }
+        }
+        return out
+    }
+
+    private fun column(key: ColumnKey, tag: CompoundTag) {
+        val value = if (isChunks(key.folder)) {
+            // Unfinished chunks are the successor's own business: nobody has seen them yet.
+            if (!ChunkNbt.isFull(tag)) return
+            HostReplica.columnBlob(ChunkNbt.split(tag))
+        } else {
+            ChunkNbt.toBytes(tag)
+        }
+        log.blob(key.toString(), value)
+        replica?.blob(key.toString(), value)
+    }
+
+    /** After Minecraft has written its files (each save). */
+    fun saved() = post {
+        for ((path, value) in files.changes()) {
+            log.blob(FILE + path, value)
+            replica?.blob(FILE + path, value)
+        }
+    }
+
+    /** Server thread: [save] writes the copy that will be uploaded. Both ends forget the worldgen heights at this point. */
+    fun mark(id: Long, save: () -> Unit) = GenHooks.paused(server) {
+        save()
+        SkippedChunks.save(server)
+        flush()
+        GenHooks.heights(server)?.clear()
+        post {
+            log.mark(id)
+            replica?.mark()
+        }
+    }
+
+    /** Server thread, with the world frozen: everything that is left, then [then] on the replica thread. */
+    fun last(then: () -> Unit) {
+        server.saveEverything(true, false, true)
+        SkippedChunks.save(server)
+        // Chunks are turned into data on the storage threads, in order: when this answers, they all have been.
+        for (w in RegionHooks.workers(root).values) RegionHooks.direct { w.loadAsync(ChunkPos(0, 0)) }.join()
+        flush()
+        saved()
+        post(then)
+    }
+
+    fun committed(id: Long, head: String) = post { log.committed(id, head) }
+
+    /** Copy the successor has to start from, or null while there is none. [use] runs on the replica thread. */
+    fun attach(send: (ByteArray) -> Unit, use: (HostReplica, String?) -> Unit) = post {
+        val r = HostReplica(log, world, send)
+        replica = r
+        val head = log.head
+        if (head != null) r.begin(head)
+        use(r, head)
+    }
+
+    fun detach() = post {
+        replica = null
+        log.pinned = null
+        log.prune()
+    }
+
+    /** Runs on the replica thread, after everything handed over before. */
+    fun post(action: () -> Unit) {
+        if (closed) return
+        thread.execute {
+            try {
+                action()
+            } catch (t: Throwable) {
+                PermaLan.LOG.error("Replica: host side failed", t)
+                failed?.invoke()
+            }
+        }
+    }
+
+    /** Something went wrong here: the current replica can no longer be trusted. */
+    @Volatile
+    var failed: (() -> Unit)? = null
+
+    private val world = object : HostWorld {
+        override fun readColumn(key: ColumnKey): CompoundTag? {
+            val worker = RegionHooks.workers(root)[key.folder] ?: return null
+            return RegionHooks.direct { worker.loadAsync(ChunkPos(key.x, key.z)) }.get(10, TimeUnit.SECONDS).orElse(null)
+        }
+
+        override fun section(chunk: CompoundTag, y: Int) = BlockNames.section(chunk, y)
+    }
+
+    override fun close() {
+        closed = true
+        BlockHook.listener = null
+        GenHooks.remove(server)
+        RegionHooks.remove(root)
+        thread.shutdown()
+    }
+
+    companion object {
+        /** Prefix of the blobs that are files and not columns. */
+        const val FILE = "f|"
+
+        fun isChunks(folder: String) = folder == "region" || folder.endsWith("/region")
+
+        fun regionFolder(root: Path, level: ServerLevel): String =
+            RegionHooks.normal(root).relativize(RegionHooks.normal(DimensionType.getStorageFolder(level.dimension(), root).resolve("region")))
+                .toString().replace('\\', '/')
+    }
+}

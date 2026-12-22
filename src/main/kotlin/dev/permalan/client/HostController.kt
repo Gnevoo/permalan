@@ -125,6 +125,9 @@ object HostController {
     @Volatile
     private var syncing: Boolean = false
 
+    @Volatile
+    var priorityHosts: List<String> = emptyList()
+
     /** What [startFor] builds before it claims the hosting slot. */
     private class HostStart(
         val account: dev.permalan.config.CloudAccount,
@@ -349,6 +352,7 @@ object HostController {
                     dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId)
                 }
                 try {
+                    priorityHosts = settings.priorityHosts
                     server.submit { dev.permalan.world.WorldSettingsApplier.apply(server, settings) }.join()
                 } catch (e: Exception) {
                     PermaLan.LOG.warn("Failed to apply world settings: {}", e.message)
@@ -401,6 +405,7 @@ object HostController {
                             currentP2pHost = null
                             currentP2pTransport = null
                             currentP2pStarting = false
+                            priorityHosts = emptyList()
                         }
                         false
                     }
@@ -479,6 +484,10 @@ object HostController {
 
     fun isHosting(): Boolean = synchronized(lock) {
         currentSession?.active == true || starting
+    }
+
+    fun isSessionActive(): Boolean = synchronized(lock) {
+        currentSession?.active == true
     }
 
     /** The world setting (5/10/15 min), unless [dev.permalan.DevFlags.UPLOAD_INTERVAL_SECONDS] forces another. */
@@ -563,6 +572,7 @@ object HostController {
             currentCloudId = null
             currentProvider = null
             syncing = false
+            priorityHosts = emptyList()
             Triple(session, transports, p2p)
         }
         p2pToStop?.stop()

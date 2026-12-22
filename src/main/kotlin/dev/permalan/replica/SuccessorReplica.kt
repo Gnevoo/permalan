@@ -1,0 +1,195 @@
+package dev.permalan.replica
+
+import dev.permalan.PermaLan
+import java.nio.file.Path
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.LockSupport
+import net.minecraft.client.Minecraft
+import net.minecraft.server.WorldStem
+import net.minecraft.world.level.storage.LevelResource
+
+/**
+ * The successor's end: keeps [ShadowWorld] equal to the host's world on a thread of low priority. Messages are decoded
+ * on a second thread, because world generation may be waiting for one of them.
+ */
+class SuccessorReplica(
+    private val mc: Minecraft,
+    private val levelId: String,
+    transmit: (ByteArray) -> Boolean,
+    acknowledge: (Long) -> Unit,
+    private val events: Events,
+) {
+    interface Events {
+        /** The base copy is open and the host can start sending. */
+        fun opened()
+
+        /** Everything has been applied and compared: the folder of the world is the host's world. */
+        fun verified(world: Ready)
+
+        /** Messages that are not about the contents of the world. Called on the link thread. */
+        fun message(type: Int, input: ByteIn)
+        fun failed(cause: Throwable)
+    }
+
+    /** The finished world with its data already loaded: opening it takes a moment. */
+    class Ready(val server: ShadowServer, val stem: WorldStem)
+
+    private val link = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "PermaLAN-ReplicaLink").apply { isDaemon = true } }
+    private val pipe = MessagePipe(transmit)
+    private val assembler = MessageAssembler(::decode, acknowledge)
+    private val decoder = HostDecoder(BlockNames::parse)
+    private val blobs = BlobReceiver(HostReplica.DICTIONARY)
+
+    /** In order. Returns false to be called again later, with nothing after it done before. */
+    private val work = ConcurrentLinkedQueue<(ShadowWorld) -> Boolean>()
+
+    @Volatile
+    private var shadow: ShadowWorld? = null
+
+    @Volatile
+    private var stopped = false
+
+    @Volatile
+    private var preload = false
+
+    @Volatile
+    private var finish = false
+    private val files = LinkedHashMap<String, ByteArray?>()
+
+    /** Work that has arrived and is not done yet; near 0 when this copy is up to date. */
+    val backlog: Int get() = work.size + (shadow?.backlog ?: 0)
+
+    fun start() {
+        // The transport may refuse a fragment for a moment; nothing else would try again.
+        link.scheduleWithFixedDelay({ if (!stopped) runCatching(pipe::pump).onFailure(::fail) }, 250, 250, TimeUnit.MILLISECONDS)
+        Thread(::run, "PermaLAN-Shadow").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }.start()
+    }
+
+    // ---- link thread
+
+    fun received(fragment: ByteArray) = onLink { assembler.onFragment(fragment) }
+
+    fun acked(total: Long) = onLink { pipe.onAck(total) }
+
+    fun send(message: ByteArray) = onLink { pipe.send(message) }
+
+    private fun onLink(action: () -> Unit) {
+        if (stopped) return
+        link.execute {
+            try {
+                action()
+            } catch (t: Throwable) {
+                fail(t)
+            }
+        }
+    }
+
+    private fun decode(message: ByteArray) {
+        val input = ByteIn(message)
+        when (val type = input.u8()) {
+            Msg.GEN -> decoder.gen(input).let { m -> queue { it.gen(m) } }
+            // Not queued: the shadow thread itself may be waiting for the decoration that needs it.
+            Msg.GEN_FULL -> decoder.genFull(input).let { shadow?.genFull(it) }
+            Msg.OPS -> decoder.ops(input).let { m -> queue { it.ops(m) } }
+            Msg.MARK -> work.add { it.mark() }
+            Msg.BIOMES -> {
+                val key = ColumnKey.parse(input.utf())
+                val data = input.rest()
+                queue { it.biomes(key, data) }
+            }
+            Msg.DELETED -> input.utf().let { key -> if (key.startsWith(HostRecorder.FILE)) queue { files[key.substring(2)] = null } }
+            Msg.BLOB -> when (val r = blobs.decode(input.rest())) {
+                is BlobResult.NeedFull -> pipe.send(ByteOut().u8(Msg.NEED_BLOB).utf(r.key).toByteArray())
+                is BlobResult.Ok ->
+                    if (r.key.startsWith(HostRecorder.FILE)) queue { files[r.key.substring(2)] = r.value }
+                    else ColumnKey.parse(r.key).let { key -> queue { it.column(key, r.value) } }
+            }
+            else -> events.message(type, input)
+        }
+    }
+
+    private fun queue(action: (ShadowWorld) -> Unit) {
+        work.add { action(it); true }
+    }
+
+    // ---- shadow thread
+
+    /** The host is about to leave: get ready to open the world for real. */
+    fun prepare() {
+        preload = true
+    }
+
+    /** The host has sent its last message. */
+    fun finish() {
+        finish = true
+    }
+
+    fun stop() {
+        stopped = true
+        link.shutdownNow()
+    }
+
+    private fun run() {
+        var server: ShadowServer? = null
+        var world: ShadowWorld? = null
+        var root: Path? = null
+        try {
+            val t0 = System.nanoTime()
+            server = ShadowServer(mc, levelId)
+            root = server.access.getLevelPath(LevelResource.ROOT)
+            val store = ShadowStore(root)
+            store.install()
+            val minecraft = server.open(server.load())
+            world = ShadowWorld(minecraft, root, store, ::send)
+            world.open()
+            shadow = world
+            PermaLan.LOG.info("Replica: open after {} ms", (System.nanoTime() - t0) / 1_000_000)
+            events.opened()
+            var next: ShadowServer.Loaded? = null
+            while (!stopped) {
+                var progress = false
+                while (true) {
+                    val action = work.peek() ?: break
+                    if (!action(world)) break
+                    work.poll()
+                    progress = true
+                }
+                progress = world.step() || progress
+                if (preload && next == null && work.isEmpty() && world.backlog == 0) next = server.load()
+                if (finish && work.isEmpty() && world.idle && world.verify() == 0) break
+                if (!progress) LockSupport.parkNanos(1_000_000)
+            }
+            if (stopped) return
+            world.close()
+            world = null
+            for ((path, value) in files) WorldFiles.apply(root, path, value)
+            val ready = Ready(server, (next ?: server.load()).refreshed())
+            server = null
+            events.verified(ready)
+        } catch (t: Throwable) {
+            fail(t)
+        } finally {
+            shadow = null
+            try {
+                world?.close()
+            } catch (t: Throwable) {
+                PermaLan.LOG.warn("Replica: shadow world did not close cleanly", t)
+            }
+            root?.let(RegionHooks::remove)
+            server?.close()
+            link.shutdown()
+        }
+    }
+
+    private fun fail(t: Throwable) {
+        if (stopped) return
+        stopped = true
+        PermaLan.LOG.warn("Replica: given up, the next host will use the copy in the cloud", t)
+        events.failed(t)
+    }
+}

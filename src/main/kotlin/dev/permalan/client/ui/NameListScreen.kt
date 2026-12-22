@@ -137,7 +137,7 @@ class NameListScreen(
         }
 
         listTop = y
-        val bottomReserved = if (statusMessage != null) 46 else 32
+        val bottomReserved = if (statusMessage != null || kind == ListKind.PRIORITY_HOSTS) 46 else 32
         listBottom = (height - bottomReserved).coerceAtLeast(listTop + 40)
 
         val list = NameSelectionList(
@@ -195,6 +195,10 @@ class NameListScreen(
         return false
     }
 
+    private fun autoHint(): Component = dev.permalan.handoff.SuccessorService.recommended
+        ?.let { Component.translatable("permalan.settings.priority_hosts.auto_hint_now", it) }
+        ?: Component.translatable("permalan.settings.priority_hosts.auto_hint")
+
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         val centerX = width / 2
@@ -233,6 +237,12 @@ class NameListScreen(
         if (status != null) {
             MultiLineLabel.create(font, colored(status, statusColor), COLUMN_WIDTH)
                 .drawCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1)
+        } else if (kind == ListKind.PRIORITY_HOSTS) {
+            MultiLineLabel.create(
+                font,
+                colored(autoHint(), 0xFFAAAAAA.toInt()),
+                COLUMN_WIDTH,
+            ).drawCentered(guiGraphics, centerX, listBottom + 3, font.lineHeight + 1)
         }
     }
 
@@ -495,9 +505,20 @@ class NameListScreen(
             partialTick: Float,
         ) {
             val textY = top + (height - font.lineHeight) / 2
-            val maxNameW = if (removeBtn != null) width - REMOVE_BTN_WIDTH - 12 else width - 8
-            val clipped = font.ellipsize(playerName, maxNameW)
+            val isRecommended = kind == ListKind.PRIORITY_HOSTS &&
+                dev.permalan.handoff.SuccessorService.recommended?.equals(playerName, ignoreCase = true) == true
+            val badge = if (isRecommended) {
+                " · " + Component.translatable("permalan.settings.priority_hosts.recommended").string
+            } else {
+                ""
+            }
+            val badgeW = if (isRecommended) font.width(badge) else 0
+            val maxNameW = (if (removeBtn != null) width - REMOVE_BTN_WIDTH - 12 else width - 8) - badgeW
+            val clipped = font.ellipsize(playerName, maxNameW.coerceAtLeast(16))
             guiGraphics.drawString(font, clipped, left + 4, textY, HoplineScreen.TEXT, false)
+            if (isRecommended) {
+                guiGraphics.drawString(font, badge, left + 4 + font.width(clipped), textY, HoplineScreen.GOOD, false)
+            }
 
             if (removeBtn != null) {
                 removeBtn.x = left + width - REMOVE_BTN_WIDTH - 2

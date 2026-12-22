@@ -4,7 +4,15 @@
   "package": "dev.permalan.mixin",
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
-    "MinecraftServerStatusIconAccessor"
+    "ChunkMapAccessor",
+    "GenChunkGeneratorMixin",
+    "GenLevelChunkSectionMixin",
+    "GenLevelLightEngineMixin",
+    "GenPlacedFeatureMixin",
+    "GenStructureStartMixin",
+    "MinecraftServerStatusIconAccessor",
+    "ReplicaIoWorkerMixin",
+    "ReplicaLevelChunkMixin"
   ],
   "client": [
     "ChatPublishLineMixin",
@@ -19,6 +27,7 @@
     "MinecraftServerStopMixin",
     "MinecraftServerStoppingMixin",
     "MinecraftStopMixin",
+    "MinecraftTitleMixin",
     "PauseScreenDisconnectMixin",
     "PauseScreenMixin",
     "PlayerListMixin",

@@ -4,7 +4,11 @@ import dev.hopline.compat.PayloadRoutes;
 import dev.permalan.PermaLan;
 import dev.permalan.client.GuestLink;
 import dev.permalan.join.WorldInfoPayload;
+import dev.permalan.link.Link;
+import dev.permalan.link.LinkPayload;
 import java.util.Optional;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.Connection;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraftforge.network.NetworkDirection;
@@ -27,6 +31,16 @@ final class PermaLanForgeNet {
         VERSION::equals,
         VERSION::equals);
 
+    /**
+     * Two-way binary link, on its own channel and accepting a missing remote channel: a guest whose
+     * PermaLAN is older (or vanilla) can still join, and simply has no link.
+     */
+    static final SimpleChannel LINK = NetworkRegistry.newSimpleChannel(
+        new ResourceLocation(PermaLan.MOD_ID, "link"),
+        () -> "1",
+        NetworkRegistry.acceptMissingOr("1"),
+        NetworkRegistry.acceptMissingOr("1"));
+
     private PermaLanForgeNet() {}
 
     static void register() {
@@ -42,5 +56,42 @@ final class PermaLanForgeNet {
         // Hopline's Compat.sendCustomPayload routes through here on Forge.
         PayloadRoutes.register(WorldInfoPayload.ID, (player, payload, write) ->
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), payload));
+
+        // No fixed direction: serverbound when there is a sender (guest -> host), clientbound otherwise.
+        LINK.registerMessage(0, LinkPayload.class,
+            LinkPayload::write,
+            LinkPayload::read,
+            (p, ctx) -> {
+                ServerPlayer sender = ctx.get().getSender();
+                ctx.get().enqueueWork(() -> {
+                    if (sender != null) {
+                        Link.receivedFromGuest(sender, p);
+                    } else {
+                        Link.receivedFromHost(p);
+                    }
+                });
+                ctx.get().setPacketHandled(true);
+            });
+
+        Link.transport = new Link.Transport() {
+            @Override
+            public boolean toGuest(ServerPlayer player, LinkPayload payload) {
+                if (player.connection == null) return false;
+                Connection connection = player.connection.connection;
+                if (connection == null || !LINK.isRemotePresent(connection)) return false;
+                LINK.send(PacketDistributor.PLAYER.with(() -> player), payload);
+                return true;
+            }
+
+            @Override
+            public boolean toHost(LinkPayload payload) {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.getConnection() == null) return false;
+                Connection connection = mc.getConnection().getConnection();
+                if (connection == null || !LINK.isRemotePresent(connection)) return false;
+                LINK.sendToServer(payload);
+                return true;
+            }
+        };
     }
 }

@@ -98,7 +98,7 @@ object PermaLan {
         dev.hopline.update.UpdateChecker.register("permalan", "PermaLAN", "Gnevoo/permalan", "permalan")
         dev.hopline.invite.InviteSchemes.register(dev.permalan.client.ServerListBridge)
         inviteHandledElsewhereRegistration = dev.hopline.HoplineHooks.registerInviteHandledElsewhere { server ->
-            dev.permalan.client.PermaLanClient.isPermanentWorld(server)
+            dev.permalan.replica.ShadowServer.isCreating() || dev.permalan.client.PermaLanClient.isPermanentWorld(server)
         }
         // Identities, player passwords and skins belong to Hopline. A permanent world uses its cloud id as the
         // auth domain and its cached settings for passwords; plain Hopline worlds return null and fall through
@@ -122,6 +122,9 @@ object PermaLan {
         }
         // PermaLAN's host source and sections for Hopline's world status screen (kept, never closed).
         dev.permalan.client.ui.PermaLanStatus.register()
+        dev.permalan.handoff.LinkRouter.install()
+        dev.permalan.handoff.SuccessorService.register()
+        dev.permalan.handoff.PeerReporter.register()
     }
 
     fun modsHash(): String {

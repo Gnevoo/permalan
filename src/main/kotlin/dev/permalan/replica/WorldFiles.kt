@@ -1,0 +1,101 @@
+package dev.permalan.replica
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+
+/**
+ * The files of a world outside its region folders: level.dat, players, statistics, data of mods. Compressed files
+ * travel uncompressed, or a small change in them would look like a completely new file.
+ */
+class WorldFiles(private val root: Path, private val regionFolders: () -> Set<String>) {
+    private data class Stamp(val size: Long, val modified: Long)
+
+    private var known: Map<String, Stamp> = emptyMap()
+
+    /** Takes the files as they are now for already sent. */
+    fun baseline() {
+        known = list()
+    }
+
+    /** The files that have changed since the last call; null for those that are gone. */
+    fun changes(): Map<String, ByteArray?> {
+        val now = list()
+        val out = LinkedHashMap<String, ByteArray?>()
+        val seen = HashMap(now)
+        for ((path, stamp) in now) {
+            if (known[path] == stamp) continue
+            try {
+                out[path] = pack(Files.readAllBytes(root.resolve(path)))
+            } catch (_: NoSuchFileException) {
+                seen.remove(path)
+            } catch (_: IOException) {
+                seen.remove(path) // locked or being written: next time
+            }
+        }
+        for (path in known.keys) if (path !in now) out[path] = null
+        known = seen
+        return out
+    }
+
+    private fun list(): Map<String, Stamp> {
+        val skip = regionFolders().mapTo(HashSet()) { root.resolve(it).normalize() }
+        val out = LinkedHashMap<String, Stamp>()
+        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
+                if (dir.normalize() in skip) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
+
+            override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                val name = file.fileName.toString()
+                // Leftovers of Minecraft's own write-then-rename.
+                val temporary = name == "session.lock" || name.endsWith(".tmp") || TEMPORARY.matches(name)
+                if (!temporary) out[root.relativize(file).toString().replace('\\', '/')] = Stamp(attrs.size(), attrs.lastModifiedTime().toMillis())
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFileFailed(file: Path, e: IOException) = FileVisitResult.CONTINUE
+        })
+        return out
+    }
+
+    companion object {
+        private val TEMPORARY = Regex("level\\d+\\.dat|[0-9a-f-]{36}-\\d+\\.dat")
+
+        fun pack(content: ByteArray): ByteArray {
+            val gzip = content.size > 2 && content[0] == 0x1f.toByte() && content[1] == 0x8b.toByte()
+            val plain = if (gzip) runCatching { GZIPInputStream(ByteArrayInputStream(content)).use { it.readBytes() } }.getOrNull() else null
+            return if (plain == null) byteArrayOf(0) + content else byteArrayOf(1) + plain
+        }
+
+        fun unpack(value: ByteArray): ByteArray {
+            if (value.isEmpty()) throw WireException("Empty file message")
+            val plain = value.copyOfRange(1, value.size)
+            if (value[0].toInt() == 0) return plain
+            return ByteArrayOutputStream(plain.size / 3 + 64).also { o -> GZIPOutputStream(o).use { it.write(plain) } }.toByteArray()
+        }
+
+        /** Writes or deletes a file sent by the host. Never outside [root]. */
+        fun apply(root: Path, path: String, value: ByteArray?) {
+            val base = root.toAbsolutePath().normalize()
+            val target = base.resolve(path).normalize()
+            if (!target.startsWith(base) || target == base || path.contains(':')) throw WireException("Path outside the world")
+            if (value == null) {
+                Files.deleteIfExists(target)
+                return
+            }
+            Files.createDirectories(target.parent)
+            val temp = target.resolveSibling(target.fileName.toString() + ".tmp")
+            Files.write(temp, unpack(value))
+            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
+        }
+    }
+}

@@ -1,0 +1,170 @@
+package dev.permalan.replica
+
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
+import net.minecraft.nbt.LongArrayTag
+import net.minecraft.nbt.NbtAccounter
+import net.minecraft.nbt.NbtIo
+import net.minecraft.nbt.NumericTag
+import net.minecraft.nbt.StringTag
+import net.minecraft.nbt.Tag
+
+/**
+ * A chunk as Minecraft stores it, split in two: what the successor produces by itself (blocks, biomes, light,
+ * heightmaps) and [Column.rest], everything else (block entities, scheduled ticks, data of mods). Of the blocks
+ * only a hash travels. Works on names, so it does not depend on the numeric ids of a launch.
+ */
+object ChunkNbt {
+    private const val SECTIONS = "sections"
+    private val OWN = setOf(SECTIONS, "Heightmaps", "isLightOn")
+    private val VISIBLE = setOf("DataVersion", "Status", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime")
+
+    /** [sections]: section height -> hash of its blocks. [biomes]: hash of all the biomes of the chunk. */
+    class Column(val rest: CompoundTag, val sections: Map<Int, Long>, val biomes: Long) {
+        val hash: Long = hash(sections, biomes)
+    }
+
+    fun hash(sections: Map<Int, Long>, biomes: Long): Long =
+        sections.entries.fold(StateHash.ofName("biomes") xor biomes) { sum, (y, h) -> sum + mix(y, h) }
+
+    fun isFull(chunk: CompoundTag): Boolean = string(chunk.get("Status")).let { it == "minecraft:full" || it == "full" }
+
+    fun split(chunk: CompoundTag): Column {
+        val rest = CompoundTag()
+        for (key in keys(chunk)) if (key !in OWN) rest.put(key, chunk.get(key)!!)
+        val blocks = HashMap<Int, Long>()
+        var biomes = 0L
+        for (section in sections(chunk)) {
+            val y = height(section)
+            blocks[y] = blocksHash(section) ?: continue // only light in it
+            biomes += mix(y, biomesHash(section))
+        }
+        return Column(rest, blocks, biomes)
+    }
+
+    /** What world generation and light need of a finished chunk, and everything it had (for [merge]). */
+    fun strip(chunk: CompoundTag): Pair<CompoundTag, CompoundTag> {
+        val visible = CompoundTag()
+        val rest = CompoundTag()
+        for (key in keys(chunk)) {
+            if (key in OWN || key in VISIBLE) visible.put(key, chunk.get(key)!!)
+            if (key !in OWN) rest.put(key, chunk.get(key)!!)
+        }
+        return visible to rest
+    }
+
+    /** Text of the states in a section and which one each of its 4096 blocks has; null when it has no blocks. */
+    fun blocks(chunk: CompoundTag, y: Int): Pair<List<String>, IntArray>? {
+        val blocks = sections(chunk).firstOrNull { height(it) == y }?.get("block_states") as? CompoundTag ?: return null
+        val names = (blocks.get("palette") as? ListTag ?: return null).map(::stateName)
+        return names to IntArray(4096).also { out -> unpack(names.size, longs(blocks), 4096, 4) { i, index -> out[i] = index } }
+    }
+
+    /** The biomes of [chunk], one entry per section height, for [merge]. */
+    fun biomes(chunk: CompoundTag): CompoundTag {
+        val out = CompoundTag()
+        for (section in sections(chunk)) section.get("biomes")?.let { out.put(height(section).toString(), it) }
+        return out
+    }
+
+    /**
+     * [own] with everything that is not blocks, biomes, light or heightmaps taken from [rest], and with [biomes]
+     * when somebody changed them (a command or a mod).
+     */
+    fun merge(own: CompoundTag, rest: CompoundTag, biomes: CompoundTag? = null): CompoundTag {
+        val out = CompoundTag()
+        for (key in keys(rest)) out.put(key, rest.get(key)!!)
+        for (key in OWN) own.get(key)?.let { out.put(key, it) }
+        if (biomes != null) for (section in sections(out)) biomes.get(height(section).toString())?.let { section.put("biomes", it) }
+        return out
+    }
+
+    fun toBytes(tag: CompoundTag): ByteArray {
+        val out = ByteArrayOutputStream(4096)
+        DataOutputStream(out).use { NbtIo.write(tag, it) }
+        return out.toByteArray()
+    }
+
+    fun fromBytes(data: ByteArray): CompoundTag = DataInputStream(ByteArrayInputStream(data)).use {
+        //? if >=1.20.2 {
+        NbtIo.read(it, NbtAccounter.unlimitedHeap())
+        //?} else {
+        /*NbtIo.read(it, NbtAccounter.UNLIMITED)
+        *///?}
+    }
+
+    private fun sections(chunk: CompoundTag): List<CompoundTag> =
+        (chunk.get(SECTIONS) as? ListTag)?.filterIsInstance<CompoundTag>().orEmpty()
+
+    private fun height(section: CompoundTag): Int = (section.get("Y") as? NumericTag)?.let(::int) ?: Int.MIN_VALUE
+
+    private fun blocksHash(section: CompoundTag): Long? {
+        val blocks = section.get("block_states") as? CompoundTag ?: return null
+        val states = (blocks.get("palette") as? ListTag ?: return null).map { StateHash.ofName(stateName(it)) }
+        return container(states, longs(blocks), 4096, 4)
+    }
+
+    private fun biomesHash(section: CompoundTag): Long {
+        val biomes = section.get("biomes") as? CompoundTag ?: return 0
+        val names = (biomes.get("palette") as? ListTag)?.map { StateHash.ofName(string(it)) }.orEmpty()
+        return container(names, longs(biomes), 64, 1)
+    }
+
+    private fun container(palette: List<Long>, data: LongArray?, size: Int, minBits: Int): Long {
+        if (palette.isEmpty()) return 0
+        var sum = 0L
+        unpack(palette.size, data, size, minBits) { i, index -> sum += mix(i, palette.getOrElse(index) { 0L }) }
+        return sum
+    }
+
+    private inline fun unpack(palette: Int, data: LongArray?, size: Int, minBits: Int, use: (Int, Int) -> Unit) {
+        val bits = maxOf(minBits, 32 - (palette - 1).countLeadingZeroBits())
+        val perLong = 64 / bits
+        val mask = (1L shl bits) - 1
+        val single = palette == 1 || data == null || data.size < (size + perLong - 1) / perLong
+        for (i in 0 until size) use(i, if (single) 0 else (data!![i / perLong] ushr (i % perLong * bits) and mask).toInt())
+    }
+
+    /** One block's share of a hash. The shares are added, so they can come in any order. */
+    @JvmStatic
+    fun mix(position: Int, state: Long): Long {
+        var m = (position * -0x61c8864680b583ebL) xor state
+        m = (m xor (m ushr 29)) * -0x40a7b892e31b1a47L
+        return m xor (m ushr 32)
+    }
+
+    /** Same text as BlockStateParser.serialize: the properties are in alphabetical order. */
+    private fun stateName(tag: Tag): String {
+        if (tag !is CompoundTag) return string(tag)
+        val name = string(tag.get("Name"))
+        val properties = tag.get("Properties") as? CompoundTag ?: return name
+        return keys(properties).sorted().joinToString(",", "$name[", "]") { it + "=" + string(properties.get(it)) }
+    }
+
+    private fun longs(container: CompoundTag?): LongArray? = (container?.get("data") as? LongArrayTag)?.asLongArray
+
+    private fun keys(tag: CompoundTag): Set<String> =
+        //? if >=1.21.5 {
+        tag.keySet()
+        //?} else {
+        /*tag.allKeys
+        *///?}
+
+    private fun string(tag: Tag?): String =
+        //? if >=1.21.5 {
+        (tag as? StringTag)?.value() ?: ""
+        //?} else {
+        /*(tag as? StringTag)?.asString ?: ""
+        *///?}
+
+    private fun int(tag: NumericTag): Int =
+        //? if >=1.21.5 {
+        tag.intValue()
+        //?} else {
+        /*tag.asInt
+        *///?}
+}

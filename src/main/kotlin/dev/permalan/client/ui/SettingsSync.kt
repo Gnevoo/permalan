@@ -100,6 +100,7 @@ internal object SettingsSync {
                         if (server != null && !server.isStopped) {
                             server.execute {
                                 val unresolved = WorldSettingsApplier.apply(server, toSave)
+                                dev.permalan.client.HostController.priorityHosts = toSave.priorityHosts
                                 SkinService.applySettings(server, toSave.toSkinSettings())
                                 mc.execute {
                                     if (mc.currentScreen !== screen) return@execute
@@ -115,6 +116,9 @@ internal object SettingsSync {
                     }
                     is CasResult.Conflict -> {
                         val (reloaded, newEtag) = WorldSettingsStore.read(backend, cloudId)
+                        if (server != null && !server.isStopped) {
+                            dev.permalan.client.HostController.priorityHosts = reloaded.priorityHosts
+                        }
                         onStored(reloaded)
                         mc.execute {
                             if (mc.currentScreen !== screen) return@execute

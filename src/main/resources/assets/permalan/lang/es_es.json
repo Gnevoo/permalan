@@ -757,5 +757,10 @@
   "permalan.setup.gchoice.card.time": "1–4 min",
   "permalan.setup.gchoice.card.pros": "+ 15 GB gratis con tu cuenta de Google · 3 formas de usarlo",
   "permalan.setup.gchoice.card.cons": "− En la siguiente pantalla eliges la forma",
-  "permalan.status.gboxes_share": "Compartir con amigos…"
+  "permalan.status.gboxes_share": "Compartir con amigos…",
+  "permalan.title.host_next": "Anfitrión: %1$s · Siguiente: %2$s",
+  "permalan.title.host": "Anfitrión: %1$s",
+  "permalan.settings.priority_hosts.recommended": "Recomendado",
+  "permalan.settings.priority_hosts.auto_hint_now": "Si la lista está vacía, PermaLAN elige solo. Ahora mismo recomienda a %s.",
+  "permalan.settings.priority_hosts.auto_hint": "Si la lista está vacía, PermaLAN elige solo a quien mejor pueda seguir la partida."
 }

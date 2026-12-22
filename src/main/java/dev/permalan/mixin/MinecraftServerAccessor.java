@@ -9,4 +9,7 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface MinecraftServerAccessor {
     @Accessor("storageSource")
     LevelStorageSource.LevelStorageAccess getStorageSource();
+
+    @org.spongepowered.asm.mixin.gen.Invoker("loadLevel")
+    void permalan$loadLevel();
 }

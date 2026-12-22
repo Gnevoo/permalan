@@ -178,6 +178,7 @@ object PermaLanClient {
     }
 
     private var backupMaintenanceStarted = false
+    private var handoffTickCounter = 0
 
     @JvmStatic
     fun onClientTick() {
@@ -185,6 +186,15 @@ object PermaLanClient {
         if (!backupMaintenanceStarted) {
             backupMaintenanceStarted = true
             Backups.startupMaintenance(mc)
+        }
+        dev.permalan.handoff.PeerReporter.tick(mc)
+        dev.permalan.handoff.HandoffTitle.tick(mc)
+        if (++handoffTickCounter >= 20) {
+            handoffTickCounter = 0
+            val srv = mc.singleplayerServer
+            if (srv != null && srv.isRunning && HostController.isSessionActive()) {
+                srv.execute { dev.permalan.handoff.SuccessorService.serverTick(srv) }
+            }
         }
         if (ExitSync.running) {
             wasExitSyncing = true
@@ -402,6 +412,7 @@ object PermaLanClient {
     @JvmStatic
     fun onServerStopped(server: IntegratedServer) {
         lanPorts.clear()
+        dev.permalan.handoff.SuccessorService.reset()
         dev.hopline.players.HoplineIdentity.deactivate()
         if (ActiveJoin.current()?.role == ActiveJoin.ROLE_HOST) {
             ActiveJoin.clear()
@@ -469,6 +480,7 @@ object PermaLanClient {
      */
     @JvmStatic
     fun onIntegratedServerCreated(server: IntegratedServer) {
+        if (dev.permalan.replica.ShadowServer.isCreating()) return
         SlowSaveHint.end() // in case the previous server never reached onServerStopped
         // Any world opened locally starts a new session.
         resetWorldSession()

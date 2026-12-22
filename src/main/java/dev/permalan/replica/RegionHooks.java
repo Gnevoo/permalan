@@ -1,0 +1,105 @@
+package dev.permalan.replica;
+
+import java.lang.ref.WeakReference;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.chunk.storage.IOWorker;
+
+/**
+ * Everything Minecraft saves per column (chunks, entities, points of interest, and what mods keep the same way) goes
+ * through IOWorker. The host copies it from here; in the shadow world the host's version is merged in here.
+ */
+public final class RegionHooks {
+    public interface Sink {
+        /** False: this world's own version of the folder is never written (entities of a world that does not tick). */
+        boolean accepts(String folder);
+
+        /** What to store. May run on any thread. */
+        CompoundTag store(String folder, int x, int z, CompoundTag tag);
+
+        /** What Minecraft gets to see of a stored column; null for nothing. */
+        CompoundTag load(String folder, int x, int z, CompoundTag tag);
+    }
+
+    private static final Map<Path, Sink> SINKS = new ConcurrentHashMap<>();
+    private static final List<WeakReference<IOWorker>> WORKERS = new ArrayList<>();
+    private static final ThreadLocal<Boolean> DIRECT = new ThreadLocal<>();
+    private static volatile boolean active;
+
+    private RegionHooks() {}
+
+    /** Install before the levels of that world are created. */
+    public static void install(Path world, Sink sink) {
+        SINKS.put(normal(world), sink);
+        active = true;
+    }
+
+    public static void remove(Path world) {
+        SINKS.remove(normal(world));
+        active = !SINKS.isEmpty();
+    }
+
+    public static Path normal(Path p) {
+        return p.toAbsolutePath().normalize();
+    }
+
+    /** Runs an operation of this thread on a worker without the sink seeing it. */
+    public static <T> T direct(java.util.function.Supplier<T> action) {
+        DIRECT.set(true);
+        try {
+            return action.get();
+        } finally {
+            DIRECT.remove();
+        }
+    }
+
+    // ---- called by the mixin
+
+    public static void created(IOWorker worker) {
+        synchronized (WORKERS) {
+            WORKERS.removeIf(w -> w.get() == null);
+            WORKERS.add(new WeakReference<>(worker));
+        }
+    }
+
+    public static boolean active() {
+        return active && DIRECT.get() == null;
+    }
+
+    /** The live workers of a world by folder, relative to the world and with '/'. */
+    public static Map<String, IOWorker> workers(Path world) {
+        Path root = normal(world);
+        Map<String, IOWorker> out = new java.util.HashMap<>();
+        synchronized (WORKERS) {
+            for (WeakReference<IOWorker> ref : WORKERS) {
+                IOWorker w = ref.get();
+                Path folder = w == null ? null : ((Folder) w).permalan$folder();
+                if (folder != null && folder.startsWith(root)) out.put(name(root, folder), w);
+            }
+        }
+        return out;
+    }
+
+    public static Sink sink(Path folder) {
+        for (var e : SINKS.entrySet()) if (folder.startsWith(e.getKey())) return e.getValue();
+        return null;
+    }
+
+    public static String name(Path folder) {
+        for (Path root : SINKS.keySet()) if (folder.startsWith(root)) return name(root, folder);
+        return folder.toString();
+    }
+
+    private static String name(Path root, Path folder) {
+        return root.relativize(folder).toString().replace('\\', '/');
+    }
+
+    /** Implemented by IOWorker through the mixin. */
+    public interface Folder {
+        Path permalan$folder();
+    }
+}
