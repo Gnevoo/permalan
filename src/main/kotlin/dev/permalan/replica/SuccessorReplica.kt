@@ -173,6 +173,7 @@ class SuccessorReplica(
             PermaLan.LOG.info("Replica: open after {} ms", (System.nanoTime() - t0) / 1_000_000)
             events.opened()
             var next: ShadowServer.Loaded? = null
+            var movedAt = System.nanoTime()
             while (!stopped) {
                 var progress = false
                 while (true) {
@@ -193,6 +194,11 @@ class SuccessorReplica(
                     prepared = true
                 }
                 if (finish && work.isEmpty() && world.idle && world.verify() == 0) break
+                if (progress || (work.isEmpty() && world.backlog == 0)) {
+                    movedAt = System.nanoTime()
+                } else if (System.nanoTime() - movedAt > STUCK_NANOS) {
+                    throw IllegalStateException("Nothing has moved for a minute with ${world.backlog} things to do")
+                }
                 if (!progress) LockSupport.parkNanos(1_000_000)
             }
             if (stopped) return
@@ -215,6 +221,10 @@ class SuccessorReplica(
             server?.close()
             link.shutdown()
         }
+    }
+
+    private companion object {
+        const val STUCK_NANOS = 60_000_000_000L
     }
 
     private fun fail(t: Throwable) {

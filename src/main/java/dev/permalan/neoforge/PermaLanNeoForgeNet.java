@@ -7,6 +7,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadHandler;
 
 /** PermaLAN's own network payload; skins, passwords and identities are Hopline's. */
 final class PermaLanNeoForgeNet {
@@ -38,13 +39,13 @@ final class PermaLanNeoForgeNet {
     private static void onRegisterPayloads(RegisterPayloadHandlersEvent event) {
         var registrar = event.registrar(PermaLan.MOD_ID).optional();
         registrar.playToClient(dev.permalan.join.WorldInfoPayload.TYPE, dev.permalan.join.WorldInfoPayload.STREAM_CODEC, (p, ctx) -> dev.permalan.client.GuestLink.onWorldInfo(p));
+        IPayloadHandler<LinkPayload> onHost = (p, ctx) -> ctx.enqueueWork(() -> Link.receivedFromGuest((ServerPlayer) ctx.player(), p));
+        IPayloadHandler<LinkPayload> onGuest = (p, ctx) -> ctx.enqueueWork(() -> Link.receivedFromHost(p));
+        //? if >=1.21.9 {
+        /*registrar.playBidirectional(LinkPayload.TYPE, LinkPayload.STREAM_CODEC, onHost, onGuest);
+        *///?} else {
         registrar.playBidirectional(LinkPayload.TYPE, LinkPayload.STREAM_CODEC, (p, ctx) ->
-            ctx.enqueueWork(() -> {
-                if (ctx.player() instanceof ServerPlayer player) {
-                    Link.receivedFromGuest(player, p);
-                } else {
-                    Link.receivedFromHost(p);
-                }
-            }));
+            (ctx.player() instanceof ServerPlayer ? onHost : onGuest).handle(p, ctx));
+        //?}
     }
 }

@@ -142,10 +142,13 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
 
     /** Server thread: saves and hands over everything as it is now, then [then] on the replica thread. */
     fun last(then: () -> Unit) {
-        server.saveEverything(true, false, true)
+        GenHooks.paused(server) {
+            server.saveEverything(true, false, true)
+            SkippedChunks.save(server)
+        }
+        // Written in the background otherwise.
         //? if >=1.21.2
-        //for (level in server.allLevels) level.dataStorage.saveAndJoin() // written in the background otherwise
-        SkippedChunks.save(server)
+        //for (level in server.allLevels) level.dataStorage.saveAndJoin()
         // Chunks are turned into data on the storage threads, in order: when this answers, they all have been.
         for (w in RegionHooks.workers(root).values) RegionHooks.direct { w.loadAsync(ChunkPos(0, 0)) }.join()
         flush()
