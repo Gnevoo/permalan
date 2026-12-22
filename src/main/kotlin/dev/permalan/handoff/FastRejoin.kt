@@ -78,6 +78,7 @@ object FastRejoin {
             }
             return m.leftAt != 0L
         }
+        if (Seamless.isOn) return false // still in the old world
         if (mc.level != null) {
             PermaLan.LOG.info("Handoff: playing again {} ms after leaving the previous host", m.elapsed())
             m.arrive()
@@ -187,6 +188,11 @@ object FastRejoin {
             mc.execute {
                 if (closed) return@execute
                 if (leftAt != 0L) return@execute enter(mc, host, port, way)
+                if (Seamless.fits(mc)) {
+                    leftAt = System.nanoTime()
+                    Seamless.join(mc) { enter(mc, host, port, way) }
+                    return@execute
+                }
                 Curtain.before(mc, Component.translatable("permalan.handoff.moving", next.holder.name)) {
                     if (closed) return@before
                     if (leftAt == 0L) leave(mc, mc.level != null)

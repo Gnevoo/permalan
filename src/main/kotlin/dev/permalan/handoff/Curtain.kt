@@ -24,28 +24,33 @@ object Curtain {
     private const val PICTURE_MILLIS = 500L
     private const val LONGEST_MILLIS = 20_000L
     /** In the new world, when the game goes on having something left to draw. */
-    private const val DRAWING_MILLIS = 2_000L
-    private const val DRAWN_TICKS = 5
+    private const val DRAWING_MILLIS = 1_200L
+    private const val DRAWN_TICKS = 2
+
+    /** The game itself shows a world as soon as it has drawn what is around the player; a little more is there by then. */
+    private const val NEAR_MILLIS = 200L
     private const val NOTICE_MILLIS = 700L
     private const val TEXT = 0xFFFFFFFF.toInt()
     private const val PANEL = 0xB0101010.toInt()
 
-    private class Waiting(val since: Long, val go: () -> Unit)
+    /** Without [go] until somebody says when. */
+    private class Waiting(val since: Long, val go: (() -> Unit)?)
 
     private var waiting: Waiting? = null
     private var picture: Picture? = null
+
+    /** The one the picture that is on its way is for. */
+    private var wanted: Waiting? = null
     private var notice: Component = Component.empty()
     private var since = 0L
     private var arrivedAt = 0L
     private var drawnTicks = 0
+    private var nearAt = 0L
 
     /** While the game waits for its own world it does not go on as long as something covers the screen. */
     private var opening = false
 
     val isUp: Boolean get() = picture != null
-
-    /** The picture is being taken. */
-    val isWaiting: Boolean get() = waiting != null
 
     /** Client thread, in the world the player is about to leave. [go] leaves it, now or a few frames later. */
     fun before(mc: Minecraft, notice: Component, go: () -> Unit) {
@@ -54,20 +59,44 @@ object Curtain {
         val w = Waiting(System.nanoTime(), go)
         if (mc.level == null) return go()
         waiting = w
+        if (!take(mc, w) || picture != null) leave()
+    }
+
+    /** The game is about to need a picture at a moment when it can no longer wait for one. */
+    fun prepare(mc: Minecraft, notice: Component) {
+        //? if >=1.21.5 {
+        /*drop()
+        this.notice = notice
+        waiting = Waiting(System.nanoTime(), null).also { take(mc, it) }
+        *///?}
+    }
+
+    /** Now, whether there is a picture or it still has to come. */
+    fun raise(mc: Minecraft, notice: Component) {
+        if (waiting == null) {
+            drop()
+            this.notice = notice
+            if (mc.level != null) take(mc, Waiting(System.nanoTime(), null))
+        }
+        waiting = null
+        again()
+    }
+
+    private fun take(mc: Minecraft, w: Waiting): Boolean {
+        wanted = w
         try {
             //? if >=1.21.5 {
             /*Screenshot.takeScreenshot(screenOf(mc)) { image ->
                 // Late: the game has gone on without it.
-                if (waiting !== w) image.close() else picture = Picture(mc, image)
+                if (wanted !== w) image.close() else picture = Picture(mc, image)
             }
             *///?} else
             picture = Picture(mc, Screenshot.takeScreenshot(screenOf(mc)))
+            return true
         } catch (t: Throwable) {
             PermaLan.LOG.warn("Handoff: no picture of the game: {}", t.toString())
-            leave()
+            return false
         }
-        //? if <1.21.5
-        if (waiting != null) leave()
     }
 
     //? if >=26.2 {
@@ -79,20 +108,21 @@ object Curtain {
         val w = waiting ?: return
         waiting = null
         again()
-        w.go()
+        w.go?.invoke()
     }
 
-    /** The old world is left only now. */
-    fun again() {
+    private fun again() {
         since = System.nanoTime()
         arrivedAt = 0
         drawnTicks = 0
+        nearAt = 0
     }
 
     /** Client thread, every tick. */
     fun tick(mc: Minecraft) {
         val w = waiting
         if (w != null) {
+            if (w.go == null) return
             if (picture != null || millisSince(w.since) > PICTURE_MILLIS) leave()
             return
         }
@@ -102,7 +132,9 @@ object Curtain {
         if (mc.level == null || mc.player == null || screen != null) return
         if (arrivedAt == 0L) arrivedAt = System.nanoTime()
         drawnTicks = if (drawn(mc)) drawnTicks + 1 else 0
-        if (drawnTicks >= DRAWN_TICKS || millisSince(arrivedAt) > DRAWING_MILLIS) {
+        if (nearAt == 0L && nearDrawn(mc)) nearAt = System.nanoTime()
+        val enough = nearAt != 0L && millisSince(nearAt) > NEAR_MILLIS
+        if (enough || drawnTicks >= DRAWN_TICKS || millisSince(arrivedAt) > DRAWING_MILLIS) {
             PermaLan.LOG.info("Handoff: the game was at a standstill for {} ms", millisSince(since))
             drop()
         }
@@ -127,6 +159,7 @@ object Curtain {
 
     private fun drop() {
         waiting = null
+        wanted = null
         picture?.close()
         picture = null
     }
@@ -144,6 +177,18 @@ object Curtain {
         mc.levelRenderer.hasRenderedAllSections()
         //?} else
         //mc.levelRenderer.hasRenderedAllChunks()
+
+    private fun nearDrawn(mc: Minecraft): Boolean {
+        val eyes = net.minecraft.core.BlockPos.containing(mc.player!!.eyePosition)
+        //? if >=26.3 {
+        /*return mc.levelRenderer.isSectionCompiledAndVisible(eyes, 0L)
+        *///?} else if >=1.21.11 {
+        /*return mc.levelRenderer.isSectionCompiledAndVisible(eyes)
+        *///?} else if >=1.20.5 {
+        return mc.levelRenderer.isSectionCompiled(eyes)
+        //?} else
+        //return mc.levelRenderer.isChunkCompiled(eyes)
+    }
 
     private fun millisSince(t: Long) = (System.nanoTime() - t) / 1_000_000
 

@@ -133,11 +133,13 @@ object HandoffHost {
                 online == null -> drop(p, "left the game")
                 p.gone != null -> {
                     retryAt[p.id] = now + RETRY_MILLIS
+                    HandoffNews.failed(p.id, p.name)
                     drop(p, p.gone!!)
                 }
                 choice?.name != p.name -> drop(p, "another successor was chosen")
                 !p.live && now - p.since > BASE_TIMEOUT_MILLIS -> {
                     retryAt[p.id] = now + RETRY_MILLIS
+                    HandoffNews.failed(p.id, p.name)
                     drop(p, "no copy of the world after ${BASE_TIMEOUT_MILLIS / 60_000} min")
                 }
                 else -> {

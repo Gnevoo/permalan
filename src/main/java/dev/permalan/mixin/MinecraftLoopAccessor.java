@@ -4,13 +4,12 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
-import org.spongepowered.asm.mixin.gen.Invoker;
 
 /** For {@link dev.permalan.handoff.Seamless}. */
 @Mixin(Minecraft.class)
 public interface MinecraftLoopAccessor {
-    @Invoker("runTick")
-    void permalan$runTick(boolean advanceGameTime);
+    @Accessor("pendingConnection")
+    net.minecraft.network.Connection permalan$pending();
 
     @Accessor("singleplayerServer")
     IntegratedServer permalan$server();

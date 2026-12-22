@@ -420,6 +420,7 @@ object PermaLanClient {
     @JvmStatic
     fun shouldDeferStop(mc: Minecraft): Boolean {
         if (allowingStop) return false
+        if (dev.permalan.handoff.Seamless.delaysClosing()) return true
         if (dev.permalan.handoff.HandoffHost.tryLeave(mc, quit = true)) return true
         val hosting = HostController.isHosting()
         val sync = ExitSync.snapshot()

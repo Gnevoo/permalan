@@ -25,6 +25,9 @@ object CobblemonAhead {
     /** Should Cobblemon itself need the game's thread meanwhile. */
     private const val LONGEST_MILLIS = 2_000L
 
+    /** Slow, and never missing: they go to the script engine of the battles or change species that are there already. */
+    private val HARMLESS = listOf("showdown", "species_additions", "bag_items", "held_items")
+
     private val current = ThreadLocal<Turn>()
 
     fun concerns(listener: PreparableReloadListener): Boolean = listener.javaClass.name.startsWith(OWNER)
@@ -51,7 +54,7 @@ object CobblemonAhead {
 
         fun begin() {
             val mc = Minecraft.getInstance()
-            if (release != null || mc.isSameThread) return
+            if (release != null || mc.isSameThread || HARMLESS.any { it in what }) return
             val held = CountDownLatch(1)
             val go = CountDownLatch(1)
             release = go

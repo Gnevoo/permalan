@@ -38,11 +38,18 @@ internal object HandoffNews {
     /** The copy of the world on this guest's computer is up to date for the first time. */
     fun ready(id: UUID, name: String, mods: HostMods?) {
         if (!told.add(id to "ready")) return
+        told.remove(id to "failed")
         say(Component.translatable("permalan.handoff.next_ready", name))
         val changed = mods?.changed.orEmpty()
         if (changed.isEmpty()) return
         PermaLan.LOG.info("Handoff: {} has other versions of {}", name, changed)
         say(Component.translatable("permalan.handoff.next_versions", name, names(changed.map { "${it.id} (${it.cloudVersion} → ${it.localVersion})" })))
+    }
+
+    /** The copy on this guest's computer is gone or never came to be. It is tried again later. */
+    fun failed(id: UUID, name: String) {
+        told.remove(id to "ready")
+        if (told.add(id to "failed")) say(Component.translatable("permalan.handoff.next_failed", name))
     }
 
     fun reset() = told.clear()

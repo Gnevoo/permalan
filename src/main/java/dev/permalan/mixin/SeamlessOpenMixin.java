@@ -8,10 +8,8 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import dev.permalan.handoff.Seamless;
-import java.net.SocketAddress;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
-import net.minecraft.server.network.ServerConnectionListener;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -64,24 +62,29 @@ public abstract class SeamlessOpenMixin {
         if (Seamless.isOn()) {
             isLocalServer = false;
             Seamless.inside();
-            runTick(true);
+            if (Seamless.mayTick(singleplayerServer)) runTick(true);
+            else draw.call(self, advance);
             Seamless.outside();
         } else {
             draw.call(self, advance);
         }
     }
 
-    @WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/ServerConnectionListener;startMemoryChannel()Ljava/net/SocketAddress;"))
-    private SocketAddress permalan$change(ServerConnectionListener self, Operation<SocketAddress> start) {
-        if (Seamless.isOn()) Seamless.change((Minecraft) (Object) this);
-        return start.call(self);
+    // ---- being a guest meanwhile
+
+    @Inject(method = "runTick", at = @At("HEAD"))
+    private void permalan$packets(boolean advance, CallbackInfo ci) {
+        Seamless.frame((Minecraft) (Object) this, true);
     }
 
-    // ---- being a guest meanwhile
+    @Inject(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runAllTasks()V", shift = At.Shift.AFTER))
+    private void permalan$oldWorld(boolean advance, CallbackInfo ci) {
+        Seamless.frame((Minecraft) (Object) this, false);
+    }
 
     @Inject(method = "getSingleplayerServer", at = @At("HEAD"), cancellable = true)
     private void permalan$notYet(CallbackInfoReturnable<IntegratedServer> cir) {
-        if (Seamless.isOn() && ((Minecraft) (Object) this).isSameThread()) cir.setReturnValue(null);
+        if (Seamless.getHidesServer() && ((Minecraft) (Object) this).isSameThread()) cir.setReturnValue(null);
     }
 
     //? if >=1.21.9 {
@@ -97,6 +100,26 @@ public abstract class SeamlessOpenMixin {
         kept.set(singleplayerServer);
         singleplayerServer = null;
     }
+
+    @WrapOperation(method = permalan$LEAVE, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;dropAllTasks()V"))
+    private void permalan$keepTasks(Minecraft self, Operation<Void> drop) {
+        if (!Seamless.getChanging()) drop.call(self);
+    }
+
+    //? if >=1.21.1 {
+    /** It also does everything that waits. */
+    @WrapOperation(method = permalan$LEAVE, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;clearDownloadedResourcePacks()V"))
+    private void permalan$keepPacks(Minecraft self, Operation<Void> clear) {
+        if (!Seamless.getChanging()) clear.call(self);
+    }
+    //?}
+
+    //? if neoforge {
+    /*@WrapOperation(method = permalan$LEAVE, at = @At(value = "INVOKE", target = "Lnet/neoforged/neoforge/client/ClientHooks;firePlayerLogout(Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;Lnet/minecraft/client/player/LocalPlayer;)V"))
+    private void permalan$told(net.minecraft.client.multiplayer.MultiPlayerGameMode mode, net.minecraft.client.player.LocalPlayer player, Operation<Void> tell) {
+        if (!Seamless.getChanging()) tell.call(mode, player);
+    }
+    *///?}
 
     @Inject(method = permalan$LEAVE, at = @At("RETURN"))
     private void permalan$kept(CallbackInfo ci, @Share("server") LocalRef<IntegratedServer> kept) {
