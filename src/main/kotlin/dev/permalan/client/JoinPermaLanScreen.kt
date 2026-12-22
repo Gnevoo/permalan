@@ -213,16 +213,21 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     private fun initProgress() {
         val lineHeight = font.lineHeight + 2
         val left = width / 2 - PROGRESS_WIDTH / 2
-        val top = maxOf(8, height / 2 - 120)
-        progressTitleY = top
-        progressInfoY = top + font.lineHeight + 10
-        progressStepsY = progressInfoY + lineHeight * 2 + 10
+        // Offsets from the title, so the whole panel can be centred on its real height.
+        val infoOffset = font.lineHeight + 10
+        val stepsOffset = infoOffset + lineHeight * 2 + 10
         // Reserve room for every step plus the download bar so widget positions do not jump when
         // the decision switches to hosting.
         val barBlockHeight = BAR_HEIGHT + 4 + font.lineHeight + 2
-        progressMessageY = progressStepsY + JoinStep.entries.size * lineHeight + barBlockHeight + 6
-        val messageLines = progressMessageLines()
-        val bottomY = progressMessageY + messageLines * lineHeight + 12
+        val messageOffset = stepsOffset + JoinStep.entries.size * lineHeight + barBlockHeight + 6
+        // At least one line: the panel must not move when the first status arrives.
+        val buttonOffset = messageOffset + maxOf(1, progressMessageLines()) * lineHeight + 12
+        val top = progressPanelTop(height, buttonOffset + WIDGET_HEIGHT)
+        progressTitleY = top
+        progressInfoY = top + infoOffset
+        progressStepsY = top + stepsOffset
+        progressMessageY = top + messageOffset
+        val bottomY = top + buttonOffset
 
         val bottom = Button.builder(
             Component.translatable(if (failedPermanently) "gui.back" else "gui.cancel"),
@@ -1013,6 +1018,10 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val COLUMN_WIDTH = 310
         private const val PROGRESS_WIDTH = 300
         private const val PANEL_PADDING = 10
+
+        /** Title Y that centres a panel of [contentHeight] on the screen; if it does not fit, the panel starts at the top edge. */
+        internal fun progressPanelTop(screenHeight: Int, contentHeight: Int): Int =
+            maxOf(PANEL_PADDING, (screenHeight - contentHeight) / 2)
         private const val PANEL_FILL = 0xD0101418.toInt()
         private const val PANEL_BORDER = HoplineUi.PANEL_BORDER
         private const val BAR_HEIGHT = 5

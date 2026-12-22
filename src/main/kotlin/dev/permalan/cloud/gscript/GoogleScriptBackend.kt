@@ -70,6 +70,10 @@ class GoogleScriptBackend(
     private val folderIds = ConcurrentHashMap<String, String>()
     private val fileIds = ConcurrentHashMap<String, String>()
 
+    /** Pack path -> size, learnt from every packs listing. Packs are immutable, so a size never goes stale. */
+    private val packSizes = ConcurrentHashMap<String, Long>()
+    private val packListLock = Any()
+
     // Direct-upload registrations are batched: one bridge `register` call for all pending entries.
     private val pendingRegistrations = LinkedHashMap<String, String>()
     private val pendingRegistrationsLock = Any()
@@ -217,13 +221,7 @@ class GoogleScriptBackend(
             .build()
 
         val response = send(request)
-        val status = response.statusCode()
-        when {
-            status in 200..299 -> {}
-            status == 401 -> throw DriveUnauthorizedException("Drive upload HTTP $status")
-            status == 429 || status in 500..599 -> throw IOException("Drive upload HTTP $status")
-            else -> throw NonRetryableBridgeException("Drive upload HTTP $status")
-        }
+        checkUpload(response.statusCode())
         val json = try {
             JsonParser.parseString(response.body())
         } catch (e: JsonParseException) {
@@ -258,7 +256,8 @@ class GoogleScriptBackend(
                 else -> MAX_ATTEMPTS
             }
             val timeout = when {
-                op == "cas" -> CAS_TIMEOUT
+                // A big write through the bridge (no direct mode) needs minutes, not a retry.
+                op == "cas" -> if (jsonBody.length > SMALL_UPLOAD_MAX_BYTES) REQUEST_TIMEOUT else CAS_TIMEOUT
                 quick -> QUICK_TIMEOUT
                 else -> REQUEST_TIMEOUT
             }
@@ -357,8 +356,25 @@ class GoogleScriptBackend(
 
     // ---------------------------------------------------------------- StorageBackend
 
+    private fun isManifest(path: String): Boolean = path.substringBeforeLast('/', "").endsWith("/manifests")
+
+    /**
+     * A manifest straight from Drive: a big world's one is tens of MB, slow to move as base64 through
+     * the bridge. Manifests are written once, so the etag is always the one of a first write.
+     * Null when it cannot be read this way (old bridge, Drive error): the caller asks the bridge.
+     */
+    private fun readManifestDirect(path: String): Versioned? = try {
+        if (accessToken() == null) null else Versioned(driveMedia(driveFileId(path), null).body, FIRST_ETAG)
+    } catch (_: FileNotFoundException) {
+        null
+    } catch (e: IOException) {
+        PermaLan.LOG.info("gscript direct manifest read failed ({}), asking the bridge", e.javaClass.simpleName)
+        null
+    }
+
     override fun readSmall(path: String): Versioned? {
         flushRegistrations()
+        if (isManifest(path)) readManifestDirect(path)?.let { return it }
         val res = call("read", mapOf("path" to path))
         if (res.bool("absent") == true) return null
         val dataB64 = res.str("data")
@@ -370,6 +386,90 @@ class GoogleScriptBackend(
 
     override fun writeIfMatch(path: String, bytes: ByteArray, expectedEtag: String?): CasResult {
         flushRegistrations()
+        if (expectedEtag == null && bytes.size > SMALL_UPLOAD_MAX_BYTES) {
+            createLargeDirect(path, bytes)?.let { return it }
+        }
+        return bridgeCas(path, bytes, expectedEtag)
+    }
+
+    /**
+     * Creates a big file (the manifest of a big world) only if it does not exist yet. The bridge needs
+     * minutes to store tens of MB: it did store them, but after our timeout, so every sync of a world
+     * with a manifest over ~17 MB looked failed and its head was never committed. Here the bridge only
+     * claims the name, atomically, with a tiny placeholder; the content then goes straight to Drive.
+     * Null when the bridge has no direct mode.
+     */
+    private fun createLargeDirect(path: String, bytes: ByteArray): CasResult? {
+        if (accessToken() == null) return null
+        val claimed = bridgeCas(path, PLACEHOLDER, null)
+        if (claimed !is CasResult.Ok) return claimed
+        try {
+            driveReplaceContent(driveFileId(path), bytes)
+        } catch (e: IOException) {
+            // Never leave a placeholder that looks like a real file.
+            runCatching { delete(path) }
+            // Drive refuses the direct upload (not a passing error): the slow way still works.
+            if (e is NonRetryableBridgeException && !Thread.currentThread().isInterrupted) return null
+            throw e
+        }
+        return claimed
+    }
+
+    /** Replaces the content of a Drive file with one resumable upload, retried on 5xx/429/IOException. */
+    private fun driveReplaceContent(id: String, bytes: ByteArray) {
+        var token = accessToken() ?: throw IOException("Drive request: no access token")
+        var refreshed = false
+        var lastError: IOException? = null
+        for (attempt in 0 until MAX_ATTEMPTS) {
+            try {
+                val start = send(
+                    HttpRequest.newBuilder(URI.create("$driveUploadBase/$id?uploadType=resumable&fields=id,size"))
+                        .header("Authorization", "Bearer $token")
+                        .header("Content-Type", "application/json; charset=UTF-8")
+                        .header("X-Upload-Content-Type", "application/octet-stream")
+                        .header("X-Upload-Content-Length", bytes.size.toString())
+                        .timeout(REQUEST_TIMEOUT)
+                        .method("PATCH", HttpRequest.BodyPublishers.ofString("{}"))
+                        .build(),
+                )
+                checkUpload(start.statusCode())
+                val session = start.headers().firstValue("Location").orElse(null)
+                    ?: throw IOException("Drive upload: missing session")
+                val done = send(
+                    HttpRequest.newBuilder(URI.create(session))
+                        .header("Content-Type", "application/octet-stream")
+                        .timeout(REQUEST_TIMEOUT)
+                        .PUT(HttpRequest.BodyPublishers.ofByteArray(bytes))
+                        .build(),
+                )
+                checkUpload(done.statusCode())
+                val size = runCatching { JsonParser.parseString(done.body()).asJsonObject.str("size")?.toLongOrNull() }.getOrNull()
+                if (size != bytes.size.toLong()) throw IOException("Drive upload incomplete: $size of ${bytes.size} bytes")
+                return
+            } catch (e: DriveUnauthorizedException) {
+                if (refreshed) throw e
+                refreshed = true
+                token = accessToken(forceRefresh = true) ?: throw e
+            } catch (e: NonRetryableBridgeException) {
+                throw e
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt < MAX_ATTEMPTS - 1) sleeper(RETRY_BACKOFFS_MILLIS[attempt])
+            }
+        }
+        throw lastError ?: IOException("Drive upload failed")
+    }
+
+    private fun checkUpload(status: Int) {
+        when {
+            status in 200..299 -> {}
+            status == 401 -> throw DriveUnauthorizedException("Drive upload HTTP $status")
+            status == 429 || status in 500..599 -> throw IOException("Drive upload HTTP $status")
+            else -> throw NonRetryableBridgeException("Drive upload HTTP $status")
+        }
+    }
+
+    private fun bridgeCas(path: String, bytes: ByteArray, expectedEtag: String?): CasResult {
         val dataB64 = Base64.getEncoder().encodeToString(bytes)
         val res = call("cas", mapOf("path" to path, "data" to dataB64, "expected" to expectedEtag))
         if (res.bool("conflict") == true) {
@@ -443,7 +543,11 @@ class GoogleScriptBackend(
      */
     private fun downloadParallel(path: String, onBytes: (Long) -> Unit = {}): ByteArray {
         val parent = path.substringBeforeLast('/', "")
-        val size = runCatching { list(parent).firstOrNull { it.path.trim('/') == path.trim('/') }?.size }.getOrNull()
+        val size = if (isPacksFolder(parent)) {
+            packSize(path)
+        } else {
+            runCatching { list(parent).firstOrNull { it.path.trim('/') == path.trim('/') }?.size }.getOrNull()
+        }
         if (size == null || size <= DOWNLOAD_SLICE) {
             val bytes = if (accessToken() != null) {
                 val resp = driveMedia(driveFileId(path), null)
@@ -520,7 +624,42 @@ class GoogleScriptBackend(
         }
     }
 
+    private fun isPacksFolder(prefix: String): Boolean = prefix.trim('/').endsWith("/packs")
+
+    /**
+     * Size of one pack. The packs folder is listed at most once for a whole world download, however
+     * many packs are fetched at the same time: listing it per pack made big worlds crawl, because the
+     * bridge takes longer than its timeout to list a folder with hundreds of packs.
+     */
+    private fun packSize(path: String): Long? {
+        val key = path.trim('/')
+        packSizes[key]?.let { return it }
+        synchronized(packListLock) {
+            packSizes[key]?.let { return it }
+            runCatching { list(key.substringBeforeLast('/')) }
+            return packSizes[key]
+        }
+    }
+
     override fun list(prefix: String): List<RemoteFile> {
+        if (!isPacksFolder(prefix)) return bridgeList(prefix)
+        flushRegistrations()
+        val files = try {
+            accessToken()?.let { directList(prefix, it) }
+        } catch (e: IOException) {
+            PermaLan.LOG.info("gscript direct packs listing failed ({}), asking the bridge", e.javaClass.simpleName)
+            null
+        } ?: bridgeList(prefix)
+        // Drive allows repeated names. Copies of different sizes: leave the size unknown, so the pack is
+        // read whole from the registered copy instead of in slices cut to another copy's length.
+        for ((path, copies) in files.groupBy { it.path.trim('/') }) {
+            val sizes = copies.mapTo(HashSet()) { it.size }
+            if (sizes.size == 1) packSizes[path] = sizes.first() else packSizes.remove(path)
+        }
+        return files
+    }
+
+    private fun bridgeList(prefix: String): List<RemoteFile> {
         flushRegistrations()
         val res = call("list", mapOf("prefix" to prefix))
         val array = res.arr("files") ?: return emptyList()
@@ -545,32 +684,49 @@ class GoogleScriptBackend(
             accessToken()
         } catch (e: IOException) {
             null
-        } ?: return list(prefix)
+        } ?: return bridgeList(prefix)
         return try {
-            val dir = prefix.trimEnd('/')
-            val parentId = folderId(dir)
-            val query = "'$parentId' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'"
-            val encodedQuery = java.net.URLEncoder.encode(query, StandardCharsets.UTF_8)
-            val url = "$driveApiBase?q=$encodedQuery&fields=files(name,size,version)&pageSize=1000"
-            val files = driveListFiles(url, token)
-            val out = ArrayList<RemoteFile>(files.size())
-            for (element in files) {
-                if (!element.isJsonObject) continue
-                val obj = element.asJsonObject
-                val name = obj.str("name") ?: continue
-                val size = obj.str("size")?.toLongOrNull() ?: 0L
-                val version = obj.long("version") ?: 0L
-                out.add(RemoteFile(path = dir + "/" + name, size = size, etag = "dv$version"))
-            }
-            out
+            directList(prefix, token)
         } catch (e: Exception) {
             PermaLan.LOG.debug("gscript listQuick failed ({}), falling back to bridge list", e.javaClass.simpleName)
-            list(prefix)
+            bridgeList(prefix)
         }
     }
 
+    /** Every file directly inside [prefix], asked to the Drive API itself (all result pages). */
+    private fun directList(prefix: String, token: String): List<RemoteFile> {
+        val dir = prefix.trimEnd('/')
+        val parentId = folderId(dir)
+        val query = "'$parentId' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'"
+        val encodedQuery = java.net.URLEncoder.encode(query, StandardCharsets.UTF_8)
+        val url = "$driveApiBase?q=$encodedQuery&fields=nextPageToken,files(id,name,size,version)&pageSize=1000"
+        val out = ArrayList<RemoteFile>()
+        val ids = HashMap<String, String>()
+        val repeated = HashSet<String>()
+        var pageToken: String? = null
+        do {
+            val page = pageToken?.let { "$url&pageToken=" + java.net.URLEncoder.encode(it, StandardCharsets.UTF_8) } ?: url
+            val res = driveListPage(page, token)
+            for (element in res.arr("files") ?: throw NonRetryableBridgeException("Drive list: missing files")) {
+                if (!element.isJsonObject) continue
+                val obj = element.asJsonObject
+                val name = obj.str("name") ?: continue
+                val path = "$dir/$name"
+                out.add(RemoteFile(path = path, size = obj.str("size")?.toLongOrNull() ?: 0L, etag = "dv${obj.long("version") ?: 0L}"))
+                obj.str("id")?.let { if (ids.put(path, it) != null) repeated.add(path) }
+            }
+            pageToken = res.str("nextPageToken")
+        } while (pageToken != null)
+        if (isPacksFolder(dir)) {
+            // Packs never change, so their ids can be kept: no `locate` call per pack. A name that
+            // appears twice is left to the bridge, which knows the registered copy.
+            for ((path, id) in ids) if (path !in repeated) fileIds.putIfAbsent(path, id)
+        }
+        return out
+    }
+
     /** Drive `files.list` GET retrying on 5xx/429/IOException and refreshing the token once on 401. */
-    private fun driveListFiles(url: String, initialToken: String): com.google.gson.JsonArray {
+    private fun driveListPage(url: String, initialToken: String): JsonObject {
         var token = initialToken
         var refreshed = false
         var lastError: IOException? = null
@@ -590,8 +746,8 @@ class GoogleScriptBackend(
                         } catch (e: JsonParseException) {
                             throw NonRetryableBridgeException("Drive list returned non-JSON", e)
                         }
-                        parsed.takeIf { it.isJsonObject }?.asJsonObject?.arr("files")
-                            ?: throw NonRetryableBridgeException("Drive list: missing files")
+                        parsed.takeIf { it.isJsonObject }?.asJsonObject
+                            ?: throw NonRetryableBridgeException("Drive list: not an object")
                     }
                     status == 401 -> throw DriveUnauthorizedException("Drive list HTTP $status")
                     status == 429 || status in 500..599 -> throw IOException("Drive list HTTP $status")
@@ -655,6 +811,9 @@ class GoogleScriptBackend(
         const val MAX_ATTEMPTS = 3
         const val SMALL_UPLOAD_MAX_BYTES = 1L shl 20
         const val MAX_REDIRECT_HOPS = 5
+        /** The bridge numbers versions from 1; "1" is what its first `cas` on a path returns. */
+        const val FIRST_ETAG = "1"
+        val PLACEHOLDER = "{}".toByteArray(StandardCharsets.UTF_8)
         const val DOWNLOAD_SLICE = 2 shl 20
         const val DOWNLOAD_PARALLELISM = 6
         const val CLOCK_REFRESH_MILLIS = 10L * 60L * 1000L

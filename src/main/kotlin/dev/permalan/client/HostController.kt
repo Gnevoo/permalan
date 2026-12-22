@@ -977,8 +977,8 @@ object HostController {
                     CloudIndicator.fail(shortReason(event.message, 60))
                     if (debug) {
                         showChat(Component.translatable("permalan.host.error", event.message))
-                    } else if (errCount == 3) {
-                        showChat(Component.translatable("permalan.host.sync_failed_repeat", event.message))
+                    } else if (errCount == 3 || errCount % 6 == 0) {
+                        showChat(Component.translatable("permalan.host.sync_failed_repeat", errCount, event.message))
                     }
                 }
             }
