@@ -262,30 +262,10 @@ class ShadowWorld(
             draining = false
             lastTick = System.nanoTime()
         } else if (draining) {
-            if (running.isEmpty() && loading.values.all { it.isDone }) light = settledLight()
+            if (running.isEmpty() && loading.values.all { it.isDone }) light = Light.settled(server)
         } else if (System.nanoTime() - lastTick > 1_000_000_000L) {
             draining = true
         }
-    }
-
-    private fun settledLight(): CompletableFuture<*> = CompletableFuture.allOf(
-        *levels.values.map { settled(it.chunkSource.lightEngine) }.toTypedArray(),
-    )
-
-    private fun settled(engine: net.minecraft.server.level.ThreadedLevelLightEngine): CompletableFuture<*> {
-        //? if >=1.20.2 {
-        return engine.waitForPendingTasks(0, 0)
-        //?} else {
-        /*// A marker comes before the light of its own round is spread, so the second one is behind all that was waiting.
-        val first = LightMarker()
-        engine.setLightEnabled(first, false)
-        return first.reached.thenCompose {
-            val second = LightMarker()
-            engine.setLightEnabled(second, false)
-            engine.tryScheduleUpdate()
-            second.reached
-        }
-        *///?}
     }
 
     private fun request(level: ServerLevel, x: Int, z: Int, status: ChunkStatus): CompletableFuture<*> =
@@ -421,12 +401,7 @@ class ShadowWorld(
      */
     private fun save() {
         lastSave = System.nanoTime()
-        val settled = settledLight()
-        server.managedBlock {
-            for (l in levels.values) l.chunkSource.lightEngine.tryScheduleUpdate()
-            settled.isDone
-        }
-        for (l in levels.values) while (l.chunkSource.pollTask()) Unit // chunks whose light has changed are marked here
+        Light.settle(server)
         for ((key, chunk) in dirty) (levels.getValue(key.folder).chunkSource.chunkMap as ChunkMapAccessor).`permalan$save`(chunk)
         dirty.clear()
         SkippedChunks.save(server) // neighbours whose light has changed

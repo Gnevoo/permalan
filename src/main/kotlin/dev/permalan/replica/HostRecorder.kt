@@ -168,6 +168,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
 
     /** Server thread: saves and hands over everything as it is now, then [then] on the replica thread. */
     fun last(then: () -> Unit) {
+        Light.settle(server, 1_000)
         GenHooks.paused(server) {
             server.saveEverything(true, false, true)
             SkippedChunks.save(server)

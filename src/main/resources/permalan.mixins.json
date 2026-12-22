@@ -13,6 +13,7 @@
     "GenPlacedFeatureMixin",
     "GenStructureStartMixin",
     "MinecraftServerStatusIconAccessor",
+    "ServerResourcesTagsAccessor",
     "ReplicaIoWorkerMixin",
     "ReplicaLevelChunkMixin"
   ],
