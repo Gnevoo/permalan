@@ -50,6 +50,9 @@ object HandoffSuccessor {
     private const val LEASE_MILLIS = 60_000L
     private const val PRELOAD_MILLIS = 12_000L
 
+    /** A second copy of the world has to fit. */
+    private const val MIN_FREE_BYTES = 3L shl 30
+
     @Volatile
     private var run: Run? = null
 
@@ -157,6 +160,8 @@ object HandoffSuccessor {
         fun start() = background("PermaLAN-ReplicaBase") {
             val backend = backend ?: throw IOException("no account for this world")
             deleteLeftovers(mc)
+            val free = Files.getFileStore(mc.levelSource.baseDir).usableSpace
+            if (free < MIN_FREE_BYTES) throw IOException("only ${free shr 20} MB of disk left")
             AtomicFiles.writeAtomic(marker, levelId)
             settings = readSettings(backend)
             val t0 = System.nanoTime()
