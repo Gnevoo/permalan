@@ -76,9 +76,30 @@ jobs:
           ref: v${{ env.HOPLINE_VERSION }}
           path: hopline
 
+      # The plugin repositories sometimes fail for a moment, so retry before the real build.
+      - name: Download the Gradle plugins (Hopline)
+        working-directory: hopline
+        run: |
+          for attempt in 1 2 3 4; do
+            if bash gradlew help --quiet; then exit 0; fi
+            echo "::warning::Gradle could not start (attempt $attempt)"
+            sleep $((attempt * 30))
+          done
+          exit 1
+
       - name: Publish Hopline to Maven Local
         working-directory: hopline
         run: ./gradlew publishToMavenLocal --stacktrace
+
+      # The plugin repositories sometimes fail for a moment, so retry before the real build.
+      - name: Download the Gradle plugins
+        run: |
+          for attempt in 1 2 3 4; do
+            if bash gradlew help --quiet; then exit 0; fi
+            echo "::warning::Gradle could not start (attempt $attempt)"
+            sleep $((attempt * 30))
+          done
+          exit 1
 
       - name: Build all versions
         run: ./gradlew build buildAndCollect --stacktrace

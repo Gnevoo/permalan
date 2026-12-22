@@ -43,6 +43,18 @@ jobs:
           ref: v${{ env.HOPLINE_VERSION }}
           path: hopline
 
+      # The plugin repositories sometimes fail for a moment, so retry before the real build.
+      - name: Download the Gradle plugins
+        if: steps.cache.outputs.cache-hit != 'true'
+        working-directory: hopline
+        run: |
+          for attempt in 1 2 3 4; do
+            if bash gradlew help --quiet; then exit 0; fi
+            echo "::warning::Gradle could not start (attempt $attempt)"
+            sleep $((attempt * 30))
+          done
+          exit 1
+
       - name: Publish Hopline to Maven Local
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: hopline
@@ -91,6 +103,16 @@ jobs:
         with:
           name: hopline-maven
           path: /home/runner/.m2/repository/dev/hopline
+
+      # The plugin repositories sometimes fail for a moment, so retry before the real build.
+      - name: Download the Gradle plugins
+        run: |
+          for attempt in 1 2 3 4; do
+            if bash gradlew help --quiet; then exit 0; fi
+            echo "::warning::Gradle could not start (attempt $attempt)"
+            sleep $((attempt * 30))
+          done
+          exit 1
 
       - name: Build and test
         run: ./gradlew ":${{ matrix.project }}:build" --stacktrace
