@@ -5,6 +5,7 @@
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
     "ChunkMapAccessor",
+    "ServerChunkCacheAccessor",
     "GenChunkGeneratorMixin",
     "GenLevelChunkSectionMixin",
     "GenLevelLightEngineMixin",

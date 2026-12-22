@@ -105,6 +105,8 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
         val theirBiomes = input.long8()
         val theirs = HashMap<Int, Long>()
         repeat(input.varInt()) { theirs[input.zig()] = input.long8() }
+        val theirLights = HashMap<Int, Long>()
+        repeat(input.varInt()) { theirLights[input.zig()] = input.long8() }
         val chunk = world.readColumn(key) ?: return
         val mine = ChunkNbt.split(chunk)
         val sections = LinkedHashMap<SectionKey, SectionOps>()
@@ -120,14 +122,18 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
         if (mine.biomes != theirBiomes) {
             send(ByteOut().u8(Msg.BIOMES).utf(key.toString()).raw(ReplicaLog.deflate(ChunkNbt.toBytes(ChunkNbt.biomes(chunk)))).toByteArray())
         }
+        val lights = (theirLights.keys + mine.lights.keys).filterTo(HashSet()) { theirLights[it] != mine.lights[it] }
+        if (lights.isNotEmpty()) {
+            send(ByteOut().u8(Msg.LIGHTS).utf(key.toString()).raw(ChunkNbt.toBytes(ChunkNbt.lights(chunk, lights))).toByteArray())
+        }
         // Also when nothing differs by now: the successor waits for an answer.
         send(ByteOut().u8(Msg.BLOB).raw(blobs.forget(key.toString()).let { blobs.encode(key.toString(), columnBlob(mine)) }!!).toByteArray())
     }
 
     companion object {
-        /** Value of a chunk's blob: the hash of its blocks and biomes, then the rest of its data. */
+        /** Value of a chunk's blob: the hash of its blocks and biomes, that of its light, then the rest of its data. */
         fun columnBlob(column: ChunkNbt.Column): ByteArray =
-            ByteOut(4096).long8(column.hash).raw(ChunkNbt.toBytes(column.rest)).toByteArray()
+            ByteOut(4096).long8(column.hash).long8(column.light).raw(ChunkNbt.toBytes(column.rest)).toByteArray()
 
         /** Text that most chunks have, so that the first version of each one is small too. */
         val DICTIONARY: ByteArray = (

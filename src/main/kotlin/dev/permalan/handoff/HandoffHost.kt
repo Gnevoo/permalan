@@ -325,6 +325,7 @@ object HandoffHost {
     private fun pass(server: IntegratedServer, session: HostSession, r: HostRecorder, p: Peer, l: Leaving): Boolean {
         val t0 = System.nanoTime()
         r.post { p.pipe.send(message(Msg.PREPARE)) }
+        server.execute { r.last { p.pipe.send(message(Msg.REHEARSE)) } }
         val ready = await(server, r, p, READY_MILLIS) {
             l.cancelled || (p.next != null && p.behind == 0)
         }
@@ -390,6 +391,7 @@ object HandoffHost {
         while (System.nanoTime() < end) {
             if (until()) return true
             if (p.gone != null) return false
+            if (round % 100 == 99) PermaLan.LOG.info("Handoff: waiting for {}: {} behind, routes {}", p.name, p.behind, p.next != null)
             if (round++ % 12 == 0) {
                 server.execute {
                     r?.flush()

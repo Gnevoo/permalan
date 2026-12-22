@@ -55,6 +55,10 @@ class SuccessorReplica(
     @Volatile
     private var preload = false
 
+    /** Everything the host has saved a moment ago is here: compare it now, there will be less to do at the end. */
+    @Volatile
+    private var rehearse = false
+
     /** The world's data for opening it is loaded: see [prepare]. */
     @Volatile
     var prepared = false
@@ -67,13 +71,15 @@ class SuccessorReplica(
     /** Work that has arrived and is not done yet; near 0 when this copy is up to date. */
     val backlog: Int get() = work.size + (shadow?.backlog ?: 0)
 
+    private val thread = Thread(::run, "PermaLAN-Shadow").apply {
+        isDaemon = true
+        priority = Thread.MIN_PRIORITY
+    }
+
     fun start() {
         // The transport may refuse a fragment for a moment; nothing else would try again.
         link.scheduleWithFixedDelay({ if (!stopped) runCatching(pipe::pump).onFailure(::fail) }, 250, 250, TimeUnit.MILLISECONDS)
-        Thread(::run, "PermaLAN-Shadow").apply {
-            isDaemon = true
-            priority = Thread.MIN_PRIORITY
-        }.start()
+        thread.start()
     }
 
     // ---- link thread
@@ -112,6 +118,12 @@ class SuccessorReplica(
                 val data = input.rest()
                 queue { it.biomes(key, data) }
             }
+            Msg.LIGHTS -> {
+                val key = ColumnKey.parse(input.utf())
+                val data = input.rest()
+                queue { it.lights(key, data) }
+            }
+            Msg.REHEARSE -> rehearse = true
             Msg.DELETED -> input.utf().let { key -> if (key.startsWith(HostRecorder.FILE)) queue { files[key.substring(2)] = null } }
             Msg.BLOB -> when (val r = blobs.decode(input.rest())) {
                 is BlobResult.NeedFull -> pipe.send(ByteOut().u8(Msg.NEED_BLOB).utf(r.key).toByteArray())
@@ -129,9 +141,9 @@ class SuccessorReplica(
 
     // ---- shadow thread
 
-    /** The host is about to leave: get ready to open the world for real. */
+    /** The host is about to leave and will say when to compare ([Msg.REHEARSE]). */
     fun prepare() {
-        preload = true
+        thread.priority = Thread.NORM_PRIORITY // somebody is waiting now
     }
 
     /** The host has sent its last message. */
@@ -170,7 +182,13 @@ class SuccessorReplica(
                     progress = true
                 }
                 progress = world.step() || progress
-                if (preload && next == null && work.isEmpty() && world.backlog == 0) {
+                if (rehearse && !finish && work.isEmpty() && world.idle) {
+                    world.verify(rehearsal = true)
+                    rehearse = false
+                    preload = true
+                }
+                if (preload && next == null && work.isEmpty() && world.idle) {
+                    PermaLan.LOG.info("Replica: up to date, loading the world's data")
                     next = server.load()
                     prepared = true
                 }

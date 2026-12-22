@@ -2,6 +2,7 @@ package dev.permalan.replica
 
 import dev.permalan.PermaLan
 import dev.permalan.mixin.ChunkMapAccessor
+import dev.permalan.mixin.ServerChunkCacheAccessor
 import dev.permalan.replica.gen.GenHooks
 import dev.permalan.replica.gen.GenTrace
 import java.util.concurrent.CompletableFuture
@@ -19,11 +20,14 @@ import java.nio.file.Path
 
 /** What goes to and comes from the shadow world's disk. Installed before its levels exist. */
 class ShadowStore(private val root: Path) : RegionHooks.Sink {
-    /** The host's stored chunk: hash of its blocks and everything that is not blocks. */
-    class Column(val hash: Long, val rest: ByteArray)
+    /** The host's stored chunk: hashes of its blocks and light, and everything else. */
+    class Column(val hash: Long, val light: Long, val rest: ByteArray)
 
     val columns = ConcurrentHashMap<ColumnKey, Column>()
     val biomes = ConcurrentHashMap<ColumnKey, ByteArray>()
+
+    /** The host's light, where this world has come to another result. */
+    val lights = ConcurrentHashMap<ColumnKey, ByteArray>()
 
     /** What this world has stored of each chunk, to compare. */
     val stored = ConcurrentHashMap<ColumnKey, ChunkNbt.Column>()
@@ -54,7 +58,9 @@ class ShadowStore(private val root: Path) : RegionHooks.Sink {
     fun merged(key: ColumnKey, own: CompoundTag): CompoundTag {
         val rest = columns[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it.rest)) } ?: hidden[key]
         val changed = biomes[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
-        return if (rest == null && changed == null) own else ChunkNbt.merge(own, rest ?: ChunkNbt.strip(own).second, changed)
+        val light = lights[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
+        if (rest == null && changed == null && light == null) return own
+        return ChunkNbt.merge(own, rest ?: ChunkNbt.strip(own).second, changed, light)
     }
 }
 
@@ -182,6 +188,12 @@ class ShadowWorld(
         toCheck.add(key)
     }
 
+    fun lights(key: ColumnKey, data: ByteArray) {
+        val old = store.lights[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
+        store.lights[key] = ReplicaLog.deflate(ChunkNbt.toBytes(ChunkNbt.mergeLights(old, ChunkNbt.fromBytes(data))))
+        toCheck.add(key)
+    }
+
     /** A column as the host stored it. */
     fun column(key: ColumnKey, value: ByteArray) {
         if (!HostRecorder.isChunks(key.folder)) {
@@ -192,7 +204,7 @@ class ShadowWorld(
             return
         }
         val input = ByteIn(value)
-        store.columns[key] = ShadowStore.Column(input.long8(), ReplicaLog.deflate(input.rest()))
+        store.columns[key] = ShadowStore.Column(input.long8(), input.long8(), ReplicaLog.deflate(input.rest()))
         toCheck.add(key)
         answers.remove(key)
     }
@@ -239,6 +251,9 @@ class ShadowWorld(
         *levels.values.map { it.chunkSource.lightEngine.waitForPendingTasks(0, 0) }.toTypedArray(),
     )
 
+    private fun request(level: ServerLevel, x: Int, z: Int, status: ChunkStatus): CompletableFuture<*> =
+        (level.chunkSource as ServerChunkCacheAccessor).`permalan$request`(x, z, status, true)
+
     private var draining = false
     private var light: CompletableFuture<*>? = null
 
@@ -246,7 +261,7 @@ class ShadowWorld(
         var progress = false
         while (!draining && running.size < WINDOW) {
             val gen = ready.removeFirstOrNull() ?: break
-            gen.future = gen.level.chunkSource.getChunkFuture(gen.message.x, gen.message.z, ChunkStatus.FEATURES, true)
+            gen.future = request(gen.level, gen.message.x, gen.message.z, ChunkStatus.FEATURES)
             running.add(gen)
             progress = true
         }
@@ -288,7 +303,7 @@ class ShadowWorld(
             val chunk = level.chunkSource.getChunkNow(key.x, key.z)
             if (chunk == null) {
                 if (draining || loading[key]?.isDone == false || loading.size >= WINDOW || generationPending(key)) continue
-                loading[key] = level.chunkSource.getChunkFuture(key.x, key.z, ChunkStatus.FULL, true)
+                loading[key] = request(level, key.x, key.z, ChunkStatus.FULL)
                 continue
             }
             loading.remove(key)
@@ -376,16 +391,17 @@ class ShadowWorld(
 
     /**
      * Once nothing is pending: stores all and asks again for every chunk that is not the same as on the host.
-     * Returns how many are still different; 0 = this world is the host's world.
+     * Returns how many are still different; 0 = this world is the host's world. A [rehearsal] corrects what is
+     * different by now, so that little is left for the end, while the host goes on changing things.
      */
-    fun verify(): Int {
+    fun verify(rehearsal: Boolean = false): Int {
         check(idle) { "Not everything has been applied yet" }
         save()
         for (w in RegionHooks.workers(root).values) w.synchronize(false).join()
         var bad = 0
         for ((key, column) in store.columns) {
             val mine = store.stored[key]
-            if (mine != null && mine.hash == column.hash) {
+            if (mine != null && mine.hash == column.hash && mine.light == column.light) {
                 asked.remove(key)
                 continue
             }
@@ -394,9 +410,16 @@ class ShadowWorld(
                 toCheck.add(key)
                 continue
             }
-            if (asked.merge(key, 1, Int::plus)!! > 3) throw WireException("Chunk $key stays different")
+            if (!rehearsal && asked.merge(key, 1, Int::plus)!! > 3) {
+                if (mine.hash != column.hash) throw WireException("Chunk $key stays different")
+                PermaLan.LOG.warn("Replica: light of chunk {} stays different", key)
+                bad--
+                continue
+            }
             val out = ByteOut().u8(Msg.NEED_CHUNK).utf(key.toString()).long8(mine.biomes).varInt(mine.sections.size)
             for ((y, h) in mine.sections) out.zig(y).long8(h)
+            out.varInt(mine.lights.size)
+            for ((y, h) in mine.lights) out.zig(y).long8(h)
             ask(out.toByteArray())
             answers.add(key)
         }

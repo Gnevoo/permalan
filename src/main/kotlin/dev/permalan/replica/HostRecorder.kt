@@ -140,7 +140,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         }
     }
 
-    /** Server thread, with the world frozen: everything that is left, then [then] on the replica thread. */
+    /** Server thread: saves and hands over everything as it is now, then [then] on the replica thread. */
     fun last(then: () -> Unit) {
         server.saveEverything(true, false, true)
         for (level in server.allLevels) level.dataStorage.saveAndJoin() // written in the background otherwise

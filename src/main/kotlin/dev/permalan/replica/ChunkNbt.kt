@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import net.minecraft.nbt.ByteArrayTag
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.nbt.ListTag
 import net.minecraft.nbt.LongArrayTag
@@ -21,11 +22,16 @@ import net.minecraft.nbt.Tag
 object ChunkNbt {
     private const val SECTIONS = "sections"
     private val OWN = setOf(SECTIONS, "Heightmaps", "isLightOn")
+    private val LIGHTS = listOf("BlockLight", "SkyLight")
     private val VISIBLE = setOf("DataVersion", "Status", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime")
 
-    /** [sections]: section height -> hash of its blocks. [biomes]: hash of all the biomes of the chunk. */
-    class Column(val rest: CompoundTag, val sections: Map<Int, Long>, val biomes: Long) {
+    /**
+     * [sections]: section height -> hash of its blocks. [biomes]: hash of all the biomes of the chunk.
+     * [lights]: section height -> hash of its light, for those that have any.
+     */
+    class Column(val rest: CompoundTag, val sections: Map<Int, Long>, val biomes: Long, val lights: Map<Int, Long>) {
         val hash: Long = hash(sections, biomes)
+        val light: Long = lights.entries.fold(0L) { sum, (y, h) -> sum + mix(y, h) }
     }
 
     fun hash(sections: Map<Int, Long>, biomes: Long): Long =
@@ -37,13 +43,15 @@ object ChunkNbt {
         val rest = CompoundTag()
         for (key in keys(chunk)) if (key !in OWN) rest.put(key, chunk.get(key)!!)
         val blocks = HashMap<Int, Long>()
+        val lights = HashMap<Int, Long>()
         var biomes = 0L
         for (section in sections(chunk)) {
             val y = height(section)
+            lightHash(section)?.let { lights[y] = it }
             blocks[y] = blocksHash(section) ?: continue // only light in it
             biomes += mix(y, biomesHash(section))
         }
-        return Column(rest, blocks, biomes)
+        return Column(rest, blocks, biomes, lights)
     }
 
     /** What world generation and light need of a finished chunk, and everything it had (for [merge]). */
@@ -71,15 +79,50 @@ object ChunkNbt {
         return out
     }
 
+    /** The light of the sections at [heights], one entry each, empty where [chunk] has none. For [merge]. */
+    fun lights(chunk: CompoundTag, heights: Set<Int>): CompoundTag {
+        val out = CompoundTag()
+        for (y in heights) out.put(y.toString(), CompoundTag())
+        for (section in sections(chunk)) {
+            val to = out.get(height(section).toString()) as? CompoundTag ?: continue
+            for (kind in LIGHTS) section.get(kind)?.let { to.put(kind, it) }
+        }
+        return out
+    }
+
+    /** [old] with the sections that [more] has replaced. */
+    fun mergeLights(old: CompoundTag?, more: CompoundTag): CompoundTag {
+        val out = CompoundTag()
+        if (old != null) for (key in keys(old)) out.put(key, old.get(key)!!)
+        for (key in keys(more)) out.put(key, more.get(key)!!)
+        return out
+    }
+
+    private fun setLights(chunk: CompoundTag, lights: CompoundTag) {
+        val sections = chunk.get(SECTIONS) as? ListTag ?: return
+        val present = sections(chunk).associateBy(::height)
+        for (key in keys(lights)) {
+            val light = lights.get(key) as CompoundTag
+            val section = present[key.toInt()] ?: CompoundTag().also {
+                if (keys(light).isEmpty()) return@also
+                it.putByte("Y", key.toInt().toByte())
+                sections.add(it)
+            }
+            for (kind in LIGHTS) light.get(kind).let { if (it == null) section.remove(kind) else section.put(kind, it) }
+        }
+        sections.removeIf { it is CompoundTag && keys(it).size == 1 } // only its height is left
+    }
+
     /**
-     * [own] with everything that is not blocks, biomes, light or heightmaps taken from [rest], and with [biomes]
-     * when somebody changed them (a command or a mod).
+     * [own] with everything that is not blocks, biomes, light or heightmaps taken from [rest], with [biomes] when
+     * somebody changed them (a command or a mod) and with [lights] where light came out different.
      */
-    fun merge(own: CompoundTag, rest: CompoundTag, biomes: CompoundTag? = null): CompoundTag {
+    fun merge(own: CompoundTag, rest: CompoundTag, biomes: CompoundTag? = null, lights: CompoundTag? = null): CompoundTag {
         val out = CompoundTag()
         for (key in keys(rest)) out.put(key, rest.get(key)!!)
         for (key in OWN) own.get(key)?.let { out.put(key, it) }
         if (biomes != null) for (section in sections(out)) biomes.get(height(section).toString())?.let { section.put("biomes", it) }
+        if (lights != null) setLights(out, lights)
         return out
     }
 
@@ -106,6 +149,17 @@ object ChunkNbt {
         val blocks = section.get("block_states") as? CompoundTag ?: return null
         val states = (blocks.get("palette") as? ListTag ?: return null).map { StateHash.ofName(stateName(it)) }
         return container(states, longs(blocks), 4096, 4)
+    }
+
+    private fun lightHash(section: CompoundTag): Long? {
+        var hash: Long? = null
+        for ((i, kind) in LIGHTS.withIndex()) {
+            val data = (section.get(kind) as? ByteArrayTag)?.asByteArray ?: continue
+            var h = i + 1L
+            for (b in data) h = (h xor b.toLong()) * 0x100000001b3L
+            hash = (hash ?: 0L) + mix(i, h)
+        }
+        return hash
     }
 
     private fun biomesHash(section: CompoundTag): Long {

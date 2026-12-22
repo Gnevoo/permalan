@@ -75,6 +75,8 @@ object Msg {
 
     /** Another message, compressed. Either direction. */
     const val ZIP = 13
+    const val LIGHTS = 14
+    const val REHEARSE = 15
 
     // successor to host
     const val BASE_READY = 32
