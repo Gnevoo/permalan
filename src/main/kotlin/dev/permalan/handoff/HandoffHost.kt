@@ -332,7 +332,9 @@ object HandoffHost {
         val t0 = System.nanoTime()
         r.post { p.pipe.send(message(Msg.PREPARE)) }
         server.execute { r.last { p.pipe.send(message(Msg.REHEARSE)) } }
+        val pace = CatchUp(READY_MILLIS)
         val ready = await(server, r, p, READY_MILLIS) {
+            if (!pace.possible(ms(t0), p.behind)) p.gone = p.gone ?: "too slow, ${p.behind} behind"
             l.cancelled || (p.next != null && p.behind == 0)
         }
         val next = p.next

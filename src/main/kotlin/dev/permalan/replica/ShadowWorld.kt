@@ -449,7 +449,14 @@ class ShadowWorld(
 
     fun close() {
         active.values.forEach { it.full.complete(null) } // nobody waits for the host any more
-        for (l in levels.values) l.close()
+        val workers = RegionHooks.workers(root).values
+        for (l in levels.values) try {
+            l.close()
+        } catch (e: Exception) {
+            // The chunks are closed first. What is left are the files of the creatures, written by us.
+            PermaLan.LOG.warn("Replica: a mod did not let a dimension close: {}", e.toString())
+        }
+        for (w in workers) runCatching { w.close() } // once more does nothing
         GenHooks.remove(server)
         RegionHooks.remove(root)
     }

@@ -130,6 +130,7 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
             val server = IntegratedServer(Thread.currentThread(), mc, access, packs, loaded.stem, services) { progress }
             (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$createLevels`(progress)
             //?}
+            shadows[server] = true
             return server
         } finally {
             creating.remove()
@@ -140,6 +141,11 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
 
     companion object {
         private val creating = ThreadLocal<Boolean>()
+        private val shadows = java.util.Collections.synchronizedMap(java.util.WeakHashMap<net.minecraft.server.MinecraftServer, Boolean>())
+
+        /** A server that only repeats a world and never ticks. */
+        @JvmStatic
+        fun isShadow(server: net.minecraft.server.MinecraftServer): Boolean = creating.get() == true || shadows.containsKey(server)
 
         /** True while a shadow server is being created on this thread: it is not a world the player has opened. */
         @JvmStatic

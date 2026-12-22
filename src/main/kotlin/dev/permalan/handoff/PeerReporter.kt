@@ -22,6 +22,7 @@ object PeerReporter {
 
     private var nextSendAtMs = 0L
     private var wasGuestInWorld = false
+    private val memory = MemoryUse { Runtime.getRuntime().run { totalMemory() - freeMemory() } }
 
     fun register() {
         LinkRouter.onHost(LinkMessages.STATUS) { body ->
@@ -48,6 +49,7 @@ object PeerReporter {
         }
 
         val now = System.currentTimeMillis()
+        memory.sample(now)
         if (now < nextSendAtMs) return
 
         val modsHash = ensureModsHash()
@@ -58,7 +60,7 @@ object PeerReporter {
 
         val rt = Runtime.getRuntime()
         val maxBytes = rt.maxMemory()
-        val usedBytes = (rt.totalMemory() - rt.freeMemory()).coerceAtLeast(0L)
+        val usedBytes = memory.used
         val freeBytes = (maxBytes - usedBytes).coerceAtLeast(0L)
         val report = PeerReport(
             protocol = PeerReport.PROTOCOL,
