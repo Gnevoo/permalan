@@ -137,4 +137,24 @@ class ServerStallWatchTest {
 
         assertTrue(warnings.isEmpty(), "expected no warnings but got $warnings")
     }
+
+    @Test
+    fun `first warning says where the Server thread is stuck`() {
+        var now = 0L
+        val warnings = mutableListOf<String>()
+        val watch = ServerStallWatch(
+            tickCount = { 7 },
+            paused = { false },
+            permalanOnServerThread = { null },
+            warn = { warnings.add(it) },
+            clock = { now },
+            serverThreadFrames = { "RegionFile.write:420 <- IOWorker.runStore:280" },
+        )
+        repeat(12) {
+            watch.check()
+            now += 1_000
+        }
+        assertEquals(1, warnings.size)
+        assertTrue(warnings[0].endsWith("; Server thread at RegionFile.write:420 <- IOWorker.runStore:280"), warnings[0])
+    }
 }

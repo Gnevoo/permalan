@@ -83,6 +83,7 @@ object HostController {
     private val lock = Any()
     private val ignoringOwnSave = ThreadLocal.withInitial { false }
     private const val STALL_CHECK_INTERVAL_MILLIS = 1_000L
+    private const val STALL_FRAMES = 6
 
     /** Per hosted server (1.3.2): the live world copier and the Server thread stall watch. */
     private class ServerHelpers(
@@ -749,6 +750,7 @@ object HostController {
             tickCount = { server.tickCount },
             paused = { Minecraft.getInstance().isPaused },
             permalanOnServerThread = { permalanOnServerThread(server, liveCopy) },
+            serverThreadFrames = { serverThreadFrames(server) },
             warn = { msg ->
                 PermaLan.LOG.warn(if (h.stopping) "$msg (the server is stopping and saving the world)" else msg)
             },
@@ -779,6 +781,15 @@ object HostController {
             null
         }
         return frame?.let { "${it.className.substringAfterLast('.')}.${it.methodName}" }
+    }
+
+    /** The Server thread's top frames, e.g. "IOWorker.store:120 <- ChunkMap.save:900", or null. */
+    private fun serverThreadFrames(server: IntegratedServer): String? = try {
+        server.runningThread.stackTrace.take(STALL_FRAMES)
+            .joinToString(" <- ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+            .ifBlank { null }
+    } catch (_: Exception) {
+        null
     }
 
     private fun prepareStaging(

@@ -12,6 +12,8 @@ class ServerStallWatch(
     private val permalanOnServerThread: () -> String?,
     private val warn: (String) -> Unit,
     private val warnAfterMillis: Long = DEFAULT_WARN_AFTER_MILLIS,
+    /** Top frames of the Server thread for the first warning ("where it is stuck"), or null. */
+    private val serverThreadFrames: () -> String? = { null },
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private var lastTick = Int.MIN_VALUE
@@ -38,7 +40,8 @@ class ServerStallWatch(
         permalanOnServerThread()?.let { permalanSeen = it }
         if (!warned && stalled >= warnAfterMillis) {
             warned = true
-            warn("Server thread has not ticked for ${stalled / 1000} s; " + involvement(permalanSeen))
+            val where = serverThreadFrames()?.let { "; Server thread at $it" } ?: ""
+            warn("Server thread has not ticked for ${stalled / 1000} s; " + involvement(permalanSeen) + where)
         }
     }
 
