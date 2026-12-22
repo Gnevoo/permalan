@@ -332,7 +332,7 @@ object HandoffSuccessor {
                     HostController.prepared = null
                     routes?.stop()
                     world.server.close()
-                    mc.show(HandoffScreen(active, hostClosedServer = true))
+                    mc.show(HandoffScreen(active, resume = true))
                 } finally {
                     if (run === this) run = null
                 }

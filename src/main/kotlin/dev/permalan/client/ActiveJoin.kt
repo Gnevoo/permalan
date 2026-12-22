@@ -12,6 +12,8 @@ object ActiveJoin {
         val role: String,
         val hostId: String? = null,
         val inWorld: Boolean = false,
+        /** Attempts in a row to get back into the world after having lost it. */
+        val rejoins: Int = 0,
     )
 
     private val lock = Any()
@@ -30,6 +32,7 @@ object ActiveJoin {
         inWorld: Boolean = false,
     ) {
         synchronized(lock) {
+            val before = session
             session = Session(
                 cloudId = cloudId,
                 accountId = accountId,
@@ -38,6 +41,7 @@ object ActiveJoin {
                 role = role,
                 hostId = hostId,
                 inWorld = inWorld,
+                rejoins = if (before != null && before.cloudId == cloudId && role == ROLE_GUEST) before.rejoins else 0,
             )
         }
     }
@@ -50,7 +54,7 @@ object ActiveJoin {
         synchronized(lock) {
             val cur = session ?: return
             if (!cur.inWorld) {
-                session = cur.copy(inWorld = true)
+                session = cur.copy(inWorld = true, rejoins = 0)
             }
         }
     }
@@ -59,9 +63,7 @@ object ActiveJoin {
     fun markPrompting() {
         synchronized(lock) {
             val cur = session ?: return
-            if (cur.inWorld) {
-                session = cur.copy(inWorld = false)
-            }
+            session = cur.copy(inWorld = false, rejoins = cur.rejoins + 1)
         }
     }
 

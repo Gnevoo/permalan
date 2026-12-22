@@ -29,6 +29,8 @@ class HandoffScreen(
     private val activeJoin: ActiveJoin.Session,
     /** The host closed its server ("Server closed"): not a drop, so no host-online check and no rejoin. */
     private val hostClosedServer: Boolean = false,
+    /** The player is already on the way back into the world: nothing to ask. */
+    private val resume: Boolean = false,
 ) : HoplineScreen(Component.translatable("permalan.handoff.title")) {
 
     private enum class Phase { PROMPT, RUNNING, FAILED }
@@ -51,11 +53,12 @@ class HandoffScreen(
     private var connectingP2pClient: P2pClient? = null
 
     @Volatile
-    private var hostCheckStarted = hostClosedServer
+    private var hostCheckStarted = hostClosedServer || resume
 
     override fun shouldCloseOnEsc(): Boolean = false
 
     override fun init() {
+        if (resume && attemptId == 0) return startElection()
         val centerX = width / 2
         val centerY = height / 2
         val buttonsY = centerY + 18

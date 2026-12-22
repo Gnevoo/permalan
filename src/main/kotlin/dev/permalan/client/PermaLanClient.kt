@@ -35,6 +35,9 @@ object PermaLanClient {
 
     private const val AUTO_PUBLISH_TIMEOUT_MS = 120_000L
 
+    /** Someone the host does not let in must get to read why. */
+    private const val MAX_REJOINS = 4
+
     // world folder names for which the player declined the prompt during this game session
     private val declined = mutableSetOf<String>()
     private val lanPorts = ConcurrentHashMap<String, Int>()
@@ -256,6 +259,13 @@ object PermaLanClient {
                     val hostClosed = dev.hopline.client.HoplineClient.lastDisconnectReasonKey ==
                         "multiplayer.disconnect.server_shutdown"
                     mc.show(HandoffScreen(active, hostClosedServer = hostClosed))
+                    return
+                } else if (screen is DisconnectedScreen && active.rejoins in 1..MAX_REJOINS) {
+                    // Went back to a host that was about to close: go on waiting for the next one.
+                    PermaLan.LOG.info("Handoff: could not get back in, waiting for the next host")
+                    ActiveJoin.markPrompting()
+                    JoinFlow.closeActiveP2p()
+                    mc.show(HandoffScreen(active, resume = true))
                     return
                 } else if (screen is TitleScreen || screen is JoinMultiplayerScreen) {
                     ActiveJoin.clear()

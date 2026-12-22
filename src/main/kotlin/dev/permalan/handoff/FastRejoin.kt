@@ -77,7 +77,7 @@ object FastRejoin {
         if (m.elapsed() > GIVE_UP_MILLIS) {
             PermaLan.LOG.warn("Handoff: {} did not answer, asking the cloud", m.next.holder.name)
             cancel()
-            mc.show(HandoffScreen(m.active, hostClosedServer = true))
+            mc.show(HandoffScreen(m.active, resume = true))
             return true
         }
         if (m.connecting && mc.currentScreen is DisconnectedScreen) {
