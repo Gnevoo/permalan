@@ -519,6 +519,8 @@ object HostController {
             currentServer === server && (currentSession?.active == true || starting)
         }
         if (!active) return
+        // A hosted permanent world: if this save is slow, the "Saving world" screen says so (1.3.3).
+        SlowSaveHint.begin()
         // From here on only the final upload, after stopServer() has written everything, may copy the
         // world: automatic uploads raced the slow shutdown save in the Xtroz98 log.
         synchronized(lock) { currentSession }?.pausePeriodicUploads()
@@ -542,6 +544,7 @@ object HostController {
     }
 
     fun onServerStopped(server: IntegratedServer) {
+        SlowSaveHint.end()
         stopServerHelpers(server)
         val (sessionToStop, transportsToStop, p2pToStop) = synchronized(lock) {
             if (currentServer !== server) return

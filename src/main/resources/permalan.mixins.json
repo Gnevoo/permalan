@@ -12,6 +12,7 @@
     "SelectWorldScreenMixin",
     "PlayerTabOverlayMixin",
     "GuiMixin",
+    "ScreenRenderMixin",
     "IntegratedServerMixin",
     "MinecraftClientTickMixin",
     "MinecraftServerAccessor",

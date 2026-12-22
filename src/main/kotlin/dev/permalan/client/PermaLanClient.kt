@@ -223,6 +223,8 @@ object PermaLanClient {
                 mc.stop()
                 return
             }
+            // No world loaded: no shutdown save can still be running (a missed onServerStopped).
+            if (mc.level == null) SlowSaveHint.end()
         }
 
         val active = ActiveJoin.current()

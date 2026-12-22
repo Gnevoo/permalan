@@ -1,0 +1,33 @@
+package dev.permalan.mixin;
+
+import dev.permalan.client.SlowSaveHint;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+
+/**
+ * Draws PermaLAN's slow-save hint on vanilla's "Saving world" screen (see SlowSaveHint). While the
+ * client waits for the integrated server to stop it neither ticks nor draws the HUD (GuiMixin); it
+ * only renders the current screen, so this is the one place the hint can appear. The vanilla saving
+ * screens (GenericDirtMessageScreen on 1.20.1, GenericMessageScreen later) call Screen.render via
+ * super or inherit it. Outside a slow shutdown the hook costs one volatile read per frame.
+ */
+@Mixin(Screen.class)
+public abstract class ScreenRenderMixin {
+
+    //? if >=26.4 {
+    /*@Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphics;)V", at = @At("TAIL"))
+    private void permalan$onRender(GuiGraphics guiGraphics, CallbackInfo ci) {
+    *///?} else if >=26.1 {
+    /*@Inject(method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("TAIL"))
+    private void permalan$onRender(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+    *///?} else {
+    @Inject(method = "render(Lnet/minecraft/client/gui/GuiGraphics;IIF)V", at = @At("TAIL"))
+    private void permalan$onRender(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick, CallbackInfo ci) {
+    //?}
+        SlowSaveHint.draw((Screen) (Object) this, guiGraphics);
+    }
+}
