@@ -196,7 +196,9 @@ object PermaLanClient {
         dev.permalan.handoff.HandoffTitle.tick(mc)
         dev.permalan.handoff.HandoffSuccessor.tick(mc)
         dev.permalan.compat.KeptJei.tick(mc)
-        if (dev.permalan.handoff.FastRejoin.tick(mc)) return
+        val moving = dev.permalan.handoff.FastRejoin.tick(mc)
+        dev.permalan.handoff.Curtain.tick(mc)
+        if (moving) return
         if (++handoffTickCounter >= 20) {
             handoffTickCounter = 0
             val srv = mc.singleplayerServer

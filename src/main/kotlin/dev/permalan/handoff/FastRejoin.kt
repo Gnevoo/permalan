@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.DisconnectedScreen
+import net.minecraft.network.chat.Component
 
 /**
  * The other players' side: while still playing they open a way to the next host, and when the world moves there they
@@ -63,15 +64,15 @@ object FastRejoin {
                 if (ActiveJoin.current() == null) cancel() // the player left
                 return false
             }
-            m.leftAt = System.nanoTime()
             if (lost) {
-                mc.show(FastRejoinScreen(m))
-            } else {
-                dev.permalan.compat.KeptJei.leaving()
-                mc.leaveWorld(FastRejoinScreen(m))
+                m.leave(mc, FastRejoinScreen(m), false)
+            } else if (!m.leaving) {
+                m.leaving = true
+                Curtain.before(mc, Component.translatable("permalan.handoff.moving", m.next.holder.name)) {
+                    if (move === m && m.leftAt == 0L) m.leave(mc, FastRejoinScreen(m), mc.level != null)
+                }
             }
-            m.search(mc)
-            return true
+            return m.leftAt != 0L
         }
         if (mc.level != null) {
             PermaLan.LOG.info("Handoff: playing again {} ms after leaving the previous host", m.elapsed())
@@ -99,6 +100,7 @@ object FastRejoin {
         @Volatile var switched = false
         @Volatile var connecting = false
         var leftAt = 0L
+        var leaving = false
         @Volatile
         private var closed = false
 
@@ -110,6 +112,17 @@ object FastRejoin {
         private var tunnelUsed = false
 
         fun elapsed() = (System.nanoTime() - leftAt) / 1_000_000
+
+        fun leave(mc: Minecraft, screen: FastRejoinScreen, playing: Boolean) {
+            leftAt = System.nanoTime()
+            if (playing) {
+                dev.permalan.compat.KeptJei.leaving()
+                mc.leaveWorld(screen)
+            } else {
+                mc.show(screen)
+            }
+            search(mc)
+        }
 
         fun openTunnel() = Thread({
             try {

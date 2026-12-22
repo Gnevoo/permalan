@@ -328,17 +328,19 @@ object HandoffSuccessor {
                     opened = true
                     w
                 }
-                try {
-                    open(world)
-                } catch (t: Throwable) {
-                    // The copy is complete, belongs to this player and is the one that opens next time.
-                    PermaLan.LOG.error("Handoff: could not open the world, trying the ordinary way", t)
-                    HostController.prepared = null
-                    routes?.stop()
-                    world.server.close()
-                    mc.show(HandoffScreen(active, resume = true))
-                } finally {
-                    if (run === this) run = null
+                Curtain.before(mc, Component.translatable("permalan.handoff.opening")) {
+                    try {
+                        open(world)
+                    } catch (t: Throwable) {
+                        // The copy is complete, belongs to this player and is the one that opens next time.
+                        PermaLan.LOG.error("Handoff: could not open the world, trying the ordinary way", t)
+                        HostController.prepared = null
+                        routes?.stop()
+                        world.server.close()
+                        mc.show(HandoffScreen(active, resume = true))
+                    } finally {
+                        if (run === this) run = null
+                    }
                 }
             }
         }
@@ -370,7 +372,7 @@ object HandoffSuccessor {
             world.tags.bindAgain()
             PermaLan.LOG.info("Handoff: left the previous host after {} ms", (System.nanoTime() - t0) / 1_000_000)
             //? if >=26.1 {
-            /*mc.doWorldLoad(world.server.access, world.server.packs, world.stem, java.util.Optional.empty(), false)
+            /*Curtain.whileOpening { mc.doWorldLoad(world.server.access, world.server.packs, world.stem, java.util.Optional.empty(), false) }
             *///?} else if >=1.20.5 {
             mc.doWorldLoad(world.server.access, world.server.packs, world.stem, false)
             //?} else

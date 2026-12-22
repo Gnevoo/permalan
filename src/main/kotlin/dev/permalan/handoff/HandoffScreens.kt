@@ -73,13 +73,20 @@ class HandoffLeaveScreen(private val leaving: HandoffHost.Leaving) :
 /** For the other players, between the two hosts. */
 class FastRejoinScreen(private val move: FastRejoin.Move) :
     HandoffProgressScreen(Component.translatable("permalan.handoff.moving", move.next.holder.name)) {
+    private var button: Button? = null
+
     override fun init() {
-        addButton(Component.translatable("permalan.handoff.no")) {
+        button = addButton(Component.translatable("permalan.handoff.no")) {
             FastRejoin.cancel()
             JoinFlow.closeActiveP2p()
             ActiveJoin.clear()
             Minecraft.getInstance().show(TitleScreen())
         }
+    }
+
+    /** Nobody presses what they do not see. */
+    override fun tick() {
+        button?.active = !Curtain.isUp
     }
 
     override fun status(): Component = Component.translatable("permalan.handoff.moving.status")

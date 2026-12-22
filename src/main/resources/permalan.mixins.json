@@ -25,7 +25,9 @@
   ],
   "client": [
     "MinecraftAuthAccessor",
+    "ChatComponentMixin",
     "ChatPublishLineMixin",
+    "CurtainMixin",
     "LevelStorageSourceMixin",
     "SelectWorldScreenMixin",
     "PlayerTabOverlayMixin",

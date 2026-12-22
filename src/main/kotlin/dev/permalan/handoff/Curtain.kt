@@ -1,0 +1,202 @@
+package dev.permalan.handoff
+
+import com.mojang.blaze3d.platform.NativeImage
+import dev.hopline.compat.MessageScreen
+import dev.hopline.compat.currentScreen
+import dev.permalan.PermaLan
+import net.minecraft.client.Minecraft
+import net.minecraft.client.Screenshot
+import net.minecraft.client.gui.GuiGraphics
+import net.minecraft.client.gui.screens.ConnectScreen
+import net.minecraft.client.gui.screens.LevelLoadingScreen
+import net.minecraft.client.gui.screens.Overlay
+import net.minecraft.client.gui.screens.ProgressScreen
+import net.minecraft.client.gui.screens.Screen
+import net.minecraft.network.chat.Component
+import net.minecraft.util.Mth
+
+/**
+ * The last picture of the game stays on screen while the player goes from one host to the next, until the world is
+ * drawn again: a short standstill in place of the loading screens. They are still there below. When something needs
+ * the player, or it takes long, the picture goes and they are seen as always.
+ */
+object Curtain {
+    /** Without a picture by then it goes on without one. */
+    private const val PICTURE_MILLIS = 500L
+    private const val LONGEST_MILLIS = 20_000L
+    /** In the new world, when the game goes on having something left to draw. */
+    private const val DRAWING_MILLIS = 2_000L
+    private const val DRAWN_TICKS = 5
+    private const val NOTICE_MILLIS = 700L
+    private const val TEXT = 0xFFFFFFFF.toInt()
+    private const val PANEL = 0xB0101010.toInt()
+
+    private class Waiting(val since: Long, val go: () -> Unit)
+
+    private var waiting: Waiting? = null
+    private var picture: Picture? = null
+    private var notice: Component = Component.empty()
+    private var since = 0L
+    private var arrivedAt = 0L
+    private var drawnTicks = 0
+
+    /** While the game waits for its own world it does not go on as long as something covers the screen. */
+    private var opening = false
+
+    val isUp: Boolean get() = picture != null
+
+    /** Client thread, in the world the player is about to leave. [go] leaves it, now or a few frames later. */
+    fun before(mc: Minecraft, notice: Component, go: () -> Unit) {
+        drop()
+        this.notice = notice
+        val w = Waiting(System.nanoTime(), go)
+        if (mc.level == null) return go()
+        waiting = w
+        try {
+            //? if >=1.21.5 {
+            /*Screenshot.takeScreenshot(mc.mainRenderTarget) { image ->
+                // Late: the game has gone on without it.
+                if (waiting !== w) image.close() else picture = Picture(mc, image)
+            }
+            *///?} else
+            picture = Picture(mc, Screenshot.takeScreenshot(mc.mainRenderTarget))
+        } catch (t: Throwable) {
+            PermaLan.LOG.warn("Handoff: no picture of the game: {}", t.toString())
+            leave()
+        }
+        //? if <1.21.5
+        if (waiting != null) leave()
+    }
+
+    private fun leave() {
+        val w = waiting ?: return
+        waiting = null
+        since = System.nanoTime()
+        arrivedAt = 0
+        drawnTicks = 0
+        w.go()
+    }
+
+    /** Client thread, every tick. */
+    fun tick(mc: Minecraft) {
+        val w = waiting
+        if (w != null) {
+            if (picture != null || millisSince(w.since) > PICTURE_MILLIS) leave()
+            return
+        }
+        if (picture == null) return
+        val screen = mc.currentScreen
+        if (millisSince(since) > LONGEST_MILLIS || !hides(screen)) return drop()
+        if (mc.level == null || mc.player == null || screen != null) return
+        if (arrivedAt == 0L) arrivedAt = System.nanoTime()
+        drawnTicks = if (drawn(mc)) drawnTicks + 1 else 0
+        if (drawnTicks >= DRAWN_TICKS || millisSince(arrivedAt) > DRAWING_MILLIS) {
+            PermaLan.LOG.info("Handoff: the game was at a standstill for {} ms", millisSince(since))
+            drop()
+        }
+    }
+
+    /** Opens a world of this computer: see [opening]. */
+    fun <T> whileOpening(open: () -> T): T {
+        opening = true
+        try {
+            return open()
+        } finally {
+            opening = false
+        }
+    }
+
+    /** What the game takes for being on top of everything, or null. */
+    @JvmStatic
+    fun cover(): Overlay? = if (picture != null && waiting == null) Cover else null
+
+    @JvmStatic
+    fun coverUnlessOpening(): Overlay? = if (opening) null else cover()
+
+    private fun drop() {
+        waiting = null
+        picture?.close()
+        picture = null
+    }
+
+    /** Only what passes by on its own. */
+    private fun hides(screen: Screen?): Boolean = when (screen) {
+        null, is FastRejoinScreen, is MessageScreen, is ConnectScreen, is LevelLoadingScreen, is ProgressScreen -> true
+        //? if <1.21.9
+        is net.minecraft.client.gui.screens.ReceivingLevelScreen -> true
+        else -> false
+    }
+
+    private fun drawn(mc: Minecraft): Boolean =
+        //? if >=1.20.5 {
+        mc.levelRenderer.hasRenderedAllSections()
+        //?} else
+        //mc.levelRenderer.hasRenderedAllChunks()
+
+    private fun millisSince(t: Long) = (System.nanoTime() - t) / 1_000_000
+
+    private fun draw(guiGraphics: GuiGraphics) {
+        val picture = picture ?: return
+        val width = guiGraphics.guiWidth()
+        val height = guiGraphics.guiHeight()
+        //? if >=1.21.6 {
+        /*guiGraphics.nextStratum()
+        *///?} else {
+        guiGraphics.pose().pushPose()
+        guiGraphics.pose().translate(0f, 0f, 700f) // in front of the items of the hotbar
+        //?}
+        picture.draw(guiGraphics, width, height)
+        val shown = millisSince(since) - NOTICE_MILLIS
+        if (shown > 0) {
+            val font = Minecraft.getInstance().font
+            val half = font.width(notice) / 2 + 8
+            val y = Mth.clamp((shown / 12).toInt() - 16, -16, 8)
+            guiGraphics.fill(width / 2 - half, y, width / 2 + half, y + 16, PANEL)
+            guiGraphics.drawCenteredString(font, notice, width / 2, y + 4, TEXT)
+        }
+        //? if <1.21.6
+        guiGraphics.pose().popPose()
+    }
+
+    private object Cover : Overlay() {
+        override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+            draw(guiGraphics)
+        }
+
+        //? if >=26.2 {
+        /*override fun isPausing(): Boolean = false
+        *///?} else
+        override fun isPauseScreen(): Boolean = false
+    }
+
+    /** Client thread. */
+    private class Picture(private val mc: Minecraft, image: NativeImage) {
+        //? if >=26.4 {
+        /*private val texture = image.use { net.minecraft.client.renderer.texture.TextureResources.from2dImage({ "PermaLAN handoff" }, it) }
+
+        fun draw(guiGraphics: GuiGraphics, width: Int, height: Int) =
+            guiGraphics.blit(texture.textureView(), texture.sampler(), 0, 0, width, height, 0f, 1f, 0f, 1f)
+
+        fun close() = texture.close()
+        *///?} else {
+        private val id = dev.hopline.compat.resourceId("permalan", "handoff")
+
+        init {
+            //? if >=1.21.5 {
+            /*val texture = net.minecraft.client.renderer.texture.DynamicTexture({ "PermaLAN handoff" }, image)
+            *///?} else
+            val texture = net.minecraft.client.renderer.texture.DynamicTexture(image)
+            mc.textureManager.register(id, texture)
+        }
+
+        fun draw(guiGraphics: GuiGraphics, width: Int, height: Int) {
+            //? if >=1.21.6 {
+            /*guiGraphics.blit(id, 0, 0, width, height, 0f, 1f, 0f, 1f)
+            *///?} else
+            guiGraphics.blit(id, 0, 0, width, height, 0f, 0f, 1, 1, 1, 1)
+        }
+
+        fun close() = mc.textureManager.release(id)
+        //?}
+    }
+}
