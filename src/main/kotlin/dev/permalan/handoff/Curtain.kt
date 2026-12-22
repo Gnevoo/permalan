@@ -13,7 +13,6 @@ import net.minecraft.client.gui.screens.Overlay
 import net.minecraft.client.gui.screens.ProgressScreen
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
-import net.minecraft.util.Mth
 
 /**
  * The last picture of the game stays on screen while the player goes from one host to the next, until the world is
@@ -45,6 +44,9 @@ object Curtain {
 
     val isUp: Boolean get() = picture != null
 
+    /** The picture is being taken. */
+    val isWaiting: Boolean get() = waiting != null
+
     /** Client thread, in the world the player is about to leave. [go] leaves it, now or a few frames later. */
     fun before(mc: Minecraft, notice: Component, go: () -> Unit) {
         drop()
@@ -54,12 +56,12 @@ object Curtain {
         waiting = w
         try {
             //? if >=1.21.5 {
-            /*Screenshot.takeScreenshot(mc.mainRenderTarget) { image ->
+            /*Screenshot.takeScreenshot(screenOf(mc)) { image ->
                 // Late: the game has gone on without it.
                 if (waiting !== w) image.close() else picture = Picture(mc, image)
             }
             *///?} else
-            picture = Picture(mc, Screenshot.takeScreenshot(mc.mainRenderTarget))
+            picture = Picture(mc, Screenshot.takeScreenshot(screenOf(mc)))
         } catch (t: Throwable) {
             PermaLan.LOG.warn("Handoff: no picture of the game: {}", t.toString())
             leave()
@@ -68,13 +70,23 @@ object Curtain {
         if (waiting != null) leave()
     }
 
+    //? if >=26.2 {
+    /*private fun screenOf(mc: Minecraft) = mc.gameRenderer.mainRenderTarget()
+    *///?} else
+    private fun screenOf(mc: Minecraft) = mc.mainRenderTarget
+
     private fun leave() {
         val w = waiting ?: return
         waiting = null
+        again()
+        w.go()
+    }
+
+    /** The old world is left only now. */
+    fun again() {
         since = System.nanoTime()
         arrivedAt = 0
         drawnTicks = 0
-        w.go()
     }
 
     /** Client thread, every tick. */
@@ -150,7 +162,7 @@ object Curtain {
         if (shown > 0) {
             val font = Minecraft.getInstance().font
             val half = font.width(notice) / 2 + 8
-            val y = Mth.clamp((shown / 12).toInt() - 16, -16, 8)
+            val y = ((shown / 12).toInt() - 16).coerceIn(-16, 8)
             guiGraphics.fill(width / 2 - half, y, width / 2 + half, y + 16, PANEL)
             guiGraphics.drawCenteredString(font, notice, width / 2, y + 4, TEXT)
         }

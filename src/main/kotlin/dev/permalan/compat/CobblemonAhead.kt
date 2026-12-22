@@ -6,7 +6,6 @@ import java.util.AbstractSet
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
-import java.util.function.Predicate
 import net.minecraft.client.Minecraft
 import net.minecraft.server.packs.resources.PreparableReloadListener
 import net.minecraft.server.packs.resources.Resource
@@ -41,7 +40,6 @@ object CobblemonAhead {
             } finally {
                 current.remove()
                 turn.end()
-                if (turn.longest > HITCH_MILLIS) PermaLan.LOG.info("Replica: Cobblemon's data held the game for {} ms", turn.longest)
             }
         }
     }
@@ -49,7 +47,7 @@ object CobblemonAhead {
     private class Turn {
         private var release: CountDownLatch? = null
         private var since = 0L
-        var longest = 0L
+        var what = ""
 
         fun begin() {
             val mc = Minecraft.getInstance()
@@ -69,14 +67,19 @@ object CobblemonAhead {
             val r = release ?: return
             release = null
             r.countDown()
-            longest = maxOf(longest, (System.nanoTime() - since) / 1_000_000)
+            val millis = (System.nanoTime() - since) / 1_000_000
+            if (millis > HITCH_MILLIS) PermaLan.LOG.info("Replica: Cobblemon's {} held the game for {} ms", what, millis)
         }
     }
 
     private class Watched(private val inner: ResourceManager) : ResourceManager by inner {
-        override fun listResources(path: String, filter: Predicate<ResourceLocation>): Map<ResourceLocation, Resource> {
+        //? if >=26.3 {
+        /*override fun listResources(path: String, filter: ResourceManager.Selector): Map<ResourceLocation, Resource> {
+        *///?} else
+        override fun listResources(path: String, filter: java.util.function.Predicate<ResourceLocation>): Map<ResourceLocation, Resource> {
             val turn = current.get() ?: return inner.listResources(path, filter)
             turn.end() // the registry before this one is done
+            turn.what = path
             return UntilRead(inner.listResources(path, filter), turn::begin)
         }
     }

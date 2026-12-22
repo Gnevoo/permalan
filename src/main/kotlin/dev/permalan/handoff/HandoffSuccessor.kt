@@ -1,7 +1,5 @@
 package dev.permalan.handoff
 
-import dev.hopline.compat.MessageScreen
-import dev.hopline.compat.leaveWorld
 import dev.hopline.compat.mcVersionName
 import dev.hopline.compat.show
 import dev.hopline.p2p.P2pHost
@@ -328,20 +326,26 @@ object HandoffSuccessor {
                     opened = true
                     w
                 }
-                Curtain.before(mc, Component.translatable("permalan.handoff.opening")) {
-                    try {
-                        open(world)
-                    } catch (t: Throwable) {
-                        // The copy is complete, belongs to this player and is the one that opens next time.
-                        PermaLan.LOG.error("Handoff: could not open the world, trying the ordinary way", t)
-                        HostController.prepared = null
-                        routes?.stop()
-                        world.server.close()
-                        mc.show(HandoffScreen(active, resume = true))
-                    } finally {
-                        if (run === this) run = null
-                    }
+                if (Seamless.fits(mc)) {
+                    enter(world)
+                } else {
+                    Curtain.before(mc, Component.translatable("permalan.handoff.opening")) { enter(world) }
                 }
+            }
+        }
+
+        private fun enter(world: SuccessorReplica.Ready) {
+            try {
+                open(world)
+            } catch (t: Throwable) {
+                // The copy is complete, belongs to this player and is the one that opens next time.
+                PermaLan.LOG.error("Handoff: could not open the world, trying the ordinary way", t)
+                HostController.prepared = null
+                routes?.stop()
+                world.server.close()
+                mc.show(HandoffScreen(active, resume = true))
+            } finally {
+                if (run === this) run = null
             }
         }
 
@@ -365,19 +369,16 @@ object HandoffSuccessor {
             HostController.prepared = routes
             opening = Opening(levelId, routes?.port ?: GamePort.free(), settings)
             PermaLanClient.requestAutoPublish(levelId)
-            dev.permalan.compat.KeptJei.leaving()
-            Between.leaving(mc)
-            mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening")))
-            JoinFlow.closeActiveP2p()
-            dev.permalan.compat.ModLeftovers.clear()
-            world.tags.bindAgain()
-            PermaLan.LOG.info("Handoff: left the previous host after {} ms", (System.nanoTime() - t0) / 1_000_000)
-            //? if >=26.1 {
-            /*Curtain.whileOpening { mc.doWorldLoad(world.server.access, world.server.packs, world.stem, java.util.Optional.empty(), false) }
-            *///?} else if >=1.20.5 {
-            mc.doWorldLoad(world.server.access, world.server.packs, world.stem, false)
-            //?} else
-            //mc.doWorldLoad(levelId, world.server.access, world.server.packs, world.stem, false)
+            Seamless.open(mc, leave = { JoinFlow.closeActiveP2p() }) {
+                dev.permalan.compat.ModLeftovers.clear()
+                world.tags.bindAgain()
+                //? if >=26.1 {
+                /*Curtain.whileOpening { mc.doWorldLoad(world.server.access, world.server.packs, world.stem, java.util.Optional.empty(), false) }
+                *///?} else if >=1.20.5 {
+                mc.doWorldLoad(world.server.access, world.server.packs, world.stem, false)
+                //?} else
+                //mc.doWorldLoad(levelId, world.server.access, world.server.packs, world.stem, false)
+            }
             PermaLan.LOG.info("Handoff: world open after {} ms", (System.nanoTime() - t0) / 1_000_000)
         }
 

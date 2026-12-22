@@ -1,0 +1,106 @@
+package dev.permalan.mixin;
+
+import net.minecraft.client.Minecraft;
+import org.spongepowered.asm.mixin.Mixin;
+//? if !forge {
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
+import dev.permalan.handoff.Seamless;
+import java.net.SocketAddress;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.server.network.ServerConnectionListener;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+//?}
+
+/** See {@link dev.permalan.handoff.Seamless}. */
+@Mixin(Minecraft.class)
+public abstract class SeamlessOpenMixin {
+    //? if !forge {
+    @Shadow
+    private IntegratedServer singleplayerServer;
+
+    @Shadow
+    private boolean isLocalServer;
+
+    @Shadow
+    private void runTick(boolean advanceGameTime) {}
+
+    // ---- opening a world
+
+    //? if >=1.21.9 {
+    /*@WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;disconnectWithProgressScreen()V"))
+    *///?} else if >=1.20.5 {
+    @WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;disconnect()V"))
+    //?} else {
+    /*@WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;clearLevel()V"))
+    *///?}
+    private void permalan$stay(Minecraft self, Operation<Void> leave) {
+        if (!Seamless.isOn()) leave.call(self);
+    }
+
+    //? if >=26.2 {
+    /*@WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
+    private void permalan$noScreen(net.minecraft.client.gui.Gui self, Screen screen, Operation<Void> show) {
+    *///?} else {
+    @WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
+    private void permalan$noScreen(Minecraft self, Screen screen, Operation<Void> show) {
+    //?}
+        if (Seamless.isOn()) Seamless.outside(screen);
+        else show.call(self, screen);
+    }
+
+    //? if >=26.1 {
+    /*@WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;renderFrame(Z)V"))
+    *///?} else
+    @WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runTick(Z)V"))
+    private void permalan$goOn(Minecraft self, boolean advance, Operation<Void> draw) {
+        if (Seamless.isOn()) {
+            isLocalServer = false;
+            Seamless.inside();
+            runTick(true);
+            Seamless.outside();
+        } else {
+            draw.call(self, advance);
+        }
+    }
+
+    @WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/ServerConnectionListener;startMemoryChannel()Ljava/net/SocketAddress;"))
+    private SocketAddress permalan$change(ServerConnectionListener self, Operation<SocketAddress> start) {
+        if (Seamless.isOn()) Seamless.change((Minecraft) (Object) this);
+        return start.call(self);
+    }
+
+    // ---- being a guest meanwhile
+
+    @Inject(method = "getSingleplayerServer", at = @At("HEAD"), cancellable = true)
+    private void permalan$notYet(CallbackInfoReturnable<IntegratedServer> cir) {
+        if (Seamless.isOn() && ((Minecraft) (Object) this).isSameThread()) cir.setReturnValue(null);
+    }
+
+    //? if >=1.21.9 {
+    /*private static final String permalan$LEAVE = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V";
+    *///?} else if >=1.21.1 {
+    private static final String permalan$LEAVE = "disconnect(Lnet/minecraft/client/gui/screens/Screen;Z)V";
+    //?} else
+    /*private static final String permalan$LEAVE = "clearLevel(Lnet/minecraft/client/gui/screens/Screen;)V";*/
+
+    @Inject(method = permalan$LEAVE, at = @At("HEAD"))
+    private void permalan$keep(CallbackInfo ci, @Share("server") LocalRef<IntegratedServer> kept) {
+        if (!Seamless.getKeepsServer()) return;
+        kept.set(singleplayerServer);
+        singleplayerServer = null;
+    }
+
+    @Inject(method = permalan$LEAVE, at = @At("RETURN"))
+    private void permalan$kept(CallbackInfo ci, @Share("server") LocalRef<IntegratedServer> kept) {
+        if (kept.get() != null) singleplayerServer = kept.get();
+    }
+    //?}
+}

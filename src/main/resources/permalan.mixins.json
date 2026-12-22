@@ -39,6 +39,8 @@
     "IntegratedServerMixin",
     "JeiStarterMixin",
     "MinecraftClientTickMixin",
+    "MinecraftLoopAccessor",
+    "MinecraftScreenAccessor",
     "MinecraftServerAccessor",
     "MinecraftServerStopMixin",
     "MinecraftServerStoppingMixin",
@@ -48,6 +50,7 @@
     "PauseScreenMixin",
     "PlayerListMixin",
     "PrimaryLevelDataAccessor",
+    "SeamlessOpenMixin",
     "ServerSaveMixin",
     "WorldOpenFlowsMixin",
     "WorldSelectionListMixin"

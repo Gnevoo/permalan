@@ -100,6 +100,9 @@ object QuietExit {
 
     /** A window in full screen cannot be hidden, only minimized. */
     private fun setVisible(mc: Minecraft, visible: Boolean) {
+        //? if >=26.3 {
+        /*val full = mc.options.fullscreen().get()
+        *///?} else
         val full = mc.window.isFullscreen
         //? if >=26.3 {
         /*val window = mc.window.handle()
