@@ -728,6 +728,7 @@
   "permalan.clouds.main_unknown": "Main cloud",
   "permalan.status.via.p2p_direct": "direct P2P (%s)",
   "permalan.status.via.p2p_relay": "P2P via relay",
+  "permalan.status.via.tunnel": "tunnel",
   "permalan.status.p2p.peers_connected": "%s connected via P2P",
   "permalan.update.available": "Update available: %s %s (you have %s)",
   "permalan.update.on": ": On",
