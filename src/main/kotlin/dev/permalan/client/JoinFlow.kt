@@ -447,6 +447,7 @@ object JoinFlow {
         backupPath: Path?,
     ) {
         publishClaimPhase(leaseManager, "opening", null)
+        dev.permalan.replica.SuccessorReplica.awaitDropped(60_000)
         mc.execute {
             if (isCancelled()) {
                 claimStop.set(true)

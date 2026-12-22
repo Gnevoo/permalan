@@ -21,6 +21,8 @@ class SuccessorReplica(
     transmit: (ByteArray) -> Boolean,
     acknowledge: (Long) -> Unit,
     private val events: Events,
+    /** Whether there is memory to have the world's data loaded while this player still plays with the host. */
+    private val roomy: () -> Boolean = { true },
 ) {
     interface Events {
         /** The base copy is open and the host can start sending. */
@@ -52,8 +54,8 @@ class SuccessorReplica(
     @Volatile
     private var stopped = false
 
-    @Volatile
-    private var preload = false
+    /** Shadow thread: the world's data packs have changed. They get to the disk at the end, and only then can be loaded. */
+    private var packsChanged = false
 
     /** Everything the host has saved a moment ago is here: compare it now, there will be less to do at the end. */
     @Volatile
@@ -79,6 +81,7 @@ class SuccessorReplica(
     fun start() {
         // The transport may refuse a fragment for a moment; nothing else would try again.
         link.scheduleWithFixedDelay({ if (!stopped) runCatching(pipe::pump).onFailure(::fail) }, 250, 250, TimeUnit.MILLISECONDS)
+        alive.add(thread)
         thread.start()
     }
 
@@ -125,17 +128,22 @@ class SuccessorReplica(
             }
             Msg.REHEARSE -> rehearse = true
             Msg.DELETED -> input.utf().let { key ->
-                if (key.startsWith(HostRecorder.FILE)) queue { files[key.substring(2)] = null }
+                if (key.startsWith(HostRecorder.FILE)) queue { file(key.substring(2), null) }
                 else ColumnKey.parse(key).let { column -> queue { it.deleted(column) } }
             }
             Msg.BLOB -> when (val r = blobs.decode(input.rest())) {
                 is BlobResult.NeedFull -> pipe.send(ByteOut().u8(Msg.NEED_BLOB).utf(r.key).toByteArray())
                 is BlobResult.Ok ->
-                    if (r.key.startsWith(HostRecorder.FILE)) queue { files[r.key.substring(2)] = r.value }
+                    if (r.key.startsWith(HostRecorder.FILE)) queue { file(r.key.substring(2), r.value) }
                     else ColumnKey.parse(r.key).let { key -> queue { it.column(key, r.value) } }
             }
             else -> events.message(type, input)
         }
+    }
+
+    private fun file(path: String, value: ByteArray?) {
+        files[path] = value
+        if (path.startsWith("datapacks/")) packsChanged = true
     }
 
     private fun queue(action: (ShadowWorld) -> Unit) {
@@ -163,20 +171,22 @@ class SuccessorReplica(
         var server: ShadowServer? = null
         var world: ShadowWorld? = null
         var root: Path? = null
+        var next: ShadowServer.Loaded? = null
         try {
             val t0 = System.nanoTime()
             server = ShadowServer(mc, levelId)
             root = server.access.getLevelPath(LevelResource.ROOT)
             val store = ShadowStore(root)
             store.install()
-            val minecraft = server.open(server.load())
+            val minecraft = server.open(server.load { stopped })
             world = ShadowWorld(minecraft, root, store, ::send)
             world.open()
             shadow = world
             PermaLan.LOG.info("Replica: open after {} ms", (System.nanoTime() - t0) / 1_000_000)
             events.opened()
-            var next: ShadowServer.Loaded? = null
-            var movedAt = System.nanoTime()
+            var leaving = false
+            val openedAt = System.nanoTime()
+            var movedAt = openedAt
             while (!stopped) {
                 var progress = false
                 while (true) {
@@ -189,13 +199,18 @@ class SuccessorReplica(
                 if (rehearse && !finish && work.isEmpty() && world.idle) {
                     world.verify(rehearsal = true)
                     rehearse = false
-                    preload = true
+                    leaving = true
                 }
-                if (preload && next == null && work.isEmpty() && world.idle) {
+                if (packsChanged) next = null
+                // In a big modpack this takes long. While they all still play nobody waits for it.
+                val early = System.nanoTime() - openedAt > EARLY_NANOS && roomy()
+                if (!packsChanged && (leaving || early) && next == null && work.isEmpty() && world.idle) {
                     PermaLan.LOG.info("Replica: up to date, loading the world's data")
-                    next = server.load()
-                    prepared = true
+                    next = server.load { stopped }
+                    movedAt = System.nanoTime()
+                    PermaLan.LOG.info("Replica: the world's data is loaded")
                 }
+                if (leaving && (next != null || packsChanged)) prepared = true
                 if (finish && work.isEmpty() && world.idle && world.verify() == 0) break
                 if (progress || (work.isEmpty() && world.idle)) {
                     movedAt = System.nanoTime()
@@ -208,7 +223,8 @@ class SuccessorReplica(
             world.close()
             world = null
             for ((path, value) in files) WorldFiles.apply(root, path, value)
-            val ready = Ready(server, (next ?: server.load()).refreshed())
+            val ready = Ready(server, (next ?: server.load { stopped }).refreshed())
+            next = null
             server = null
             events.verified(ready)
         } catch (t: Throwable) {
@@ -221,13 +237,30 @@ class SuccessorReplica(
                 PermaLan.LOG.warn("Replica: shadow world did not close cleanly", t)
             }
             root?.let(RegionHooks::remove)
+            next?.stem?.close()
             server?.close()
             link.shutdown()
+            alive.remove(thread)
         }
     }
 
-    private companion object {
-        const val STUCK_NANOS = 60_000_000_000L
+    companion object {
+        private const val STUCK_NANOS = 60_000_000_000L
+        private const val EARLY_NANOS = 10_000_000_000L
+        private val alive = java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
+
+        /**
+         * Waits for a copy that has just been dropped. A world must not load its data at the same time: mods that keep
+         * it in static fields would be left with that of the copy, and the one that opens needs the memory too.
+         */
+        fun awaitDropped(millis: Long) {
+            val until = System.nanoTime() + millis * 1_000_000
+            for (t in alive) {
+                val left = (until - System.nanoTime()) / 1_000_000
+                if (left > 0) t.join(left)
+                if (t.isAlive) PermaLan.LOG.warn("Replica: the dropped copy is still busy, going on without waiting for it")
+            }
+        }
     }
 
     private fun fail(t: Throwable) {

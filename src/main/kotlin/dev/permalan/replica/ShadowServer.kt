@@ -77,8 +77,11 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
         //?} else
         //WorldLoader.PackConfig(packs, access.dataConfiguration ?: throw java.io.IOException("level.dat cannot be read"), false, false)
 
-    /** Blocks this thread, and does on it what Minecraft would do on the render thread, so the game does not stutter. */
-    fun load(): Loaded {
+    /**
+     * Blocks this thread, and does on it what Minecraft would do on the render thread, so the game does not stutter.
+     * Once [cancelled] nothing more of it runs, as many mods keep in static fields what was loaded last.
+     */
+    fun load(cancelled: () -> Boolean): Loaded {
         val here = LinkedBlockingQueue<Runnable>()
         val init = WorldLoader.InitConfig(
             packConfig(),
@@ -102,7 +105,10 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
             val d = read(ctx.dataConfiguration(), stems, worldgen)
             WorldLoader.DataLoadOutput(d.settings, d.dimensions)
         }, ::WorldStem, Util.backgroundExecutor(), { here.add(it) })
-        while (!future.isDone) here.poll(20, TimeUnit.MILLISECONDS)?.run()
+        while (!future.isDone) {
+            if (cancelled()) throw java.util.concurrent.CancellationException("The copy is not needed any more")
+            here.poll(20, TimeUnit.MILLISECONDS)?.run()
+        }
         return Loaded(future.join(), stems, worldgen)
     }
 

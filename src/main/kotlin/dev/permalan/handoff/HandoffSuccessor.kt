@@ -50,6 +50,9 @@ object HandoffSuccessor {
     private const val LEASE_MILLIS = 60_000L
     private const val PRELOAD_MILLIS = 12_000L
 
+    /** The data of a big modpack takes several hundred MB, and the one who plays here still needs some. */
+    private const val EARLY_LOAD_FREE_BYTES = 1_536L shl 20
+
     /** A second copy of the world has to fit. */
     private const val MIN_FREE_BYTES = 3L shl 30
 
@@ -185,6 +188,7 @@ object HandoffSuccessor {
                 transmit = { Link.toHost(LinkMessages.data(offer.session, it)) },
                 acknowledge = { Link.toHost(LinkMessages.ack(offer.session, it)) },
                 events = events,
+                roomy = { PeerReporter.freeBytes > EARLY_LOAD_FREE_BYTES },
             )
             synchronized(lock) {
                 if (stopped) return

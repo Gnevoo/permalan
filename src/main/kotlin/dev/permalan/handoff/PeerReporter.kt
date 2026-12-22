@@ -60,8 +60,6 @@ object PeerReporter {
 
         val rt = Runtime.getRuntime()
         val maxBytes = rt.maxMemory()
-        val usedBytes = memory.used
-        val freeBytes = (maxBytes - usedBytes).coerceAtLeast(0L)
         val report = PeerReport(
             protocol = PeerReport.PROTOCOL,
             modsHash = modsHash,
@@ -75,6 +73,9 @@ object PeerReporter {
         val sent = Link.toHost(LinkMessages.frame(LinkMessages.REPORT, report.encode()))
         nextSendAtMs = now + if (sent) SEND_INTERVAL_MS else RETRY_INTERVAL_MS
     }
+
+    /** Memory that this game could still use, as of the last seconds. */
+    val freeBytes: Long get() = (Runtime.getRuntime().maxMemory() - memory.used).coerceAtLeast(0L)
 
     fun clear() {
         status = null

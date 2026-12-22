@@ -6,8 +6,8 @@ package dev.permalan.handoff
  */
 class MemoryUse(private val read: () -> Long) {
     private var since = 0L
-    private var previous = Long.MAX_VALUE
-    private var current = Long.MAX_VALUE
+    @Volatile private var previous = Long.MAX_VALUE
+    @Volatile private var current = Long.MAX_VALUE
 
     val used: Long get() = minOf(previous, current)
 
