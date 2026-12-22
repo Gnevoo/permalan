@@ -772,5 +772,13 @@
   "permalan.handoff.use_cloud": "Guardar en la nube y salir",
   "permalan.handoff.moving": "La partida sigue con %s",
   "permalan.handoff.moving.status": "Entrando en cuanto abra el mundo…",
-  "permalan.handoff.opening": "Abriendo el mundo: ahora eres el anfitrión…"
+  "permalan.handoff.opening": "Abriendo el mundo: ahora eres el anfitrión…",
+  "permalan.title.host_next_preparing": "Anfitrión: %1$s · Siguiente: %2$s (preparando…)",
+  "permalan.handoff.next_ready": "%s ya tiene al día una copia del mundo: si te vas, la partida sigue en su ordenador.",
+  "permalan.handoff.next_versions": "%1$s tiene otra versión de estos mods (tuya → suya): %2$s. Suele funcionar, pero algo de esos mods podría fallar o perderse.",
+  "permalan.handoff.not_next.version": "%s no puede ser el siguiente anfitrión: necesita la misma versión de PermaLAN que tú. Si te vas, el mundo pasa por la nube.",
+  "permalan.handoff.not_next.cloud": "%s no puede ser el siguiente anfitrión: no tiene acceso a la nube del mundo. Si te vas, el mundo pasa por la nube.",
+  "permalan.handoff.not_next.memory": "%s no puede ser el siguiente anfitrión: a su Minecraft le queda poca memoria. Si te vas, el mundo pasa por la nube.",
+  "permalan.handoff.not_next.missing": "%1$s no puede ser el siguiente anfitrión: le faltan estos mods: %2$s. Si te vas, el mundo pasa por la nube.",
+  "permalan.handoff.not_next.extra": "%1$s no puede ser el siguiente anfitrión: tiene mods que tú no tienes: %2$s. Si te vas, el mundo pasa por la nube."
 }

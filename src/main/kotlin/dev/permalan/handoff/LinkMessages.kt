@@ -32,6 +32,9 @@ object LinkMessages {
     /** Successor -> host: it cannot keep the copy. Session (1 byte), reason. */
     const val GIVE_UP = 9
 
+    /** Guest -> host, once after joining: [HostMods.encode]. */
+    const val MODS = 10
+
     fun data(session: Int, fragment: ByteArray): ByteArray =
         ByteOut(fragment.size + 2).u8(DATA).u8(session).raw(fragment).toByteArray()
 

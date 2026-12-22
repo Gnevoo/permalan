@@ -1,10 +1,19 @@
 package dev.permalan.handoff
 
-data class Candidate(val name: String, val pingMs: Int, val connectedMs: Long, val report: PeerReport?)
+data class Candidate(
+    val name: String,
+    val pingMs: Int,
+    val connectedMs: Long,
+    val report: PeerReport?,
+    val mods: HostMods? = null,
+)
 
 data class Choice(val name: String, val reason: Reason, val score: Int)
 
 enum class Reason { PRIORITY, BEST }
+
+/** Why a guest cannot be the next host. */
+enum class Obstacle { NO_REPORT, PROTOCOL, CLOUD, MODS, MEMORY }
 
 /** Chooses which connected player becomes the next host. Pure logic, single-threaded. */
 class SuccessorPicker(
@@ -79,13 +88,19 @@ class SuccessorPicker(
         const val MIN_FREE_HEAP_MB = 1024
         const val KEEP_FREE_HEAP_MB = 512
 
-        fun eligible(c: Candidate, hostModsHash: String, minFreeHeapMb: Int = MIN_FREE_HEAP_MB): Boolean {
-            val report = c.report ?: return false
-            return report.protocol == PeerReport.PROTOCOL &&
-                report.cloudAccess &&
-                report.modsHash.isNotEmpty() &&
-                report.modsHash == hostModsHash &&
-                report.freeHeapMb >= minFreeHeapMb
+        fun eligible(c: Candidate, hostModsHash: String, minFreeHeapMb: Int = MIN_FREE_HEAP_MB): Boolean =
+            obstacle(c, hostModsHash, minFreeHeapMb) == null
+
+        fun obstacle(c: Candidate, hostModsHash: String, minFreeHeapMb: Int = MIN_FREE_HEAP_MB): Obstacle? {
+            val report = c.report ?: return Obstacle.NO_REPORT
+            val sameMods = report.modsHash.isNotEmpty() && report.modsHash == hostModsHash
+            return when {
+                report.protocol != PeerReport.PROTOCOL -> Obstacle.PROTOCOL
+                !report.cloudAccess -> Obstacle.CLOUD
+                !sameMods && c.mods?.fits != true -> Obstacle.MODS
+                report.freeHeapMb < minFreeHeapMb -> Obstacle.MEMORY
+                else -> null
+            }
         }
 
         fun score(c: Candidate): Int {

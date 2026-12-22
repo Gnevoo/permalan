@@ -14,6 +14,7 @@ object HandoffTitle {
         if (HostController.isSessionActive()) {
             val host = Minecraft.getInstance().user.name
             val next = SuccessorService.current?.name
+            if (next != null && !HandoffHost.ready) return Component.translatable("permalan.title.host_next_preparing", host, next).string
             return format(host, next)
         }
         val guestStatus = PeerReporter.status ?: return null

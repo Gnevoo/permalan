@@ -22,6 +22,7 @@ object PeerReporter {
 
     private var nextSendAtMs = 0L
     private var wasGuestInWorld = false
+    private var modsSent = false
     private val memory = MemoryUse { Runtime.getRuntime().run { totalMemory() - freeMemory() } }
 
     fun register() {
@@ -45,6 +46,7 @@ object PeerReporter {
         }
         if (!wasGuestInWorld) {
             wasGuestInWorld = true
+            modsSent = false
             nextSendAtMs = 0L
         }
 
@@ -58,6 +60,7 @@ object PeerReporter {
             return
         }
 
+        if (!modsSent) modsSent = Link.toHost(LinkMessages.frame(LinkMessages.MODS, HostMods.encode()))
         val rt = Runtime.getRuntime()
         val maxBytes = rt.maxMemory()
         val report = PeerReport(

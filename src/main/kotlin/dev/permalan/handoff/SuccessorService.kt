@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 /** Host-side successor selection and status broadcasting over `permalan:link`. */
 object SuccessorService {
     private val reports = ConcurrentHashMap<UUID, PeerReport>()
+    private val mods = ConcurrentHashMap<UUID, HostMods>()
     private val firstSeenMs = ConcurrentHashMap<UUID, Long>()
     private val announcedTo = ConcurrentHashMap.newKeySet<UUID>()
 
@@ -35,6 +36,9 @@ object SuccessorService {
             reports[player.uuid] = report
             firstSeenMs.putIfAbsent(player.uuid, System.currentTimeMillis())
         }
+        LinkRouter.onGuest(LinkMessages.MODS) { player, body ->
+            HostMods.compare(body)?.let { mods[player.uuid] = it }
+        }
     }
 
     /** Call on the server thread about once per second while hosting. */
@@ -55,6 +59,7 @@ object SuccessorService {
             }
         }
         reports.keys.retainAll(onlineIds)
+        mods.keys.retainAll(onlineIds)
         firstSeenMs.keys.retainAll(onlineIds)
         announcedTo.retainAll(onlineIds)
 
@@ -71,6 +76,7 @@ object SuccessorService {
                 pingMs = pingMs,
                 connectedMs = (now - seenAt).coerceAtLeast(0L),
                 report = reports[player.uuid],
+                mods = mods[player.uuid],
             )
         }
 
@@ -83,6 +89,12 @@ object SuccessorService {
 
         val choice = activePicker.update(now, candidates, HostController.priorityHosts)
         current = choice
+        if (choice == null) {
+            for (guest in guests) {
+                val c = candidates.firstOrNull { it.name == guest.gameProfile.name } ?: continue
+                SuccessorPicker.obstacle(c, modsHash)?.let { HandoffNews.obstacle(guest.uuid, c, it) }
+            }
+        }
         recommended = candidates
             .filter { SuccessorPicker.eligible(it, modsHash) }
             .maxWithOrNull(
@@ -108,7 +120,11 @@ object SuccessorService {
         }
     }
 
+    fun modsOf(id: UUID): HostMods? = mods[id]
+
     fun reset() {
+        HandoffNews.reset()
+        mods.clear()
         reports.clear()
         firstSeenMs.clear()
         announcedTo.clear()

@@ -45,6 +45,7 @@ object HandoffHost {
         /** It has the base copy and gets every change. */
         @Volatile var live = false
         @Volatile var behind = Int.MAX_VALUE
+        var told = false
 
         /** Where the others will find the world. Null until it is ready to take over. */
         @Volatile var next: NextHost? = null
@@ -76,6 +77,9 @@ object HandoffHost {
     @Volatile
     var leaving: Leaving? = null
         private set
+
+    /** Whether the next host could take over right now. */
+    val ready: Boolean get() = peer.let { it != null && it.live && it.gone == null && it.behind <= MAX_BEHIND }
 
     /** True while changes are being recorded: the copy for the cloud must then be saved through [save]. */
     val recording: Boolean get() = recorder != null
@@ -136,6 +140,10 @@ object HandoffHost {
                     drop(p, "no copy of the world after ${BASE_TIMEOUT_MILLIS / 60_000} min")
                 }
                 else -> {
+                    if (!p.told && p.live && p.behind <= MAX_BEHIND) {
+                        p.told = true
+                        HandoffNews.ready(p.id, p.name, SuccessorService.modsOf(p.id))
+                    }
                     p.player = online
                     r?.post(p.pipe::pump)
                 }
