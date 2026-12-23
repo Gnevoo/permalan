@@ -1086,8 +1086,8 @@ object HostController {
                     CloudIndicator.fail(shortReason(event.message, 60))
                     if (debug) {
                         showChat(Component.translatable("permalan.host.error", event.message))
-                    } else if (errCount == 3) {
-                        showChat(Component.translatable("permalan.host.sync_failed_repeat", event.message))
+                    } else if (errCount == 3 || errCount % 6 == 0) {
+                        showChat(Component.translatable("permalan.host.sync_failed_repeat", errCount, event.message))
                     }
                 }
             }
@@ -1107,6 +1107,7 @@ object HostController {
                 }
                 val peer = if (via == P2P_VIA) p2pByName[player.gameProfile.name] else null
                 val shownVia = when {
+                    via == TUNNEL_VIA -> Component.translatable("permalan.status.via.tunnel").string
                     via != P2P_VIA -> via
                     peer?.pathKind == "relay" -> Component.translatable("permalan.status.via.p2p_relay").string
                     else -> Component.translatable("permalan.status.via.p2p_direct", pathLabel(peer?.pathKind)).string
@@ -1120,12 +1121,12 @@ object HostController {
 
     private fun classifyVia(remote: java.net.SocketAddress?): String {
         if (remote !is InetSocketAddress) {
-            return "túnel"
+            return TUNNEL_VIA
         }
         val addr: InetAddress = remote.address ?: return "Internet"
         if (addr.isLoopbackAddress) {
             // Our own P2P bridge also reaches the server over loopback: tell it apart from other tunnels.
-            return if (dev.hopline.p2p.P2pBridgePorts.contains(remote.port)) P2P_VIA else "túnel"
+            return if (dev.hopline.p2p.P2pBridgePorts.contains(remote.port)) P2P_VIA else TUNNEL_VIA
         }
         if (addr is Inet4Address && isTailscaleIpv4(addr)) {
             return "Tailscale"
@@ -1167,6 +1168,7 @@ object HostController {
     }
 
     private const val P2P_VIA = "p2p"
+    private const val TUNNEL_VIA = "tunnel"
 
     private fun pathLabel(kind: String?): String = when (kind) {
         "stun" -> "STUN"

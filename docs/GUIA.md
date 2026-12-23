@@ -6,9 +6,9 @@ Esta guía es para amigos que solo quieren jugar: explica paso a paso cómo inst
 
 1. Ten **Minecraft Java 1.21.1**.
 2. Instala el cargador de mods que uséis el grupo:
-   - **Fabric**: Fabric Loader, **Fabric API**, **Fabric Language Kotlin** y **Hopline**.
-   - **NeoForge** 1.21.1 con **Kotlin for Forge** y **Hopline**.
-3. Descarga **PermaLAN** y **Hopline** y pon los archivos `.jar` en la carpeta `mods` de tu Minecraft.
+   - **Fabric**: Fabric Loader, **Fabric API** y **Fabric Language Kotlin**.
+   - **NeoForge** 1.21.1 con **Kotlin for Forge**.
+3. Descarga **PermaLAN** (Hopline ya viene dentro) y pon el archivo `.jar` en la carpeta `mods` de tu Minecraft.
 
 Todos los amigos deben tener PermaLAN y los mismos mods instalados.
 

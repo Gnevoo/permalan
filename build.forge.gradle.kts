@@ -41,8 +41,10 @@ dependencies {
     // KFF provides the Kotlin runtime at runtime (4.13.0 bundles exactly the Kotlin this project compiles with).
     modImplementation("thedarkcolour:kotlinforforge:${sc.properties["deps.kff"]}")
     // Hopline's Forge jar is SRG-named: modImplementation remaps it to official mappings for the
-    // dev classpath. Compile and dev runtime only: Hopline is a separate required mod, not bundled.
+    // dev classpath. Hopline travels inside the jar (jar-in-jar); if the player also has it in
+    // mods/, Forge loads only that one, even when it is older: keep the version range in mods.toml wide.
     modImplementation(hoplineArtifact)
+    jarJar(hoplineArtifact)
     add("modTestImplementation", hoplineArtifact)
 
     // Forge 1.20.1 runs mixins on SRG names: the annotation processor writes the refmap (mojmap -> SRG)
@@ -192,7 +194,8 @@ publishMods {
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
         projectId = sc.properties["publish.modrinth"]
         minecraftVersions.addAll(mcReleases)
-        requires("kotlin-for-forge", "hopline")
+        requires("kotlin-for-forge")
+        embeds("hopline")
     }
     curseforge {
         accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
@@ -201,6 +204,6 @@ publishMods {
         javaVersions.add(requiredJava)
         clientRequired = true
         serverRequired = false
-        requires("kotlin-for-forge", "hopline")
+        requires("kotlin-for-forge")
     }
 }

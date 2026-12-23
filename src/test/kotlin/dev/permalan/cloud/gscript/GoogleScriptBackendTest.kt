@@ -401,6 +401,110 @@ class GoogleScriptBackendTest {
         assertEquals(expected, legacy.listQuick("p2p/c1/req"))
     }
 
+    /** Downloads [count] packs with the parallelism WorldDownloader uses. */
+    private fun downloadPacks(b: GoogleScriptBackend, count: Int) {
+        val pool = Executors.newFixedThreadPool(b.uploadParallelism)
+        try {
+            (0 until count).map { i ->
+                pool.submit {
+                    val target = tempDir.resolve("got/$i.pack")
+                    b.download("worlds/w1/packs/$i.pack", target) { }
+                    assertContentEquals(ByteArray(100 + i) { i.toByte() }, Files.readAllBytes(target))
+                }
+            }.forEach { it.get() }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    /** Uploads [count] packs and lists them once, which also sends the pending registrations. */
+    private fun uploadPacks(b: GoogleScriptBackend, count: Int) {
+        for (i in 0 until count) {
+            val src = Files.write(tempDir.resolve("src-$i.pack"), ByteArray(100 + i) { i.toByte() })
+            b.upload("worlds/w1/packs/$i.pack", src) { }
+        }
+        b.list("worlds/w1/packs")
+    }
+
+    @Test
+    fun downloadingManyPacksNeverAsksTheBridgePerPack() {
+        bridge.directEnabled = true
+        bridge.drivePageSize = 7 // several result pages
+        uploadPacks(directBackend(), 30)
+
+        val guest = directBackend() // a client that did not upload them: nothing cached
+        bridge.opCounts.clear()
+        assertEquals(30, guest.list("worlds/w1/packs/").size)
+        downloadPacks(guest, 30)
+        assertEquals(0, bridge.opCounts["list"] ?: 0, "bridge list calls")
+        assertEquals(0, bridge.opCounts["locate"] ?: 0, "bridge locate calls")
+    }
+
+    @Test
+    fun downloadingManyPacksWithoutListingFirstListsOnce() {
+        bridge.directEnabled = true
+        uploadPacks(directBackend(), 12)
+        bridge.driveListCount.set(0)
+        downloadPacks(directBackend(), 12)
+        assertEquals(1, bridge.driveListCount.get())
+    }
+
+    @Test
+    fun anOldBridgeListsThePacksOnceForAWholeDownload() {
+        bridge.directEnabled = false
+        uploadPacks(backend(), 12)
+        bridge.opCounts.clear()
+        downloadPacks(backend(), 12)
+        assertEquals(1, bridge.opCounts["list"])
+    }
+
+    private val bigManifest = ByteArray(3 shl 20) { ((it * 13 + 5) % 251).toByte() }
+
+    @Test
+    fun aBigManifestNeverTravelsThroughTheBridge() {
+        bridge.directEnabled = true
+        val b = directBackend()
+        val path = "worlds/w1/manifests/60.json"
+
+        val created = assertIs<CasResult.Ok>(b.writeIfMatch(path, bigManifest, null))
+        assertTrue(bridge.largestCasBytes.get() < 100, "bridge got ${bridge.largestCasBytes.get()} bytes")
+
+        // Another client reads it whole, without the bridge's slow `read`.
+        bridge.opCounts.clear()
+        val read = directBackend().readSmall(path)!!
+        assertContentEquals(bigManifest, read.bytes)
+        assertEquals(created.etag, read.etag)
+        assertEquals(0, bridge.opCounts["read"] ?: 0)
+
+        // Still create-only: a second host with the same generation loses and changes nothing.
+        assertIs<CasResult.Conflict>(directBackend().writeIfMatch(path, ByteArray(2 shl 20), null))
+        assertContentEquals(bigManifest, directBackend().readSmall(path)!!.bytes)
+    }
+
+    @Test
+    fun aFailedBigManifestLeavesNoPlaceholder() {
+        bridge.directEnabled = true
+        bridge.failResumable = 503
+        val path = "worlds/w1/manifests/61.json"
+        assertFailsWith<IOException> { directBackend().writeIfMatch(path, bigManifest, null) }
+        assertNull(directBackend().readSmall(path))
+    }
+
+    @Test
+    fun aBigManifestFallsBackToTheBridgeWhenDriveRefusesIt() {
+        bridge.directEnabled = true
+        bridge.failResumable = 403
+        val path = "worlds/w1/manifests/62.json"
+        assertIs<CasResult.Ok>(directBackend().writeIfMatch(path, bigManifest, null))
+        assertContentEquals(bigManifest, directBackend().readSmall(path)!!.bytes)
+    }
+
+    @Test
+    fun aMissingManifestReadsAsAbsent() {
+        bridge.directEnabled = true
+        assertNull(directBackend().readSmall("worlds/w1/manifests/99.json"))
+    }
+
     // ---------------------------------------------------------------- fake Apps Script bridge
 
     private class FakeGoogleScriptBridge : AutoCloseable {
@@ -423,6 +527,13 @@ class GoogleScriptBackendTest {
         @Volatile var forcedJsonError: String? = null
         @Volatile var returnHtml: Boolean = false
         @Volatile var directEnabled: Boolean = false
+
+        @Volatile var drivePageSize: Int = 1000
+        val opCounts = ConcurrentHashMap<String, Int>()
+        val driveListCount = AtomicInteger(0)
+        val largestCasBytes = AtomicInteger(0)
+        /** HTTP status every resumable upload gets, or 0 to accept them. */
+        @Volatile var failResumable: Int = 0
 
         private val driveFiles = ConcurrentHashMap<String, ByteArray>()
         private val pathToId = ConcurrentHashMap<String, String>()
@@ -477,6 +588,7 @@ class GoogleScriptBackendTest {
 
                         val req = JsonParser.parseString(String(rawBody, StandardCharsets.UTF_8)).asJsonObject
                         val op = req.get("op").asString
+                        opCounts.merge(op, 1, Int::plus)
                         responseMap.putAll(dispatchOp(op, req))
                         responseMap["ok"] = true
                     } catch (e: Throwable) {
@@ -575,6 +687,7 @@ class GoogleScriptBackendTest {
             "cas" -> {
                 val path = normalizePath(req.get("path").asString)
                 val bytes = Base64.getDecoder().decode(req.get("data").asString)
+                largestCasBytes.accumulateAndGet(bytes.size, ::maxOf)
                 val expectedElem = req.get("expected")
                 val expected = if (expectedElem == null || expectedElem.isJsonNull) null else expectedElem.asString
                 synchronized(lock) {
@@ -644,7 +757,7 @@ class GoogleScriptBackendTest {
                 val ids = LinkedHashMap<String, Any?>()
                 for (element in req.get("paths").asJsonArray) {
                     val p = element.asString
-                    ids[p] = pathToId[p]
+                    ids[p] = pathToId[p] ?: synchronized(lock) { if (p in files) casId(p) else null }
                 }
                 mapOf("ids" to ids)
             }
@@ -703,16 +816,21 @@ class GoogleScriptBackendTest {
                         val parts = splitParts(p)
                         if (parts.dropLast(1).joinToString("/") != dir) return@mapNotNull null
                         val bytes = driveFiles[id] ?: return@mapNotNull null
-                        mapOf("name" to parts.last(), "size" to bytes.size.toString(), "version" to "1")
-                    }
-                    val body = gson.toJson(mapOf("files" to entries)).toByteArray(StandardCharsets.UTF_8)
+                        mapOf("name" to parts.last(), "size" to bytes.size.toString(), "version" to "1", "id" to id)
+                    }.sortedBy { it["name"] }
+                    val from = Regex("&pageToken=(\\d+)").find(exchange.requestURI.rawQuery ?: "")?.groupValues?.get(1)?.toInt() ?: 0
+                    if (from == 0) driveListCount.incrementAndGet()
+                    val answer = LinkedHashMap<String, Any?>()
+                    answer["files"] = entries.drop(from).take(drivePageSize)
+                    if (from + drivePageSize < entries.size) answer["nextPageToken"] = (from + drivePageSize).toString()
+                    val body = gson.toJson(answer).toByteArray(StandardCharsets.UTF_8)
                     exchange.responseHeaders.set("Content-Type", "application/json")
                     exchange.sendResponseHeaders(200, body.size.toLong())
                     exchange.responseBody.use { it.write(body) }
                     return
                 }
                 val id = exchange.requestURI.path.removePrefix("/files/")
-                val bytes = driveFiles[id]
+                val bytes = driveFiles[id] ?: casPath(id)?.let { p -> synchronized(lock) { files[p] } }
                 if (bytes == null) {
                     sendText(exchange, 404, "text/plain", "no such drive id: $id")
                     return
@@ -739,8 +857,37 @@ class GoogleScriptBackendTest {
             }
         }
 
+        /** Files written through `cas` live in [files]; their Drive id is their path, in hex. */
+        private fun casId(path: String): String = "cas" + path.toByteArray().joinToString("") { "%02x".format(it) }
+
+        private fun casPath(id: String): String? =
+            if (id.startsWith("cas")) String(id.drop(3).chunked(2).map { it.toInt(16).toByte() }.toByteArray()) else null
+
+        /** PATCH opens a session for an existing file; PUT on that session replaces its content. */
+        private fun handleResumable(exchange: HttpExchange) {
+            val body = exchange.requestBody.use { it.readAllBytes() }
+            val id = exchange.requestURI.path.substringAfterLast('/')
+            if (failResumable != 0) {
+                sendText(exchange, failResumable, "text/plain", "no")
+            } else if (exchange.requestMethod == "PATCH") {
+                if (!requireDriveAuth(exchange)) {
+                    sendText(exchange, 401, "text/plain", "unauthorized")
+                    return
+                }
+                exchange.responseHeaders.set("Location", "http://127.0.0.1:$port/upload/files/$id")
+                sendText(exchange, 200, "text/plain", "ok")
+            } else {
+                synchronized(lock) { files[casPath(id)!!] = body }
+                sendText(exchange, 200, "application/json", """{"id":"$id","size":"${body.size}"}""")
+            }
+        }
+
         private fun handleDriveUpload(exchange: HttpExchange) {
             try {
+                if (exchange.requestMethod == "PATCH" || exchange.requestMethod == "PUT") {
+                    handleResumable(exchange)
+                    return
+                }
                 if (exchange.requestMethod != "POST") {
                     sendText(exchange, 405, "text/plain", "Method Not Allowed")
                     return

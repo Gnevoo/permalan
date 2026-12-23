@@ -41,4 +41,20 @@ public abstract class IntegratedServerMixin {
             cir.setReturnValue(null);
         }
     }
+
+    // 26.3+ ignores the guests' command access unless the world itself allows commands, so in a world
+    // created without cheats "Commands for everyone" gave commands to nobody, not even the host. Older
+    // versions give them to everyone; do the same here without changing the world's own setting.
+    //? if >=26.3 {
+    /*@Inject(method = "getProfilePermissions", at = @At("HEAD"), cancellable = true)
+    private void permalan$commandsForEveryone(net.minecraft.server.players.NameAndId player,
+            CallbackInfoReturnable<net.minecraft.server.permissions.LevelBasedPermissionSet> cir) {
+        IntegratedServer server = (IntegratedServer) (Object) this;
+        if (!server.getGuestCommandAccess() || server.getWorldData().isAllowCommands()) return;
+        if (!dev.permalan.world.WorldSettingsApplier.commandsForEveryone(server)) return;
+        cir.setReturnValue(server.isSingleplayerOwner(player)
+            ? net.minecraft.server.permissions.LevelBasedPermissionSet.OWNER
+            : net.minecraft.server.permissions.LevelBasedPermissionSet.GAMEMASTER);
+    }
+    *///?}
 }

@@ -24,8 +24,17 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.protocol.status.ServerStatus
 import net.minecraft.world.Difficulty
 import net.minecraft.world.level.GameType
+import java.lang.ref.WeakReference
 
 object WorldSettingsApplier {
+    /** The server whose settings give commands to every player; null when the option is off. */
+    @Volatile
+    private var commandsForEveryoneOn: WeakReference<IntegratedServer>? = null
+
+    /** Whether the settings applied to [server] have "Commands for everyone" on. Cheap: asked on every permission check. */
+    @JvmStatic
+    fun commandsForEveryone(server: IntegratedServer): Boolean = commandsForEveryoneOn?.get() === server
+
     /**
      * Applies [s] to [server] on the server thread.
      * Returns whitelist player names that could not be resolved in online mode.
@@ -41,6 +50,8 @@ object WorldSettingsApplier {
         server.setDefaultGameType(gameType)
 
         val playerList = server.playerList
+        // Before the call below: on 26.3+ it already asks for everyone's permissions.
+        commandsForEveryoneOn = if (settings.commandsForPlayers) WeakReference(server) else null
         setCommandsForEveryone(server, settings.commandsForPlayers)
         // Clients keep the old command tree until told: resend permission level and commands so
         // newly allowed commands show up (and autocomplete) without reconnecting.
