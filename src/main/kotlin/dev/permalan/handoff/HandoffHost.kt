@@ -344,6 +344,8 @@ object HandoffHost {
     fun serverStopping() {
         Alive.stop()
         stopRecorder()
+        saves = null
+        LiveSaves.watching = false
         retryAt.clear()
     }
 

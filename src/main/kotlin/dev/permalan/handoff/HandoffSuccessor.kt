@@ -204,7 +204,7 @@ object HandoffSuccessor {
                 transmit = { Link.toHost(LinkMessages.data(offer.session, it)) },
                 acknowledge = { Link.toHost(LinkMessages.ack(offer.session, it)) },
                 events = events,
-                roomy = { PeerReporter.freeBytes > EARLY_LOAD_FREE_BYTES },
+                roomy = { PeerReporter.hasRoom(EARLY_LOAD_FREE_BYTES) },
             )
             synchronized(lock) {
                 if (stopped) return

@@ -11,6 +11,7 @@ object PeerReporter {
     private const val SEND_INTERVAL_MS = 10_000L
     private const val RETRY_INTERVAL_MS = 1_000L
     private const val BYTES_PER_MB = 1024L * 1024L
+    private const val SPARE_BYTES = 512L * BYTES_PER_MB
 
     @Volatile
     var status: SuccessorStatus? = null
@@ -79,6 +80,16 @@ object PeerReporter {
 
     /** Memory that this game could still use, as of the last seconds. */
     val freeBytes: Long get() = (Runtime.getRuntime().maxMemory() - memory.used).coerceAtLeast(0L)
+
+    /**
+     * Whether [bytes] more fit in this game, and also in the computer: what the game may use and has not asked for yet
+     * may be long gone to other programs, and then everything there comes to a halt.
+     */
+    fun hasRoom(bytes: Long): Boolean {
+        if (freeBytes < bytes) return false
+        val more = bytes - (Runtime.getRuntime().totalMemory() - memory.used)
+        return more <= 0 || ComputerMemory.free > more + SPARE_BYTES
+    }
 
     fun clear() {
         status = null

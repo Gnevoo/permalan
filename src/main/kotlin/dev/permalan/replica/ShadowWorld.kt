@@ -68,7 +68,7 @@ class ShadowStore(
             // earlier version is converted when the host does it.
             if (isOld(before) || key !in changed && stored[key] == null) return before
         }
-        return merged(key, tag).also { stored[key] = ChunkNbt.split(it) }
+        return merged(key, tag).also { stored[key] = ChunkNbt.split(it).bare() }
     }
 
     /**
@@ -145,16 +145,20 @@ class ShadowWorld(
     private val dirty = LinkedHashMap<ColumnKey, LevelChunk>()
     private val asked = HashMap<ColumnKey, Int>()
 
+    private data class Difference(val hash: Long, val light: Long, val ownHash: Long, val ownLight: Long)
+
+    /** What the host has already been asked about while they all still play. */
+    private val differences = HashMap<ColumnKey, Difference>()
+
     /** Different chunks whose blocks the host has not sent yet. */
     private val answers = HashSet<ColumnKey>()
 
     /** Chunks changed after the host has last sent their hash. */
     private val newer = HashSet<ColumnKey>()
     private var lastTick = System.nanoTime()
-    private var lastSave = System.nanoTime()
 
     /** Nothing left to apply or to compare. */
-    val idle: Boolean get() = backlog == 0 && toCheck.isEmpty() && (alone || answers.isEmpty())
+    val idle: Boolean get() = backlog == 0 && coming.isEmpty() && toCheck.isEmpty() && (alone || answers.isEmpty())
 
     /** For the log. */
     fun pending(): String = "${running.size}+${unfinished - running.size} decorations (${running.firstOrNull()?.message?.let { "${it.x} ${it.z}" }}), " +
@@ -310,7 +314,6 @@ class ShadowWorld(
         // Without ticks the server postpones its tasks for ever, except while it waits for something.
         server.managedBlock { server.pendingTasksCount == 0 }
         for (l in levels.values) while (l.chunkSource.pollTask()) progress = true
-        if (System.nanoTime() - lastSave > 20_000_000_000L && light == null) save()
         return progress
     }
 
@@ -327,6 +330,7 @@ class ShadowWorld(
             if (!waiting.isDone) return
             for (l in levels.values) while (l.chunkSource.pollTask()) Unit // marks the chunks whose light has changed
             val lit = System.nanoTime()
+            store()
             SkippedChunks.save(server, still = true)
             for (l in levels.values) l.chunkSource.tick({ true }, false)
             light = null
@@ -379,8 +383,7 @@ class ShadowWorld(
     private var light: CompletableFuture<*>? = null
 
     private fun generate(): Boolean {
-        var progress = false
-        coming.removeIf { it.isDone }
+        var progress = coming.removeIf { it.isDone }
         while (!holding && coming.size < if (hurry) WINDOW else AHEAD) {
             val spot = terrain.removeFirstOrNull() ?: break
             coming.add(request(levels.getValue(spot.folder), spot.x, spot.z, TERRAIN))
@@ -497,7 +500,7 @@ class ShadowWorld(
             }
             val tag = store.merged(key, own)
             RegionHooks.direct { worker.store(pos, tag) }
-            store.stored[key] = ChunkNbt.split(tag)
+            store.stored[key] = ChunkNbt.split(tag).bare()
         }
         return budget < 32
     }
@@ -516,11 +519,14 @@ class ShadowWorld(
      * the changed blocks is computed on another thread and has to be finished first.
      */
     private fun save() {
-        lastSave = System.nanoTime()
         Light.settle(server)
+        store()
+        SkippedChunks.save(server) // neighbours whose light has changed
+    }
+
+    private fun store() {
         for ((key, chunk) in dirty) (levels.getValue(key.folder).chunkSource.chunkMap as ChunkMapAccessor).`permalan$save`(chunk)
         dirty.clear()
-        SkippedChunks.save(server) // neighbours whose light has changed
     }
 
     // ------------------------------------------------------------------ end
@@ -540,6 +546,7 @@ class ShadowWorld(
             val mine = store.stored[key]
             if (mine != null && mine.hash == column.hash && mine.light == column.light) {
                 asked.remove(key)
+                differences.remove(key)
                 continue
             }
             if (rehearsal && key in newer) continue
@@ -559,6 +566,9 @@ class ShadowWorld(
                 bad--
                 continue
             }
+            // What the host has not stored yet makes the difference, or its light has not settled: the same answer again.
+            val state = Difference(column.hash, column.light, mine.hash, mine.light)
+            if (quiet && differences.put(key, state) == state) continue
             val out = ByteOut().u8(Msg.NEED_CHUNK).utf(key.toString()).long8(mine.biomes).varInt(mine.sections.size)
             for ((y, h) in mine.sections) out.zig(y).long8(h)
             out.varInt(mine.lights.size)

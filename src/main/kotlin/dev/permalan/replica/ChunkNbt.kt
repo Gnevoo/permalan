@@ -33,6 +33,9 @@ object ChunkNbt {
     class Column(val rest: CompoundTag, val sections: Map<Int, Long>, val biomes: Long, val lights: Map<Int, Long>) {
         val hash: Long = hash(sections, biomes)
         val light: Long = lights.entries.fold(0L) { sum, (y, h) -> sum + mix(y, h) }
+
+        /** Only what it takes to compare. */
+        fun bare() = Column(CompoundTag(), sections, biomes, lights)
     }
 
     fun hash(sections: Map<Int, Long>, biomes: Long): Long =

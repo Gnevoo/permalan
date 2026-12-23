@@ -97,7 +97,14 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
             players["$playerFolder/${player.stringUUID}.dat"] = data(player)
         }
         val blocks = blocks(around, t0)
-        for ((level, columns) in takeCrossed()) if (level.server === server) around.getOrPut(level) { HashSet() }.addAll(columns)
+        for ((level, all) in takeCrossed()) {
+            if (level.server !== server) continue
+            for ((from, to) in all.ways) {
+                // Where the creatures of the new chunk have not been read yet they cannot be stored: both wait for that.
+                if (isLoaded(level, to) || creatures(level, to)) around.getOrPut(level) { HashSet() }.run { add(from); add(to) }
+                else crossed(level, x(from), z(from), x(to), z(to))
+            }
+        }
         for ((level, columns) in around) for (c in columns) creatures(level, c)
         val online = server.playerList.players.mapTo(HashSet()) { it.uuid }
         before.keys.retainAll(online)
@@ -106,7 +113,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
         val stores = stores()
         // Together with the stores as long as that is not too seldom: something may go from a player into one of them.
         val all = System.nanoTime() - t0
-        pointAt = t0 + maxOf(POINT_NANOS, took * POINT_SHARE, minOf(all * POINT_SHARE, SELDOM_NANOS))
+        pointAt = t0 + maxOf(POINT_NANOS, took * POINT_SHARE, minOf(all * STORES_SHARE, SELDOM_NANOS))
         points++
         cost += all
         return Point(players, blocks, time, stores)
@@ -164,7 +171,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
             }
         }
         CobblemonStores.save(server)
-        val took = (System.nanoTime() - t0) * POINT_SHARE
+        val took = (System.nanoTime() - t0) * STORES_SHARE
         storesAt = if (took < SELDOM_NANOS) 0L else t0 + took
         return true
     }
@@ -242,13 +249,19 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
 
     private fun sections(level: ServerLevel) = (level as ServerLevelEntitiesAccessor).`permalan$entities`() as EntitySectionsAccessor
 
-    private fun creatures(level: ServerLevel, at: Long) {
+    private fun isLoaded(level: ServerLevel, at: Long): Boolean =
+        (level as ServerLevelEntitiesAccessor).`permalan$entities`().areEntitiesLoaded(at)
+
+    /** False when they are only being read now. */
+    private fun creatures(level: ServerLevel, at: Long): Boolean {
         val sections = sections(level)
-        val empty = (sections.`permalan$storage`() as? EntityStorageAccessor)?.`permalan$empty`() ?: return
+        val empty = (sections.`permalan$storage`() as? EntityStorageAccessor)?.`permalan$empty`() ?: return true
         val known = empty.contains(at)
-        recorder.recordOnly { sections.`permalan$store`(at, Consumer<Any> {}) }
+        var done = true
+        recorder.recordOnly { done = sections.`permalan$store`(at, Consumer<Any> {}) }
         // Nothing has been written, so it must not take it for written.
         if (!known) empty.remove(at)
+        return done
     }
 
     /** Time, weather and rules. */
@@ -268,6 +281,9 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     companion object {
         /** What is taken in one go may take this part of the time between two of them: 1/40. */
         private const val POINT_SHARE = 40L
+
+        /** With the stores of the mods it may take more: what is lost in a power cut is what has happened in between. */
+        private const val STORES_SHARE = 20L
         private const val POINT_NANOS = 240_000_000L
         private const val SELDOM_NANOS = 950_000_000L
         private const val TICK_NANOS = 800_000L
@@ -310,16 +326,23 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
 
         private fun takeChanged(): Map<ServerLevel, LongLinkedOpenHashSet> = synchronized(SIDE) { changed.also { changed = HashMap() } }
 
-        private var crossed = HashMap<ServerLevel, HashSet<Long>>()
+        private class Crossed {
+            val ways = HashSet<Pair<Long, Long>>()
+            val columns = HashSet<Long>()
+        }
+
+        private var crossed = HashMap<ServerLevel, Crossed>()
 
         /** Any thread: a creature has gone from one chunk to another. One without the other would lose or double it. */
         @JvmStatic
         fun crossed(level: ServerLevel, x: Int, z: Int, toX: Int, toZ: Int) {
-            if (watching) synchronized(SIDE) { crossed.getOrPut(level) { HashSet() }.run { add(pack(x, z)); add(pack(toX, toZ)) } }
+            if (!watching) return
+            val way = pack(x, z) to pack(toX, toZ)
+            synchronized(SIDE) { crossed.getOrPut(level) { Crossed() }.run { if (ways.add(way)) columns.addAll(way.toList()) } }
         }
 
-        private fun waits(level: ServerLevel, at: Long): Boolean = synchronized(SIDE) { crossed[level]?.contains(at) == true }
-        private fun takeCrossed(): Map<ServerLevel, HashSet<Long>> = synchronized(SIDE) { crossed.also { crossed = HashMap() } }
+        private fun waits(level: ServerLevel, at: Long): Boolean = synchronized(SIDE) { crossed[level]?.columns?.contains(at) == true }
+        private fun takeCrossed(): Map<ServerLevel, Crossed> = synchronized(SIDE) { crossed.also { crossed = HashMap() } }
         private val SIDE = Any()
 
         private fun pack(x: Int, z: Int): Long = (x.toLong() and 0xFFFFFFFFL) or (z.toLong() shl 32)
