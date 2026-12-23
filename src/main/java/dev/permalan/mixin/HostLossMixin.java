@@ -25,4 +25,19 @@ public abstract class HostLossMixin {
         if (HostLoss.stays(reason)) ci.cancel();
     }
     *///?}
+
+    /**
+     * When a connection breaks, Minecraft first describes the whole computer in a report, on the thread the connection
+     * is on. That can take many seconds, nobody hears of the loss before it is done, and whoever wants to hang up waits
+     * for it: the next host's game stands still. There is nothing to report when the other computer is just gone.
+     */
+    //? if >=1.21 {
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "createDisconnectionInfo", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/multiplayer/ClientCommonPacketListenerImpl;storeDisconnectionReport(Lnet/minecraft/network/protocol/Packet;Ljava/lang/Throwable;)Ljava/util/Optional;"))
+    private java.util.Optional<java.nio.file.Path> permalan$noReport(net.minecraft.client.multiplayer.ClientCommonPacketListenerImpl self,
+            net.minecraft.network.protocol.Packet<?> packet, Throwable error,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<java.util.Optional<java.nio.file.Path>> store) {
+        if (error instanceof java.io.IOException && dev.permalan.client.ActiveJoin.current() != null) return java.util.Optional.empty();
+        return store.call(self, packet, error);
+    }
+    //?}
 }

@@ -137,13 +137,14 @@ object HostLoss {
         if (stays) {
             PermaLan.LOG.info("Handoff: the connection to the host has ended ({})", reason.string)
             isCutOff = true
+            HandoffSuccessor.cutOff()
         }
         return stays
     }
 
     private fun begin(broken: Boolean): Boolean {
         val active = ActiveJoin.current()?.takeIf { it.role == ActiveJoin.ROLE_GUEST && it.hostId != null } ?: return false
-        val here = HandoffSuccessor.hostLost(active.hostId!!)
+        val here = HandoffSuccessor.hostLost(active.hostId!!, broken)
         PermaLan.LOG.warn(
             "Handoff: the host is gone ({}), {}", if (broken) "the connection has ended" else "no sign of life",
             if (here) "the world goes on here" else "waiting for the next one",
@@ -235,18 +236,24 @@ object HostLoss {
         val until = System.nanoTime() + ANSWER_MILLIS * 1_000_000
         val account = PermaLanClient.store.account(active.accountId) ?: return false
         val answer = CompletableFuture.supplyAsync({
-            val route = TransportConnector.connect(
-                transports = JoinPlanner.supported(transports),
-                store = StorageSignalStore(Backends.forWorld(account, active.cloudId)),
-                roomId = active.cloudId,
-                peerName = active.selfName,
-                isCancelled = { cancelled() || System.nanoTime() > until },
-            )
-            try {
-                route != null && StatusPing.answers(route.host, route.port)
-            } finally {
-                route?.close()
+            var there = false
+            // A computer that has too much to do accepts a connection and says nothing, and a moment later it is back.
+            while (!there && !cancelled() && System.nanoTime() < until) {
+                val route = TransportConnector.connect(
+                    transports = JoinPlanner.supported(transports),
+                    store = StorageSignalStore(Backends.forWorld(account, active.cloudId)),
+                    roomId = active.cloudId,
+                    peerName = active.selfName,
+                    isCancelled = { cancelled() || System.nanoTime() > until },
+                )
+                there = try {
+                    route != null && StatusPing.answers(route.host, route.port)
+                } finally {
+                    route?.close()
+                }
+                if (!there) Thread.sleep(100)
             }
+            there
         }) { Thread(it, "PermaLAN-HostCheck").apply { isDaemon = true }.start() }
         return try {
             answer.get(ANSWER_MILLIS, TimeUnit.MILLISECONDS)

@@ -30,6 +30,7 @@ object Curtain {
     /** The game itself shows a world as soon as it has drawn what is around the player; a little more is there by then. */
     private const val NEAR_MILLIS = 100L
     private const val NOTICE_MILLIS = 700L
+    private const val SETTLE_MILLIS = 15_000L
     private const val TEXT = 0xFFFFFFFF.toInt()
     private const val PANEL = 0xB0101010.toInt()
 
@@ -37,7 +38,7 @@ object Curtain {
     private class Waiting(val since: Long, val go: (() -> Unit)?)
 
     private var waiting: Waiting? = null
-    private var picture: Picture? = null
+    @Volatile private var picture: Picture? = null
 
     /** The one the picture that is on its way is for. */
     private var wanted: Waiting? = null
@@ -53,6 +54,12 @@ object Curtain {
 
     @JvmStatic
     val isUp: Boolean get() = picture != null
+
+    @Volatile private var droppedAt = 0L
+
+    /** What there is to do for the new world is done a little in every frame, for as long as mods may have something of it left. */
+    @JvmStatic
+    val isSettling: Boolean get() = picture != null || droppedAt != 0L && millisSince(droppedAt) < SETTLE_MILLIS
 
     /** Client thread, in the world the player is about to leave. [go] leaves it, now or a few frames later. */
     fun before(mc: Minecraft, notice: Component, go: () -> Unit) {
@@ -170,6 +177,7 @@ object Curtain {
     private fun drop() {
         waiting = null
         wanted = null
+        if (picture != null) droppedAt = System.nanoTime()
         picture?.close()
         picture = null
     }

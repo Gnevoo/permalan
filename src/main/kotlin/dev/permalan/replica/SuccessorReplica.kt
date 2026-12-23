@@ -89,7 +89,7 @@ class SuccessorReplica(
     /** Work that has arrived and is not done yet; near 0 when this copy is up to date. */
     val backlog: Int get() = work.size + (shadow?.behind ?: 0)
 
-    private val thread = Thread(::run, "PermaLAN-Shadow").apply {
+    private val thread = ShadowThread(::run, "PermaLAN-Shadow").apply {
         isDaemon = true
         priority = Thread.MIN_PRIORITY
     }
@@ -194,6 +194,12 @@ class SuccessorReplica(
         thread.priority = Thread.NORM_PRIORITY // somebody is waiting now
     }
 
+    /** The host has gone quiet. It may be back at any moment, so nothing is given up yet, only done faster. */
+    fun hurry(on: Boolean) {
+        thread.priority = if (on || direct) Thread.NORM_PRIORITY else Thread.MIN_PRIORITY
+        shadow?.hurry = on || direct
+    }
+
     /** The host is gone without a word: goes on from the last moment that is complete here. */
     fun finishAlone() {
         thread.priority = Thread.NORM_PRIORITY
@@ -215,6 +221,9 @@ class SuccessorReplica(
         stopped = true
         link.shutdownNow()
     }
+
+    /** Waits until nothing of a copy that has been stopped is open any more. */
+    fun awaitEnd(millis: Long) = thread.join(millis)
 
     private fun run() {
         var server: ShadowServer? = null
@@ -341,13 +350,14 @@ class SuccessorReplica(
          * Waits for a copy that has just been dropped. A world must not load its data at the same time: mods that keep
          * it in static fields would be left with that of the copy, and the one that opens needs the memory too.
          */
-        fun awaitDropped(millis: Long) {
+        fun awaitDropped(millis: Long): Boolean {
             val until = System.nanoTime() + millis * 1_000_000
             for (t in alive) {
                 val left = (until - System.nanoTime()) / 1_000_000
                 if (left > 0) t.join(left)
                 if (t.isAlive) PermaLan.LOG.warn("Replica: the dropped copy is still busy, going on without waiting for it")
             }
+            return alive.none { it.isAlive }
         }
     }
 

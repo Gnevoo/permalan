@@ -90,6 +90,28 @@ public abstract class SeamlessOpenMixin {
         Seamless.frame((Minecraft) (Object) this, true);
     }
 
+    @org.spongepowered.asm.mixin.Unique
+    private long permalan$tasksDone;
+
+    /**
+     * The game does everything that waits before it draws the next frame, and what comes in meanwhile too. In a big
+     * modpack a lot comes in with a world, so for a while it draws in between: hardly ever as long as there is only the
+     * picture to be seen, then as much as it works on the rest.
+     */
+    @WrapOperation(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runAllTasks()V"))
+    private void permalan$inPieces(Minecraft self, Operation<Void> all) {
+        dev.permalan.handoff.StillWatch.frame();
+        if (!dev.permalan.handoff.Curtain.isSettling()) {
+            all.call(self);
+            return;
+        }
+        long start = System.nanoTime();
+        long drawing = Math.min(start - permalan$tasksDone, 500_000_000L);
+        long most = dev.permalan.handoff.Curtain.isUp() ? 1_000_000_000L : Math.max(drawing, 30_000_000L);
+        while (((TasksAccessor) self).permalan$pollTask() && System.nanoTime() - start < most) {}
+        permalan$tasksDone = System.nanoTime();
+    }
+
     @Inject(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runAllTasks()V", shift = At.Shift.AFTER))
     private void permalan$oldWorld(boolean advance, CallbackInfo ci) {
         Seamless.frame((Minecraft) (Object) this, false);

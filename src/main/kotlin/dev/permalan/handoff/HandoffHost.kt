@@ -581,9 +581,20 @@ object HandoffHost {
     private fun ms(since: Long) = (System.nanoTime() - since) / 1_000_000
 
     private fun freeze(server: IntegratedServer, frozen: Boolean) {
-        //? if >=1.20.3
+        //? if >=1.20.3 {
         server.tickRateManager().setFrozen(frozen)
+        //?} else
+        //still = if (frozen) java.lang.ref.WeakReference(server) else null
     }
+
+    //? if <1.20.3 {
+    /*@Volatile
+    private var still: java.lang.ref.WeakReference<IntegratedServer>? = null
+
+    /^* The game itself cannot stop a world in this version, see FrozenWorldMixin. ^/
+    @JvmStatic
+    fun isStill(server: net.minecraft.server.MinecraftServer): Boolean = still?.get() === server
+    *///?}
 
     private const val IDLE_MILLIS = 60_000L
     private const val SYNC_RETRY_MILLIS = 30_000L

@@ -50,6 +50,7 @@ object HandoffSuccessor {
     private const val MARKER = "replica-level"
     private const val LEASE_MILLIS = 60_000L
     private const val PRELOAD_MILLIS = 12_000L
+    private const val DROPPED_MILLIS = 120_000L
 
     /** The data of a big modpack takes several hundred MB, and the one who plays here still needs some. */
     private const val EARLY_LOAD_FREE_BYTES = 1_536L shl 20
@@ -97,8 +98,16 @@ object HandoffSuccessor {
     /** The host is gone and the world is about to go on here. */
     val takingOver: Boolean get() = run?.takingOver == true
 
-    /** Client thread: the host has disappeared. False when there is nothing here the game could go on from. */
-    fun hostLost(host: String): Boolean = run?.hostLost(host) ?: false
+    /**
+     * Client thread: the host has disappeared, and with it the connection if that is [broken]. False when there is
+     * nothing here the game could go on from.
+     */
+    fun hostLost(host: String, broken: Boolean): Boolean = run?.hostLost(host, broken) ?: false
+
+    /** The connection to a host that was only quiet so far has ended. */
+    fun cutOff() {
+        run?.cutOff()
+    }
 
     /** False when it is too late for the host. */
     fun hostIsBack(): Boolean = run?.hostIsBack() ?: true
@@ -175,6 +184,16 @@ object HandoffSuccessor {
         /** The host has disappeared: see [HostLoss]. */
         @Volatile
         private var alone = false
+
+        /** The copy no longer takes anything from the host: there is no way back to it. */
+        private var finishing = false
+
+        /** [routes] are for going on without the host, and not for one that is leaving. */
+        private var lonelyRoutes = false
+
+        /** Counts how often the host has been away. */
+        private var absence = 0
+
         private val leaseSettled = CountDownLatch(1)
         private val downloadEnded = CountDownLatch(1)
 
@@ -190,6 +209,9 @@ object HandoffSuccessor {
 
         private fun download() {
             val backend = backend ?: throw IOException("no account for this world")
+            // It may get the folder of the one before, which writes to it until it is closed.
+            if (!SuccessorReplica.awaitDropped(DROPPED_MILLIS)) throw IOException("the copy before is still open")
+            if (isStopped()) return
             deleteLeftovers(mc)
             val free = Files.getFileStore(mc.levelSource.baseDir).usableSpace
             if (free < MIN_FREE_BYTES) throw IOException("only ${free shr 20} MB of disk left")
@@ -265,7 +287,9 @@ object HandoffSuccessor {
         /** The host is leaving: a port and a way in for the others, and the world's data loaded ahead. */
         private fun prepare() {
             val backend = backend ?: return
-            replica?.prepare()
+            val lonely = alone
+            val away = synchronized(lock) { absence }
+            if (!lonely) replica?.prepare()
             settings = readSettings(backend)
             val port = GamePort.free()
             val key = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
@@ -286,15 +310,19 @@ object HandoffSuccessor {
             }
             r.start()
             val late = synchronized(lock) {
-                if (!stopped) routes = r
-                stopped
+                val late = stopped || lonely && absence != away
+                if (!late) {
+                    routes = r
+                    lonelyRoutes = lonely
+                }
+                late
             }
             if (late) return r.stop()
-            // Nobody waits for it when the host is gone: this player can go on alone, and the others follow.
-            while (!offered.isDone && !alone && !isStopped()) Thread.sleep(20)
+            if (lonely) return
+            while (!offered.isDone && !isStopped()) Thread.sleep(20)
             val until = System.nanoTime() + PRELOAD_MILLIS * 1_000_000
-            while (replica?.prepared == false && !alone && System.nanoTime() < until && !isStopped()) Thread.sleep(20)
-            if (alone) return
+            while ((alone || replica?.prepared == false && System.nanoTime() < until) && !isStopped()) Thread.sleep(20)
+            if (isStopped()) return
             val next = NextHost(self, r.transports())
             send(Msg.READY) { raw(next.encode()) }
         }
@@ -340,28 +368,56 @@ object HandoffSuccessor {
 
         val takingOver: Boolean get() = alone && !synchronized(lock) { stopped }
 
-        fun hostLost(host: String): Boolean {
+        fun hostLost(host: String, broken: Boolean): Boolean {
             val r = replica ?: return false
             synchronized(lock) {
                 if (stopped || opened) return false
                 if (alone) return true
                 if (ready == null && !r.hasPoint) return false
                 alone = true
+                if (broken || ready != null) finishAlone() else r.hurry(true)
             }
-            if (ready == null) r.finishAlone()
             if (routes == null) background("PermaLAN-HandoffRoutes", ::prepare)
             background("PermaLAN-HandoffTakeOver") { takeFrom(host) }
             return true
         }
 
+        fun cutOff() = synchronized(lock) {
+            if (alone && !stopped) finishAlone()
+        }
+
+        /** Holds the lock. */
+        private fun finishAlone() {
+            if (finishing) return
+            finishing = true
+            if (ready == null) replica?.finishAlone()
+        }
+
         fun hostIsBack(): Boolean {
             synchronized(lock) {
                 if (mayOpen || claiming) return false
-                if (!alone) return true
+                if (!alone || goOn()) return true
                 hostIsBack = true
             }
-            Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(LinkMessages.HOST_IS_BACK).toByteArray())
             stop(LinkMessages.HOST_IS_BACK)
+            return true
+        }
+
+        /**
+         * Holds the lock. The host was only quiet: a computer with too much to do, for example. The copy has gone on
+         * taking what came, and making a new one takes more than a minute in a big modpack.
+         */
+        private fun goOn(): Boolean {
+            if (finishing || stopped) return false
+            alone = false
+            absence++
+            replica?.hurry(false)
+            val unused = routes?.takeIf { lonelyRoutes }
+            if (unused != null) {
+                routes = null
+                background("PermaLAN-HandoffCleanup") { unused.stop() }
+            }
+            PermaLan.LOG.info("Handoff: the copy of the world goes on")
             return true
         }
 
@@ -371,13 +427,15 @@ object HandoffSuccessor {
 
         /** Makes sure that the host is gone and takes the world from it. Without the cloud there is no way to know. */
         private fun takeFrom(host: String) {
+            val away = synchronized(lock) { absence }
+            val over = { synchronized(lock) { stopped || opened || absence != away } }
             try {
                 val t0 = System.nanoTime()
                 val manager = LeaseManager(backend ?: return, "worlds/${offer.cloudId}/lease.json", self)
                 val until = t0 + LEASE_MILLIS * 1_000_000
                 var asked = false
                 var claimed = false
-                while (System.nanoTime() < until && !isStopped()) {
+                while (System.nanoTime() < until && !over()) {
                     val status = try {
                         manager.status()
                     } catch (e: Exception) {
@@ -400,7 +458,14 @@ object HandoffSuccessor {
                         }
                     }
                     if (!asked) {
-                        if (HostLoss.answers(active, lease.transports) { isStopped() }) return stop("the host still answers")
+                        if (HostLoss.answers(active, lease.transports, over)) {
+                            if (synchronized(lock) { absence != away || !HostLoss.isCutOff && goOn() }) return
+                            return stop("the host still answers")
+                        }
+                        synchronized(lock) {
+                            if (absence != away) return
+                            finishAlone()
+                        }
                         PermaLan.LOG.info("Handoff: the host does not answer in any way, {} ms", (System.nanoTime() - t0) / 1_000_000)
                         asked = true
                     }
@@ -410,7 +475,7 @@ object HandoffSuccessor {
                         continue
                     }
                     synchronized(lock) {
-                        if (stopped || hostIsBack) return
+                        if (stopped || hostIsBack || absence != away) return
                         claiming = true
                     }
                     claimed = true
@@ -434,9 +499,9 @@ object HandoffSuccessor {
                     PermaLan.LOG.info("Handoff: this player owns the world now, {} ms after losing the host", (System.nanoTime() - t0) / 1_000_000)
                     return openIfReady()
                 }
-                stop("the cloud did not answer")
+                if (synchronized(lock) { absence == away }) stop("the cloud did not answer")
             } finally {
-                leaseSettled.countDown()
+                if (synchronized(lock) { absence == away }) leaseSettled.countDown()
             }
         }
 
@@ -539,12 +604,15 @@ object HandoffSuccessor {
                 ready
             }
             PermaLan.LOG.info("Handoff: copy of the world dropped: {}", reason)
+            // Perhaps it is still there after all, and must not count on this copy.
+            if (alone) Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(LinkMessages.HOST_IS_BACK).toByteArray())
             if (run === this) run = null
             replica?.stop()
             background("PermaLAN-HandoffCleanup") {
                 routes?.stop()
                 world?.server?.close()
                 downloadEnded.await(5, TimeUnit.MINUTES)
+                replica?.awaitEnd(DROPPED_MILLIS)
                 // The shadow server needs a moment to let go of its files.
                 for (attempt in 1..20) {
                     Thread.sleep(500)
