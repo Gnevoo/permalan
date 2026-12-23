@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
@@ -102,6 +103,11 @@ public abstract class ReplicaC2meStorageMixin {
         if (folder == null) return;
         RegionHooks.Sink sink = permalan$sink();
         cir.setReturnValue(cir.getReturnValue().thenApply(o -> o.map(t -> sink.load(folder, permalan$x(pos), permalan$z(pos), t))));
+    }
+
+    @Inject(method = "close()V", at = @At("HEAD"), require = 0, remap = false)
+    private void permalan$close(CallbackInfo ci) {
+        ((RegionHooks.Folder) (Object) this).permalan$closed();
     }
 
     @Unique

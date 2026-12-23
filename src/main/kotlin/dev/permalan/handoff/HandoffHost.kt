@@ -455,7 +455,7 @@ object HandoffHost {
             r.last { p.pipe.send(message(Msg.FINAL) { utf(head) }) }
         }.get(LAST_SAVE_MILLIS, TimeUnit.MILLISECONDS)
         PermaLan.LOG.info("Handoff: last changes collected in {} ms", ms(frozenAt))
-        if (!await(server, null, p, VERIFY_MILLIS) { p.verified }) {
+        if (!await(server, null, p, VERIFY_MILLIS, VERIFY_LONGEST_MILLIS) { p.verified }) {
             PermaLan.LOG.warn("Handoff: {} did not confirm the world: {}", p.name, p.gone ?: "no answer")
             if (takeBack(server, session, p, l)) return false
         }
@@ -517,11 +517,22 @@ object HandoffHost {
         }
     }
 
-    /** Meanwhile does what [serverTick] no longer does; [r] = null when nothing more is recorded. */
-    private fun await(server: IntegratedServer, r: HostRecorder?, p: Peer, millis: Long, until: () -> Boolean): Boolean {
-        val end = System.nanoTime() + millis * 1_000_000
+    /**
+     * Meanwhile does what [serverTick] no longer does; [r] = null when nothing more is recorded. A slow computer that
+     * gets on with it has up to [longest]: going on from the cloud takes everybody longer.
+     */
+    private fun await(
+        server: IntegratedServer, r: HostRecorder?, p: Peer, millis: Long, longest: Long = millis, until: () -> Boolean,
+    ): Boolean {
+        val start = System.nanoTime()
+        var end = start + millis * 1_000_000
+        var behind = p.behind
         var round = 0
         while (System.nanoTime() < end) {
+            if (p.behind != behind) {
+                behind = p.behind
+                end = minOf(start + longest * 1_000_000, maxOf(end, System.nanoTime() + STEP_MILLIS * 1_000_000))
+            }
             if (until()) return true
             if (p.gone != null) return false
             if (round % 100 == 99) PermaLan.LOG.info("Handoff: waiting for {}: {} behind, routes {}", p.name, p.behind, p.next != null)
@@ -552,6 +563,8 @@ object HandoffHost {
     private const val READY_MILLIS = 40_000L
     private const val LAST_SAVE_MILLIS = 30_000L
     private const val VERIFY_MILLIS = 20_000L
+    private const val VERIFY_LONGEST_MILLIS = 50_000L
+    private const val STEP_MILLIS = 10_000L
     private const val TAKEN_MILLIS = 30_000L
     private const val LINGER_MILLIS = 40_000L
 

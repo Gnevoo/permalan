@@ -819,6 +819,7 @@ object HostController {
                 }
             },
             pauseSaving = {
+                dev.permalan.replica.SkippedChunks.saveFinished(server)
                 val previous = IdentityHashMap<ServerLevel, Boolean>()
                 for (level in server.allLevels) {
                     previous[level] = level.noSave
@@ -845,7 +846,8 @@ object HostController {
                 /*val data = server.allLevels.map { (it.dataStorage as dev.permalan.mixin.SavedDataWritesAccessor).`permalan$pending`() }
                 *///?} else
                 val data = emptyList<java.util.concurrent.CompletableFuture<*>>()
-                val written = chunks.isNotEmpty() && WorldSettle.awaitWritten(chunks + data, stopping)
+                val others = listOfNotNull(dev.permalan.replica.BackgroundSaves.pending())
+                val written = chunks.isNotEmpty() && WorldSettle.awaitWritten(chunks + data + others, stopping)
                 WorldSettle(
                     lastWrite = { WorldSettle.scan(worldDir) },
                     // Minecraft has said that it is done: a moment is enough to notice somebody else who writes there.

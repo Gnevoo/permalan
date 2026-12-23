@@ -6,6 +6,7 @@ import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ChunkHolder
 import net.minecraft.world.level.chunk.ChunkAccess
 import net.minecraft.world.level.chunk.ImposterProtoChunk
+import net.minecraft.world.level.chunk.LevelChunk
 //? if >=1.20.5 {
 import net.minecraft.world.level.chunk.status.ChunkStatus
 //?} else
@@ -64,6 +65,21 @@ object SkippedChunks {
         *///?}
     } catch (_: NullPointerException) {
         null // C2ME: not even read from the disk yet
+    }
+
+    /**
+     * Finished chunks with something new, on the server's thread. When it is asked to save, the game itself leaves out
+     * those it has stored less than 10 s ago (up to 1.21.1), and Smooth Chunk Save all of them.
+     */
+    fun saveFinished(server: MinecraftServer) {
+        for (level in server.allLevels) {
+            val map = level.chunkSource.chunkMap as ChunkMapAccessor
+            for (holder in ArrayList(map.`permalan$chunks`().values)) {
+                val latest = latest(holder)
+                val chunk = if (latest is ImposterProtoChunk) latest.wrapped else latest
+                if (chunk is LevelChunk && chunk.isUnsaved) map.`permalan$save`(chunk)
+            }
+        }
     }
 
     /** On the server's thread, with decoration paused; [still] when nothing at all is being generated. Does not wait for the disk. */

@@ -4,11 +4,14 @@ import dev.permalan.replica.RegionHooks;
 import java.nio.file.Path;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Supplier;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.storage.IOWorker;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -19,12 +22,29 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** @see RegionHooks */
 @Mixin(IOWorker.class)
 public abstract class ReplicaIoWorkerMixin implements RegionHooks.Folder {
+    @Shadow
+    @Final
+    private AtomicBoolean shutdownRequested;
+
     @Unique
     private Path permalan$folder;
+
+    @Unique
+    private volatile boolean permalan$closed;
 
     @Override
     public Path permalan$folder() {
         return permalan$folder;
+    }
+
+    @Override
+    public boolean permalan$isClosed() {
+        return permalan$closed || shutdownRequested.get();
+    }
+
+    @Override
+    public void permalan$closed() {
+        permalan$closed = true;
     }
 
     //? if >=1.20.5 {

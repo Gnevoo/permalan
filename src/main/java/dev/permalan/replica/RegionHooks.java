@@ -109,14 +109,17 @@ public final class RegionHooks {
         return active && DIRECT.get() == null && RECORDING.get() == null;
     }
 
-    /** The live workers of a world by folder, relative to the world and with '/'. */
+    /**
+     * The live workers of a world by folder, relative to the world and with '/'. One that is closed never answers any
+     * more: Supplementaries opens and closes a dimension of its own when the server starts.
+     */
     public static Map<String, IOWorker> workers(Path world) {
         Path root = normal(world);
         Map<String, IOWorker> out = new java.util.HashMap<>();
         synchronized (WORKERS) {
             for (WeakReference<IOWorker> ref : WORKERS) {
                 IOWorker w = ref.get();
-                Path folder = w == null ? null : ((Folder) w).permalan$folder();
+                Path folder = w == null || ((Folder) w).permalan$isClosed() ? null : ((Folder) w).permalan$folder();
                 if (folder != null && folder.startsWith(root)) out.put(name(root, folder), w);
             }
         }
@@ -140,5 +143,10 @@ public final class RegionHooks {
     /** Implemented by IOWorker through the mixin. */
     public interface Folder {
         Path permalan$folder();
+
+        boolean permalan$isClosed();
+
+        /** For workers that end in a way of their own. */
+        void permalan$closed();
     }
 }

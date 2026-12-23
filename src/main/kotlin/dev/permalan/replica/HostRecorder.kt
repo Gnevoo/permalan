@@ -138,10 +138,12 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     /** Server thread: like [flush], with everything that belongs together at this moment. */
     fun point(at: LiveSaves.Point, stores: List<String>) {
         flush()
+        val written = if (at.stores) BackgroundSaves.pending() else null
         post {
             for ((key, all) in at.blocks) for (tag in all) block(key, tag)
             file(TIME, WorldFiles.plain(ChunkNbt.toBytes(at.time)))
             for ((path, tag) in at.players) file(path, WorldFiles.plain(ChunkNbt.toBytes(tag)))
+            written?.join()
             if (at.stores) for ((path, value) in files.changes(stores)) file(path, value)
             replica?.point()
         }
@@ -225,8 +227,12 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     }
 
     /** After Minecraft has written its files (each save). */
-    fun saved() = post {
-        for ((path, value) in files.changes()) file(path, value)
+    fun saved() {
+        val written = BackgroundSaves.pending()
+        post {
+            written?.join()
+            for ((path, value) in files.changes()) file(path, value)
+        }
     }
 
     /** Server thread: [save] writes the copy that will be uploaded. Both ends forget the worldgen heights at this point. */
