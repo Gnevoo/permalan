@@ -33,6 +33,8 @@ class BoxedDriveBackend(
     override val id: String = PROVIDER_ID
     override val maxBlobBytes: Long get() = 512L shl 20
     override val uploadParallelism: Int get() = 2
+    override val downloadParallelism: Int get() = 4
+    override val readsParts: Boolean get() = true
 
     private data class Entry(val box: String, val size: Long, val at: Long)
     private data class Dir(val version: String, val entries: Map<String, Entry>, val quota: Quota?)

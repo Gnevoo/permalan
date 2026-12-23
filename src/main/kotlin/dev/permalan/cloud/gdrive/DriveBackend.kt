@@ -74,6 +74,7 @@ class DriveBackend(
     override val id: String get() = "gdrive"
     override val maxBlobBytes: Long = 32L shl 20
     override val uploadParallelism: Int = 4
+    override val readsParts: Boolean get() = true
 
     private val configuredRootId: String = rootFolderId.trim()
     private val apiRoot: String = apiBase.trimEnd('/')

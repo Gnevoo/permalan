@@ -53,6 +53,7 @@ class DropboxBackend(
 
     /** Uploads go one by one: Dropbox refuses changes to one account that come at the same time. */
     override val downloadParallelism: Int get() = 4
+    override val readsParts: Boolean get() = true
 
     private val apiRoot = apiBase.trimEnd('/')
     private val contentRoot = contentBase.trimEnd('/')

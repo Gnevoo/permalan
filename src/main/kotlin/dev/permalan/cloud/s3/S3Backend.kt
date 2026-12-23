@@ -53,6 +53,7 @@ class S3Backend(
     override val id: String = "s3"
 
     override val uploadParallelism: Int get() = 4
+    override val readsParts: Boolean get() = true
 
     // ---------------------------------------------------------------- StorageBackend
 

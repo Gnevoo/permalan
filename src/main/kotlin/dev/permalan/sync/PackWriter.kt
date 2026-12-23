@@ -9,7 +9,8 @@ import java.nio.file.Path
  * Writes blobs into pack files named "${generation}-${seq}${tag}.pack" inside [outputDir].
  * [tag]: two computers that both take themselves for the host never write over each other's packs in the cloud.
  * Rolls over to a new pack when the current pack would exceed [maxPackBytes];
- * a single blob larger than the limit gets its own pack.
+ * a single blob larger than the limit gets its own pack. The first ones are smaller, so that a copy of any size goes up
+ * and down in several parts at the same time. Not where one file may be very large: there the number of files counts.
  */
 class PackWriter(
     private val generation: Long,
@@ -23,6 +24,9 @@ class PackWriter(
     private var currentStream: OutputStream? = null
     private var currentSize: Long = 0L
     private val packs = ArrayList<Path>()
+
+    private val limit: Long
+        get() = if (packs.size <= PARTS && maxPackBytes <= MANY_FILES) minOf(maxPackBytes, PART_BYTES) else maxPackBytes
 
     private fun nextName() = "$generation-${seq++}$tag.pack"
 
@@ -50,7 +54,7 @@ class PackWriter(
             val packName = currentPackName ?: nextName()
             return ItemRef(packName, currentSize, 0, hash)
         }
-        if (currentStream != null && currentSize > 0 && currentSize + bytes.size > maxPackBytes) {
+        if (currentStream != null && currentSize > 0 && currentSize + bytes.size > limit) {
             closeCurrentPack()
         }
         if (currentStream == null) openPack()
@@ -59,7 +63,7 @@ class PackWriter(
         currentStream!!.write(bytes)
         currentSize += bytes.size
         val ref = ItemRef(packName, offset, bytes.size, hash)
-        if (currentSize > maxPackBytes) {
+        if (currentSize > limit) {
             // Oversized single blob: its own pack is complete now.
             closeCurrentPack()
         }
@@ -81,5 +85,11 @@ class PackWriter(
         }
         packs.clear()
         return result
+    }
+
+    private companion object {
+        const val PARTS = 12
+        const val PART_BYTES = 8L shl 20
+        const val MANY_FILES = 64L shl 20
     }
 }

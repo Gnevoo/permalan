@@ -298,6 +298,51 @@ class WorldDownloaderTest {
     }
 
     @Test
+    fun `a big pack comes in several parts at once, and a part that fails leaves nothing behind`() {
+        val hostWorld = createTinyWorld(tmp.resolve("host-world"), seed = 6)
+        // Cannot be compressed: a single blob, and so a pack of its own.
+        Files.write(hostWorld.resolve("map.dat"), Random(8).nextBytes((27 shl 20) + 123))
+        val now = 1_000_000L
+        val local = LocalFolderBackend(tmp.resolve("cloud"), clock = { now })
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(local, tmp.resolve("host-cache"), hostWorld, events) { now }
+        val head: String
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            head = assertNotNull(LeaseJson.fromJson(local.readSmall("worlds/$cloudId/lease.json")!!.bytes).head)
+        } finally {
+            session.stop(finalSync = false)
+        }
+
+        val reads = AtomicInteger()
+        val failing = AtomicInteger(3)
+        val parts = object : StorageBackend by local {
+            override val readsParts get() = true
+            override val downloadParallelism get() = 3
+            override fun readRange(path: String, offset: Long, length: Int): ByteArray {
+                if (reads.incrementAndGet() == failing.get()) throw IOException("cut")
+                return local.readRange(path, offset, length)
+            }
+        }
+        val cache = tmp.resolve("joiner-cache")
+        val target = tmp.resolve("saves/downloaded-world")
+        assertThrows<IOException> { WorldDownloader(parts, cloudId, cache).download(head, target) { _, _ -> } }
+        assertFalse(Files.exists(target))
+        assertTrue(Files.list(cache.resolve("packs")).use { s -> s.noneMatch { it.fileName.toString().startsWith(".tmp") } })
+
+        failing.set(-1)
+        reads.set(0)
+        val progress = ArrayList<Long>()
+        var total = 0L
+        WorldDownloader(parts, cloudId, cache).download(head, target) { done, all -> progress.add(done); total = all }
+        assertEquals(4, reads.get())
+        assertEquals(progress.sorted(), progress)
+        assertEquals(total, progress.last())
+        assertDirectoriesEqualByteForByte(hostWorld, target)
+    }
+
+    @Test
     fun `failure leaves existing targetDir untouched`() {
         val cloudDir = tmp.resolve("cloud")
         val backend = LocalFolderBackend(cloudDir)

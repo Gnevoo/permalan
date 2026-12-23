@@ -76,4 +76,7 @@ interface StorageBackend {
 
     /** How many packs may be downloaded at the same time. */
     val downloadParallelism: Int get() = uploadParallelism
+
+    /** [readRange] only fetches what it is asked for, so a big pack can come in several parts at the same time. */
+    val readsParts: Boolean get() = false
 }

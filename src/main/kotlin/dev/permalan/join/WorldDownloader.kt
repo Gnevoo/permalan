@@ -14,16 +14,20 @@ import dev.permalan.sync.WorldMaterializer
 import dev.permalan.util.AtomicFiles
 import dev.hopline.util.Json
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.util.UUID
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import net.minecraft.nbt.NbtAccounter
 import net.minecraft.nbt.NbtIo
@@ -113,9 +117,36 @@ class WorldDownloader(
             Thread(r, "PermaLAN-Download-${threadCounter.getAndIncrement()}").apply { isDaemon = true }
         }
         val futures = ArrayList<Future<Unit>>(packs.size)
+        val partial = ArrayList<Path>()
         try {
             val ecs = ExecutorCompletionService<Unit>(pool)
             for (pack in packs) {
+                if (backend.readsParts && pack.size > 2 * PART_BYTES) {
+                    val tmp = packsDir.resolve(".tmp-${pack.name}-${UUID.randomUUID()}").also(partial::add)
+                    val starts = (0 until pack.size step PART_BYTES).toList()
+                    val left = AtomicInteger(starts.size)
+                    for (from in starts) {
+                        futures.add(
+                            ecs.submit(
+                                Callable {
+                                    val length = minOf(PART_BYTES, pack.size - from).toInt()
+                                    val bytes = backend.readRange(pack.remotePath, from, length)
+                                    if (bytes.size != length) throw IOException("${pack.name}: ${bytes.size} of $length bytes at $from")
+                                    FileChannel.open(tmp, StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { file ->
+                                        val buffer = ByteBuffer.wrap(bytes)
+                                        while (buffer.hasRemaining()) file.write(buffer, from + buffer.position())
+                                    }
+                                    if (left.decrementAndGet() == 0) moveReplacing(tmp, pack.localFile)
+                                    synchronized(progressLock) {
+                                        doneBytes += length
+                                        progress((doneBytes + streamedBytes).coerceIn(0L, totalBytes), totalBytes)
+                                    }
+                                },
+                            ),
+                        )
+                    }
+                    continue
+                }
                 futures.add(
                     ecs.submit(
                         Callable {
@@ -164,6 +195,10 @@ class WorldDownloader(
         } finally {
             futures.forEach { it.cancel(true) }
             pool.shutdownNow()
+            if (partial.isNotEmpty()) {
+                pool.awaitTermination(10, TimeUnit.SECONDS)
+                for (tmp in partial) runCatching { Files.deleteIfExists(tmp) }
+            }
         }
     }
 
@@ -297,5 +332,6 @@ class WorldDownloader(
 
     companion object {
         private val gson = Json.withNulls
+        private const val PART_BYTES = 8L shl 20
     }
 }
