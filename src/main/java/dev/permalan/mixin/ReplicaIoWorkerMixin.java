@@ -37,9 +37,11 @@ public abstract class ReplicaIoWorkerMixin implements RegionHooks.Folder {
         return permalan$folder;
     }
 
+    /** C2ME's own worker has no such flag: it says so by itself when it is closed. */
     @Override
     public boolean permalan$isClosed() {
-        return permalan$closed || shutdownRequested.get();
+        AtomicBoolean asked = shutdownRequested;
+        return permalan$closed || asked != null && asked.get();
     }
 
     @Override
