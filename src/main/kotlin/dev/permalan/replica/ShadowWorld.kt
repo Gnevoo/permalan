@@ -206,7 +206,10 @@ class ShadowWorld(
         override fun end(level: ServerLevel, x: Int, z: Int, trace: GenTrace) {}
     }
 
-    fun open() = GenHooks.install(server, generation)
+    fun open() {
+        GenHooks.repeating = true
+        GenHooks.install(server, generation)
+    }
 
     // ------------------------------------------------------------------ what the host sends
 
@@ -592,6 +595,7 @@ class ShadowWorld(
         }
         for (w in workers) runCatching { w.close() } // once more does nothing
         GenHooks.remove(server)
+        GenHooks.repeating = false
         RegionHooks.remove(root)
     }
 

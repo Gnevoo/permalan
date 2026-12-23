@@ -13,6 +13,7 @@
     "GenLevelChunkSectionMixin",
     "GenLevelLightEngineMixin",
     "GenPlacedFeatureMixin",
+    "GenStructureMixin",
     "GenStructureStartMixin",
     "EntitySectionsAccessor",
     "EntityStorageAccessor",

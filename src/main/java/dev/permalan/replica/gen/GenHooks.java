@@ -27,7 +27,23 @@ public final class GenHooks {
     private static final Map<MinecraftServer, Entry> ENTRIES = new ConcurrentHashMap<>();
     private static volatile boolean active;
 
+    /** The only world that is generated here is the one that repeats the host's. */
+    public static volatile boolean repeating;
+    private static final java.util.Set<String> FAILURES = ConcurrentHashMap.newKeySet();
+
     private GenHooks() {}
+
+    /**
+     * True when a mod may fail like this: some prepare their structures when a server starts, and the world that repeats
+     * the host's has never been started. What is missing then is different from the host's, who sends its blocks.
+     */
+    public static boolean forgives(RuntimeException e) {
+        if (!repeating) return false;
+        if (FAILURES.add(String.valueOf(e.getMessage()))) {
+            PermaLan.INSTANCE.getLOG().warn("Replica: a mod could not generate something here, the host sends it: {}", e.toString());
+        }
+        return true;
+    }
 
     public static void install(MinecraftServer server, Listener listener) {
         ENTRIES.put(server, new Entry(listener, new GenHeights(), new ReentrantReadWriteLock()));
