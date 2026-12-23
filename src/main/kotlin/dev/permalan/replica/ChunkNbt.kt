@@ -24,7 +24,8 @@ object ChunkNbt {
     private const val BLOCK_ENTITIES = "block_entities"
     private val OWN = setOf(SECTIONS, "Heightmaps")
     private val LIGHTS = listOf("BlockLight", "SkyLight")
-    private val VISIBLE = setOf("DataVersion", "Status", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime", "isLightOn",
+    private val STATUS = setOf("Status", "status") // the second one since 26.4
+    private val VISIBLE = STATUS + setOf("DataVersion", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime", "isLightOn",
         "starlight.light_version") // without it Starlight computes all the light again
 
     /**
@@ -42,7 +43,10 @@ object ChunkNbt {
     fun hash(sections: Map<Int, Long>, biomes: Long): Long =
         sections.entries.fold(StateHash.ofName("biomes") xor biomes) { sum, (y, h) -> sum + mix(y, h) }
 
-    fun isFull(chunk: CompoundTag): Boolean = string(chunk.get("Status")).let { it == "minecraft:full" || it == "full" }
+    fun isFull(chunk: CompoundTag): Boolean = status(chunk).let { it == "minecraft:full" || it == "full" }
+
+    /** How far its generation has come; null in a form this mod does not know, or from before 1.18. */
+    fun status(chunk: CompoundTag): String? = STATUS.firstNotNullOfOrNull { chunk.get(it) }?.let(::string)
 
     /** The version of Minecraft that wrote it. Parts of different versions must never be put together. */
     fun version(chunk: CompoundTag): Int = (chunk.get("DataVersion") as? NumericTag)?.let(::int) ?: 0

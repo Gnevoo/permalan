@@ -150,6 +150,11 @@ class ChunkNbtTest {
         assertTrue(ChunkNbt.isFull(c))
         c.putString("Status", "minecraft:features")
         assertFalse(ChunkNbt.isFull(c))
+        c.remove("Status")
+        assertNull(ChunkNbt.status(c))
+        c.putString("status", "minecraft:full") // 26.4
+        assertTrue(ChunkNbt.isFull(c))
+        assertEquals("minecraft:full", ChunkNbt.status(ChunkNbt.strip(c).first))
     }
 
     @Test

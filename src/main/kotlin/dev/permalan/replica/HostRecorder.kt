@@ -212,7 +212,11 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         if (!isChunks(key.folder)) present[key.folder]?.add(at)
         val value = if (isChunks(key.folder)) {
             // Unfinished chunks are the successor's own business: nobody has seen them yet.
-            if (!ChunkNbt.isFull(tag)) return
+            if (!ChunkNbt.isFull(tag)) {
+                // Taken for unfinished, the next host would be left without it and nobody would notice.
+                if (ChunkNbt.status(tag) == null) throw WireException("Chunk data in an unknown form: ${ChunkNbt.keys(tag)}")
+                return
+            }
             log.stored(key)
             blocks.remove(key)?.forEach { name ->
                 log.forget(name)
