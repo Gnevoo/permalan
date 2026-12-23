@@ -37,7 +37,7 @@ side = "BOTH"
 [[dependencies.${mod_id}]]
 modId = "hopline"
 mandatory = true
-# Forge builds of Hopline start at 1.1.1
-versionRange = "[1.1.1,2)"
+# 1.1.2: voice chat works when its port is taken (Sable)
+versionRange = "[1.1.2,2)"
 ordering = "AFTER"
 side = "BOTH"
