@@ -9,6 +9,7 @@ import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
 import dev.permalan.cloud.copyReporting
+import dev.permalan.util.AtomicFiles
 import dev.permalan.util.boolLenient
 import dev.permalan.util.longLenient
 import dev.hopline.util.obj
@@ -20,10 +21,8 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
@@ -466,16 +465,7 @@ class DropboxBackend(
             response.body().use { stream ->
                 copyReporting(stream, temp, onBytes)
             }
-            try {
-                Files.move(
-                    temp,
-                    absoluteTarget,
-                    StandardCopyOption.ATOMIC_MOVE,
-                    StandardCopyOption.REPLACE_EXISTING,
-                )
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, absoluteTarget, StandardCopyOption.REPLACE_EXISTING)
-            }
+            AtomicFiles.replace(temp, absoluteTarget)
         } catch (e: Throwable) {
             runCatching { Files.deleteIfExists(temp) }
             throw e

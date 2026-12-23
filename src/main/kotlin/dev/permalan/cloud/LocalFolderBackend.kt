@@ -1,9 +1,9 @@
 package dev.permalan.cloud
 
 import dev.hopline.util.Hashing
+import dev.permalan.util.AtomicFiles
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -147,11 +147,7 @@ class LocalFolderBackend(
     }
 
     private fun moveAtomic(tmp: Path, target: Path) {
-        try {
-            Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
-        }
+        AtomicFiles.replace(tmp, target)
     }
 
     companion object {

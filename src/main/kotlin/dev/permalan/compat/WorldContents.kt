@@ -115,8 +115,9 @@ class WorldContents(val registries: RegistryAccess, recipes: Collection<Any>) {
     //?}
 
     companion object {
-        private val OF_RECIPES: Set<ResourceKey<*>> =
+        private val OF_RECIPES: Set<ResourceKey<*>> by lazy {
             setOf(net.minecraft.core.registries.Registries.ITEM, net.minecraft.core.registries.Registries.FLUID)
+        }
 
         private fun tagsOf(registry: Registry<*>): Map<Any, Int> {
             val tags = HashMap<Any, Int>()

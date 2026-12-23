@@ -12,6 +12,7 @@ import net.minecraft.client.gui.screens.LevelLoadingScreen
 import net.minecraft.client.gui.screens.Overlay
 import net.minecraft.client.gui.screens.ProgressScreen
 import net.minecraft.client.gui.screens.Screen
+import net.minecraft.client.multiplayer.ClientLevel
 import net.minecraft.network.chat.Component
 
 /**
@@ -44,6 +45,8 @@ object Curtain {
     private var wanted: Waiting? = null
     private var notice: Component = Component.empty()
     private var since = 0L
+    private var joined: ClientLevel? = null
+    private var joinedAt = 0L
     private var arrivedAt = 0L
     private var drawnTicks = 0
     private var nearAt = 0L
@@ -122,6 +125,7 @@ object Curtain {
 
     private fun again() {
         since = System.nanoTime()
+        joined = null
         arrivedAt = 0
         drawnTicks = 0
         nearAt = 0
@@ -142,16 +146,23 @@ object Curtain {
             PermaLan.LOG.info("Handoff: the picture of the game went after {} ms, before the world was there: {}", millisSince(since), screen?.javaClass?.name)
             return drop()
         }
-        if (mc.level == null || mc.player == null || screen != null) return
+        if (mc.level == null || mc.player == null) return
+        if (mc.level !== joined) {
+            joined = mc.level
+            joinedAt = System.nanoTime()
+            groundAt = 0
+            nearAt = 0
+        }
+        if (groundAt == 0L && ground(mc)) groundAt = System.nanoTime()
+        if (nearAt == 0L && groundAt != 0L && nearDrawn(mc)) nearAt = System.nanoTime()
+        if (screen != null) return
         if (arrivedAt == 0L) arrivedAt = System.nanoTime()
         drawnTicks = if (drawn(mc)) drawnTicks + 1 else 0
-        if (groundAt == 0L && ground(mc)) groundAt = System.nanoTime()
-        if (nearAt == 0L && nearDrawn(mc)) nearAt = System.nanoTime()
         val enough = nearAt != 0L && millisSince(nearAt) > NEAR_MILLIS
         if (enough || drawnTicks >= DRAWN_TICKS || millisSince(arrivedAt) > DRAWING_MILLIS) {
             PermaLan.LOG.info(
-                "Handoff: the game was at a standstill for {} ms: in the world after {}, its chunk there after {}, drawn after {}, everything drawn {}",
-                millisSince(since), after(arrivedAt), after(groundAt), after(nearAt), drawnTicks > 0,
+                "Handoff: the game was at a standstill for {} ms: joined after {}, its chunk there after {}, drawn after {}, in the world after {}, everything drawn {}",
+                millisSince(since), after(joinedAt), after(groundAt), after(nearAt), after(arrivedAt), drawnTicks > 0,
             )
             drop()
         }
@@ -177,6 +188,7 @@ object Curtain {
     private fun drop() {
         waiting = null
         wanted = null
+        joined = null
         if (picture != null) droppedAt = System.nanoTime()
         picture?.close()
         picture = null

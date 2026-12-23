@@ -10,6 +10,7 @@ import dev.hopline.util.str
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Quota
 import dev.permalan.cloud.gdrive.DriveTokenSource
+import dev.permalan.util.AtomicFiles
 import dev.permalan.util.strLenient
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -18,7 +19,6 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -174,11 +174,7 @@ class DriveFiles(
             response.body().use { stream ->
                 Files.copy(stream, temp, StandardCopyOption.REPLACE_EXISTING)
             }
-            try {
-                Files.move(temp, absoluteTarget, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(temp, absoluteTarget, StandardCopyOption.REPLACE_EXISTING)
-            }
+            AtomicFiles.replace(temp, absoluteTarget)
         } catch (e: Throwable) {
             runCatching { Files.deleteIfExists(temp) }
             throw e
