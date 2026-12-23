@@ -22,7 +22,6 @@ import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
-import net.minecraft.util.HttpUtil
 import net.minecraft.world.level.storage.LevelResource
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
@@ -265,7 +264,7 @@ object PermaLanClient {
         pendingAutoPublishLevelId = null
         if (!server.isPublished) {
             try {
-                publishLan(server, server.defaultGameType, false, HttpUtil.getAvailablePort())
+                publishLan(server, server.defaultGameType, false, dev.permalan.util.GamePort.free())
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to auto-publish world '{}': {}", levelId, e.message)
             }
