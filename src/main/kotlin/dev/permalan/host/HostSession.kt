@@ -12,6 +12,7 @@ import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
 import dev.permalan.lease.Transport
+import dev.permalan.sync.FileStamps
 import dev.permalan.sync.LocalPackStore
 import dev.permalan.sync.Manifest
 import dev.permalan.sync.ManifestJson
@@ -119,6 +120,9 @@ class HostSession(
 
     @Volatile
     private var previous: Manifest? = null
+
+    /** The files as they were in [previous], if it was made here. */
+    private var stamps: FileStamps? = null
 
     @Volatile
     private var lastUploadStartMillis: Long = 0L
@@ -468,6 +472,7 @@ class HostSession(
                 val stats = result.stats
                 if (prev != null && stats.filesChanged == 0 && stats.chunksChanged == 0) {
                     deleteFiles(result.packs)
+                    stamps = FileStamps(prev.generation, result.stamps.files)
                     events(HostEvent.NothingChanged)
                     consecutiveSyncFailures = 0
                     return HostEvent.NothingChanged
@@ -500,6 +505,7 @@ class HostSession(
                 }
 
                 adoptCommittedHead(manifestPath, finalManifest, allPacks)
+                stamps = result.stamps
                 val uploaded = reportUploaded(generation, stats, packBytes, startNanos, runGc, finalManifest)
                 consecutiveSyncFailures = 0
                 return uploaded
@@ -547,7 +553,7 @@ class HostSession(
         clearDirectory(outgoingDir)
 
         return SnapshotBuilder(maxPackBytes = backend.maxBlobBytes)
-            .build(stagingDir, prev, generation, outgoingDir)
+            .build(stagingDir, prev, generation, outgoingDir, known = stamps)
     }
 
     /**
@@ -1091,6 +1097,10 @@ class HostSession(
             futures.forEach { it.cancel(true) }
             pool.shutdownNow()
         }
+    }
+
+    fun checkLease() {
+        runCatching { synchronized(stopLock) { executor }?.execute(::runHeartbeat) } // closed in this very moment otherwise
     }
 
     private fun runHeartbeat() {

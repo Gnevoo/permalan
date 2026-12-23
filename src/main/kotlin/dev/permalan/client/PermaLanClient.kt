@@ -198,6 +198,7 @@ object PermaLanClient {
         dev.permalan.compat.KeptJei.tick(mc)
         dev.permalan.handoff.Between.tick(mc)
         dev.permalan.handoff.Seamless.tick(mc)
+        dev.permalan.handoff.HostLoss.tick(mc)
         val moving = dev.permalan.handoff.FastRejoin.tick(mc)
         dev.permalan.handoff.Curtain.tick(mc)
         if (moving) return

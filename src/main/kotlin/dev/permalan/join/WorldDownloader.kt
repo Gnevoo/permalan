@@ -107,7 +107,7 @@ class WorldDownloader(
         var doneBytes = initialDoneBytes
         var streamedBytes = 0L
 
-        val parallelism = backend.uploadParallelism.coerceAtLeast(1)
+        val parallelism = backend.downloadParallelism.coerceAtLeast(1)
         val threadCounter = AtomicInteger(1)
         val pool = Executors.newFixedThreadPool(parallelism) { r ->
             Thread(r, "PermaLAN-Download-${threadCounter.getAndIncrement()}").apply { isDaemon = true }

@@ -44,11 +44,17 @@ class LeaseManager(
     fun claimForStart(modsHash: String, mcVersion: String): AcquireResult =
         acquire(emptyList(), LeaseState.STARTING, modsHash, mcVersion)
 
+    /** At once and not only when the lease expires, for when it is known that [vanished] will not come back to it. */
+    @Synchronized
+    fun takeOver(vanished: String, transports: List<Transport>, modsHash: String, mcVersion: String): AcquireResult =
+        acquire(transports, LeaseState.HOSTING, modsHash, mcVersion, vanished)
+
     private fun acquire(
         transports: List<Transport>,
         state: LeaseState,
         modsHash: String,
         mcVersion: String,
+        vanished: String? = null,
     ): AcquireResult {
         val now = clock()
         val v = backend.readSmall(leasePath)
@@ -82,7 +88,7 @@ class LeaseManager(
             is LeaseStatus.Expired -> true
             is LeaseStatus.Handoff -> current.handoffTo?.id == self.id
             else -> false
-        } || current.holder?.id == self.id
+        } || current.holder?.id == self.id || vanished != null && current.holder?.id == vanished
         if (!allowed) return AcquireResult.HeldBy(current)
 
         val next = current.copy(

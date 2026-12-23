@@ -27,9 +27,10 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
         known = list()
     }
 
-    /** The files that have changed since the last call; null for those that are gone. */
-    fun changes(): Map<String, ByteArray?> {
-        val now = list()
+    /** The files that have changed since the last call; null for those that are gone. Only in [folders], if given. */
+    fun changes(folders: List<String>? = null): Map<String, ByteArray?> {
+        val inside = { path: String -> folders == null || folders.any { path.startsWith("$it/") } }
+        val now = if (folders == null) list() else known.filterKeys { !inside(it) } + folders.fold(emptyMap()) { all, f -> all + list(root.resolve(f)) }
         val out = LinkedHashMap<String, ByteArray?>()
         val seen = HashMap(now)
         for ((path, stamp) in now) {
@@ -47,10 +48,11 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
         return out
     }
 
-    private fun list(): Map<String, Stamp> {
+    private fun list(from: Path = root): Map<String, Stamp> {
         val skip = regionFolders().mapTo(HashSet()) { root.resolve(it).normalize() }
         val out = LinkedHashMap<String, Stamp>()
-        Files.walkFileTree(root, object : SimpleFileVisitor<Path>() {
+        if (!Files.isDirectory(from)) return out
+        Files.walkFileTree(from, object : SimpleFileVisitor<Path>() {
             override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult =
                 if (dir.normalize() in skip) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
 
@@ -76,11 +78,24 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
             return if (plain == null) byteArrayOf(0) + content else byteArrayOf(1) + plain
         }
 
+        /** The same for a file that would be compressed on the disk. */
+        fun plain(content: ByteArray): ByteArray = byteArrayOf(1) + content
+
         fun unpack(value: ByteArray): ByteArray {
             if (value.isEmpty()) throw WireException("Empty file message")
             val plain = value.copyOfRange(1, value.size)
             if (value[0].toInt() == 0) return plain
             return ByteArrayOutputStream(plain.size / 3 + 64).also { o -> GZIPOutputStream(o).use { it.write(plain) } }.toByteArray()
+        }
+
+        /** Time and weather as they were last, in level.dat. */
+        fun putTime(root: Path, value: ByteArray) {
+            val file = root.resolve("level.dat")
+            val level = dev.hopline.compat.readNbtFile(file)
+            val data = level.get("Data") as? net.minecraft.nbt.CompoundTag ?: return
+            val time = ChunkNbt.fromBytes(value.copyOfRange(1, value.size))
+            for (key in ChunkNbt.keys(time)) if (data.contains(key)) data.put(key, time.get(key)!!)
+            dev.hopline.compat.writeNbtFile(level, file)
         }
 
         /** Writes or deletes a file sent by the host. Never outside [root]. */

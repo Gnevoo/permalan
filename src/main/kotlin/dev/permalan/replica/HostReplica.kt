@@ -57,6 +57,14 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
         if (live) send(ByteOut().u8(Msg.MARK).toByteArray())
     }
 
+    fun point() {
+        if (live) send(ByteOut().u8(Msg.POINT).toByteArray())
+    }
+
+    fun committed(head: String) {
+        if (live) send(ByteOut().u8(Msg.HEAD).utf(head).toByteArray())
+    }
+
     fun ops(changes: Map<SectionKey, SectionOps>) {
         if (!live || changes.isEmpty()) return
         for (part in changes.entries.chunked(512)) send(encoder.ops(part.associate { it.key to it.value }))
@@ -70,6 +78,10 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
             return
         }
         blobs.encode(key, value)?.let { send(ByteOut(it.size + 1).u8(Msg.BLOB).raw(it).toByteArray()) }
+    }
+
+    fun forget(key: String) {
+        blobs.forget(key)
     }
 
     /** Requests of the successor. False when the message is not one of them. */

@@ -27,6 +27,10 @@ public abstract class ReplicaC2meStorageMixin {
         "method_23703(Lnet/minecraft/class_1923;Lnet/minecraft/class_2487;)Ljava/util/concurrent/CompletableFuture;"
     }, at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void permalan$store(ChunkPos pos, CompoundTag tag, CallbackInfoReturnable<CompletableFuture<Void>> cir) {
+        if (RegionHooks.recorded(((RegionHooks.Folder) (Object) this).permalan$folder(), permalan$x(pos), permalan$z(pos), () -> tag)) {
+            cir.setReturnValue(CompletableFuture.completedFuture(null));
+            return;
+        }
         String folder = permalan$folderName();
         if (folder == null) return;
         RegionHooks.Sink sink = permalan$sink();
@@ -44,6 +48,10 @@ public abstract class ReplicaC2meStorageMixin {
         "method_61773(Lnet/minecraft/class_1923;Ljava/util/function/Supplier;)Ljava/util/concurrent/CompletableFuture;"
     }, at = @At("HEAD"), cancellable = true, require = 0, remap = false)
     private void permalan$storeLater(ChunkPos pos, Supplier<CompoundTag> data, CallbackInfoReturnable<CompletableFuture<Void>> cir) {
+        if (RegionHooks.recorded(((RegionHooks.Folder) (Object) this).permalan$folder(), permalan$x(pos), permalan$z(pos), data)) {
+            cir.setReturnValue(CompletableFuture.completedFuture(null));
+            return;
+        }
         String folder = permalan$folderName();
         if (folder == null) return;
         RegionHooks.Sink sink = permalan$sink();

@@ -45,6 +45,14 @@ public abstract class ReplicaIoWorkerMixin implements RegionHooks.Folder {
     @Inject(method = "store", at = @At("HEAD"), cancellable = true)
     private void permalan$refuse(ChunkPos pos, CompoundTag data, CallbackInfoReturnable<CompletableFuture<Void>> cir) {
     //?}
+        //? if >=1.21.2 {
+        /*boolean recorded = RegionHooks.recorded(permalan$folder, permalan$x(pos), permalan$z(pos), data);
+        *///?} else
+        boolean recorded = RegionHooks.recorded(permalan$folder, permalan$x(pos), permalan$z(pos), () -> data);
+        if (recorded) {
+            cir.setReturnValue(CompletableFuture.completedFuture(null));
+            return;
+        }
         if (!RegionHooks.active()) return;
         RegionHooks.Sink sink = RegionHooks.sink(permalan$folder);
         if (sink != null && !sink.accepts(RegionHooks.name(permalan$folder))) cir.setReturnValue(CompletableFuture.completedFuture(null));

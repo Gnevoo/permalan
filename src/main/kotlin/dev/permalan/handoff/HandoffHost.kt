@@ -16,6 +16,7 @@ import dev.permalan.replica.ByteIn
 import dev.permalan.replica.ByteOut
 import dev.permalan.replica.HostRecorder
 import dev.permalan.replica.HostReplica
+import dev.permalan.replica.LiveSaves
 import dev.permalan.replica.MessageAssembler
 import dev.permalan.replica.MessagePipe
 import dev.permalan.replica.Msg
@@ -46,6 +47,9 @@ object HandoffHost {
         /** It has the base copy and gets every change. */
         @Volatile var live = false
         @Volatile var behind = Int.MAX_VALUE
+
+        /** What has not left this computer yet. */
+        @Volatile var queued = 0L
         var told = false
 
         /** Where the others will find the world. Null until it is ready to take over. */
@@ -120,8 +124,28 @@ object HandoffHost {
     /** Server thread. This player failed a short while ago: another one may do better. */
     fun isResting(player: UUID): Boolean = (retryAt[player] ?: 0L) > System.currentTimeMillis()
 
+    private var saves: LiveSaves? = null
+
+    /** Server thread, every tick: keeps the copy so complete that the game can go on there at any moment. */
+    @JvmStatic
+    fun tick(server: IntegratedServer) {
+        val r = recorder
+        val p = peer
+        if (r == null || p == null || !p.live || p.gone != null || leaving?.frozen == true) {
+            if (saves != null) LiveSaves.watching = false
+            saves = null
+            return
+        }
+        val s = saves ?: LiveSaves(server, (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT), r).also { saves = it }
+        LiveSaves.watching = true
+        if (p.queued > MAX_QUEUED) return // a slow connection
+        if (s.tick()) r.saved()
+        if (s.pointDue()) r.point(s.point(), s.stores)
+    }
+
     /** Server thread, once a second while hosting, after [SuccessorService.serverTick]. */
     fun serverTick(server: IntegratedServer) {
+        Alive.update(server)
         if (leaving != null) return
         val now = System.currentTimeMillis()
         val choice = SuccessorService.current
@@ -130,10 +154,16 @@ object HandoffHost {
         peer?.let { p ->
             val online = server.playerList.getPlayer(p.id)
             when {
-                online == null -> drop(p, "left the game")
+                online == null -> {
+                    drop(p, "left the game")
+                    // Perhaps this computer is the one without a connection, and the game goes on there.
+                    HostController.checkLease()
+                }
                 p.gone != null -> {
-                    retryAt[p.id] = now + RETRY_MILLIS
-                    HandoffNews.failed(p.id, p.name)
+                    if (p.gone != LinkMessages.HOST_IS_BACK) {
+                        retryAt[p.id] = now + RETRY_MILLIS
+                        HandoffNews.failed(p.id, p.name)
+                    }
                     drop(p, p.gone!!)
                 }
                 choice?.name != p.name -> drop(p, "another successor was chosen")
@@ -148,7 +178,10 @@ object HandoffHost {
                         HandoffNews.ready(p.id, p.name, SuccessorService.modsOf(p.id))
                     }
                     p.player = online
-                    r?.post(p.pipe::pump)
+                    r?.post {
+                        p.pipe.pump()
+                        p.queued = p.pipe.queuedBytes
+                    }
                 }
             }
         }
@@ -275,6 +308,7 @@ object HandoffHost {
 
     /** Server thread, first thing when the server stops. */
     fun serverStopping() {
+        Alive.stop()
         stopRecorder()
         retryAt.clear()
     }
@@ -487,4 +521,5 @@ object HandoffHost {
 
     /** Items of work. More than this cannot be done while the player waits. */
     private const val MAX_BEHIND = 2_000
+    private const val MAX_QUEUED = 1L shl 20
 }

@@ -253,6 +253,8 @@ class StripedBackend(
 
     override val uploadParallelism: Int get() = members().minOf { it.backend.uploadParallelism }
 
+    override val downloadParallelism: Int get() = members().minOf { it.backend.downloadParallelism }
+
     // ------------------------------------------------------------------ managing volumes
 
     /** One cloud of the world and its space, for the settings screen. */

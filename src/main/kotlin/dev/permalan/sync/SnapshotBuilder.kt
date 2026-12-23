@@ -2,6 +2,7 @@ package dev.permalan.sync
 
 import dev.permalan.DevFlags
 import dev.permalan.sync.region.RegionCodec
+import dev.permalan.sync.region.RegionData
 import dev.hopline.util.Hashing
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,7 +16,19 @@ data class SnapshotStats(
     val warnings: List<String>,
 )
 
-data class SnapshotResult(val manifest: Manifest, val packs: List<Path>, val stats: SnapshotStats)
+/**
+ * How the files were when they were read for the copy [generation]: the same rule by which the mirror of the world
+ * decides what to copy.
+ */
+class FileStamps(val generation: Long, val files: Map<String, Stamp>) {
+    data class Stamp(val size: Long, val modifiedMillis: Long)
+
+    companion object {
+        fun of(file: Path) = Stamp(Files.size(file), Files.getLastModifiedTime(file).toMillis())
+    }
+}
+
+data class SnapshotResult(val manifest: Manifest, val packs: List<Path>, val stats: SnapshotStats, val stamps: FileStamps)
 
 class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
 
@@ -25,7 +38,16 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
         generation: Long,
         packOutDir: Path,
         nowMillis: Long = System.currentTimeMillis(),
+        known: FileStamps? = null,
     ): SnapshotResult {
+        // Files that are as they were when [previous] was made need not be read again.
+        val same = known?.takeIf { previous != null && it.generation == previous.generation }
+        val stamps = HashMap<String, FileStamps.Stamp>()
+        fun unchanged(rel: String): Boolean {
+            val stamp = FileStamps.of(worldDir.resolve(rel))
+            stamps[rel] = stamp
+            return same != null && same.files[rel] == stamp
+        }
         val scan = WorldScanner.scan(worldDir)
         val writer = PackWriter(generation, packOutDir, maxPackBytes)
         val warnings = ArrayList<String>()
@@ -37,6 +59,11 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
         val compressLoose = DevFlags.compressLooseFiles()
         val files = LinkedHashMap<String, ItemRef>()
         for (rel in scan.looseFiles) {
+            val before = previous?.files?.get(rel)
+            if (unchanged(rel) && before != null) {
+                files[rel] = before
+                continue
+            }
             val bytes = Files.readAllBytes(worldDir.resolve(rel))
             val contentHash = Hashing.sha256Hex(bytes)
             val prevRef = previous?.files?.get(rel)
@@ -62,14 +89,29 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
         }
 
         val regions = LinkedHashMap<String, RegionManifest>()
-        for (rel in scan.regionFiles) {
-            val data = RegionCodec.read(worldDir.resolve(rel))
+        Parallel.inOrder<String, Pair<RegionData, List<String>>?>(scan.regionFiles, { rel ->
+            val before = previous?.regions?.get(rel)
+            // Its stamp first: if it changes while being read, the next time it is read again.
+            if (synchronized(stamps) { unchanged(rel) } && before != null) {
+                null
+            } else {
+                val data = RegionCodec.read(worldDir.resolve(rel))
+                data to data.entries.map { it.contentHash() }
+            }
+        }) { rel, read ->
+            if (read == null) {
+                val before = previous!!.regions.getValue(rel)
+                chunksTotal += before.chunks.size
+                regions[rel] = before
+                return@inOrder
+            }
+            val (data, hashes) = read
             warnings.addAll(data.warnings.map { "$rel: $it" })
             val prevChunks = previous?.regions?.get(rel)?.chunks
             val chunks = LinkedHashMap<Int, ChunkRef>()
-            for (entry in data.entries) {
+            for ((i, entry) in data.entries.withIndex()) {
                 chunksTotal++
-                val hash = entry.contentHash()
+                val hash = hashes[i]
                 val old = prevChunks?.get(entry.index)
                 if (old != null &&
                     old.ref.hash == hash &&
@@ -112,7 +154,7 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
             bytesWritten = bytesWritten,
             warnings = warnings,
         )
-        return SnapshotResult(manifest, packs, stats)
+        return SnapshotResult(manifest, packs, stats, FileStamps(generation, stamps))
     }
 
     private fun isCompressibleLoose(rel: String, bytes: ByteArray): Boolean {

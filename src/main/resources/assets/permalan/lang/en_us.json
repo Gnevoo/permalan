@@ -773,6 +773,7 @@
   "permalan.handoff.passing.failed": "The game could not be passed to %s. Saving the world to the cloud…",
   "permalan.handoff.use_cloud": "Save to the cloud and leave",
   "permalan.handoff.between": "The world is changing hosts: it goes on in a moment",
+  "permalan.handoff.lost": "%s is gone: the game goes on in a moment",
   "permalan.handoff.moving": "The game goes on with %s",
   "permalan.handoff.moving.status": "Joining as soon as the world is open…",
   "permalan.handoff.opening": "Opening the world: you are the host now…",

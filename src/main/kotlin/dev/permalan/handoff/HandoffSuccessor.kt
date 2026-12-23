@@ -18,6 +18,7 @@ import dev.permalan.join.WorldDownloader
 import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseState
 import dev.permalan.link.Link
 import dev.permalan.replica.ByteIn
 import dev.permalan.replica.ByteOut
@@ -89,6 +90,16 @@ object HandoffSuccessor {
     /** The host has left the world to its successor. False when that is somebody else. */
     fun onSwitch(): Boolean = run?.onSwitch() ?: false
 
+    /** The host is gone and the world is about to go on here. */
+    val takingOver: Boolean get() = run?.takingOver == true
+
+    /** Client thread: the host has disappeared. False when there is nothing here the game could go on from. */
+    fun hostLost(host: String): Boolean = run?.hostLost(host) ?: false
+
+    fun hostIsBack() {
+        run?.hostIsBack()
+    }
+
     /** Client thread, every tick. */
     fun tick(mc: Minecraft) {
         val r = run ?: return
@@ -157,6 +168,10 @@ object HandoffSuccessor {
         private var ready: SuccessorReplica.Ready? = null
         private var mayOpen = false
         private var opened = false
+
+        /** The host has disappeared: see [HostLoss]. */
+        @Volatile
+        private var alone = false
         private val leaseSettled = CountDownLatch(1)
         private val downloadEnded = CountDownLatch(1)
 
@@ -231,6 +246,10 @@ object HandoffSuccessor {
                     stopped
                 }
                 if (late) return world.server.close()
+                if (alone) {
+                    PermaLan.LOG.info("Handoff: the copy is the host's world at its last moment")
+                    return openIfReady()
+                }
                 send(Msg.VERIFIED)
                 PermaLan.LOG.info("Handoff: the copy is the host's world")
                 background("PermaLAN-HandoffLease", ::takeLease)
@@ -264,7 +283,8 @@ object HandoffSuccessor {
             }
             if (late) return r.stop()
             val until = System.nanoTime() + PRELOAD_MILLIS * 1_000_000
-            while (replica?.prepared == false && System.nanoTime() < until && !isStopped()) Thread.sleep(20)
+            while (replica?.prepared == false && !alone && System.nanoTime() < until && !isStopped()) Thread.sleep(20)
+            if (alone) return
             val next = NextHost(self, r.transports())
             send(Msg.READY) { raw(next.encode()) }
         }
@@ -294,6 +314,7 @@ object HandoffSuccessor {
                             return
                         }
                         is AcquireResult.HeldBy -> {
+                            if (alone) return
                             // Not after SWITCH: the host only sends that once it has given up the world for good.
                             if (synchronized(lock) { !mayOpen }) stop("the host took the world back")
                             return
@@ -302,6 +323,82 @@ object HandoffSuccessor {
                     }
                 }
                 if (synchronized(lock) { !mayOpen }) stop("the cloud did not answer")
+            } finally {
+                leaseSettled.countDown()
+            }
+        }
+
+        val takingOver: Boolean get() = alone && !synchronized(lock) { stopped }
+
+        fun hostLost(host: String): Boolean {
+            val r = replica ?: return false
+            synchronized(lock) {
+                if (stopped || opened) return false
+                if (alone) return true
+                if (ready == null && !r.hasPoint) return false
+                alone = true
+            }
+            if (ready == null) r.finishAlone()
+            if (routes == null) background("PermaLAN-HandoffRoutes", ::prepare)
+            background("PermaLAN-HandoffTakeOver") { takeFrom(host) }
+            return true
+        }
+
+        fun hostIsBack() {
+            if (!alone || synchronized(lock) { mayOpen }) return
+            Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(LinkMessages.HOST_IS_BACK).toByteArray())
+            stop(LinkMessages.HOST_IS_BACK)
+        }
+
+        /** Makes sure that the host is gone and takes the world from it. Without the cloud there is no way to know. */
+        private fun takeFrom(host: String) {
+            try {
+                val t0 = System.nanoTime()
+                val manager = LeaseManager(backend ?: return, "worlds/${offer.cloudId}/lease.json", self)
+                val until = t0 + LEASE_MILLIS * 1_000_000
+                var asked = false
+                while (System.nanoTime() < until && !isStopped()) {
+                    val lease = try {
+                        HostLoss.leaseOf(manager.status())
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Handoff: lease not reachable: {}", e.message)
+                        Thread.sleep(500)
+                        continue
+                    }
+                    if (lease == null || lease.holder?.id == self.id) return // the ordinary way was faster
+                    if (lease.holder?.id != host) return stop("${lease.holder?.name} has the world")
+                    if (lease.state == LeaseState.IDLE) return stop("the host has closed the world")
+                    if (!asked) {
+                        if (HostLoss.answers(active, lease.transports) { isStopped() }) return stop("the host still answers")
+                        PermaLan.LOG.info("Handoff: the host does not answer in any way, {} ms", (System.nanoTime() - t0) / 1_000_000)
+                        asked = true
+                    }
+                    // The others look for the world as soon as the lease says that it is here.
+                    if (synchronized(lock) { ready == null } || routes == null) {
+                        Thread.sleep(20)
+                        continue
+                    }
+                    val result = try {
+                        manager.takeOver(host, routes!!.transports(), PermaLan.modsHash(), mcVersionName())
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Handoff: lease not reachable: {}", e.message)
+                        Thread.sleep(500)
+                        continue
+                    }
+                    if (result !is AcquireResult.Acquired) continue
+                    result.lease.head?.let { head = it }
+                    val late = synchronized(lock) {
+                        mayOpen = !stopped
+                        stopped
+                    }
+                    if (late) {
+                        manager.release()
+                        return
+                    }
+                    PermaLan.LOG.info("Handoff: this player owns the world now, {} ms after losing the host", (System.nanoTime() - t0) / 1_000_000)
+                    return openIfReady()
+                }
+                stop("the cloud did not answer")
             } finally {
                 leaseSettled.countDown()
             }
@@ -387,7 +484,7 @@ object HandoffSuccessor {
 
         /** Disconnected from the host. With a finished copy the lease decides; without one the cloud has the world. */
         fun connectionLost() {
-            if (synchronized(lock) { ready == null }) stop("the connection to the host ended")
+            if (alone || synchronized(lock) { ready == null }) stop("the connection to the host ended")
         }
 
         private fun giveUp(cause: Throwable) {

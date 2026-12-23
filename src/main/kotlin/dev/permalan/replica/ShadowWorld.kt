@@ -32,6 +32,9 @@ class ShadowStore(
     val columns = ConcurrentHashMap<ColumnKey, Column>()
     val biomes = ConcurrentHashMap<ColumnKey, ByteArray>()
 
+    /** Block entities that are newer than [columns], by their position. */
+    val blocks = ConcurrentHashMap<ColumnKey, ConcurrentHashMap<String, ByteArray>>()
+
     /** The host's light, where this world has come to another result. */
     val lights = ConcurrentHashMap<ColumnKey, ByteArray>()
 
@@ -84,8 +87,11 @@ class ShadowStore(
             ?: loaded[key]?.let { ChunkNbt.strip(ChunkNbt.fromBytes(ReplicaLog.inflate(it))).second }?.takeIf { !isOld(it) }
         val changed = biomes[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
         val light = lights[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
-        if (rest == null && changed == null && light == null) return own
-        return ChunkNbt.merge(own, rest ?: ChunkNbt.strip(own).second, changed, light)
+        val newer = blocks[key]?.mapValues { ChunkNbt.fromBytes(it.value) }
+        if (rest == null && changed == null && light == null && newer == null) return own
+        val all = rest ?: ChunkNbt.strip(own).second
+        if (newer != null) ChunkNbt.putBlockEntities(all, newer)
+        return ChunkNbt.merge(own, all, changed, light)
     }
 }
 
@@ -129,11 +135,14 @@ class ShadowWorld(
 
     /** Different chunks whose blocks the host has not sent yet. */
     private val answers = HashSet<ColumnKey>()
+
+    /** Chunks changed after the host has last sent their hash. */
+    private val newer = HashSet<ColumnKey>()
     private var lastTick = 0L
     private var lastSave = System.nanoTime()
 
     /** Nothing left to apply or to compare. */
-    val idle: Boolean get() = backlog == 0 && toCheck.isEmpty() && answers.isEmpty()
+    val idle: Boolean get() = backlog == 0 && toCheck.isEmpty() && (alone || answers.isEmpty())
 
     /** Decorations and columns still to be done. */
     val backlog: Int get() = unfinished + waitingOps.size
@@ -154,6 +163,7 @@ class ShadowWorld(
                 }
 
                 override fun full(): List<GenTrace.Segment>? {
+                    if (alone) return null
                     ask(ByteOut().u8(Msg.NEED_GEN).utf(folder).zig(x).zig(z).toByteArray())
                     // Its neighbours cannot start until this one is right, so a worker thread waits here.
                     return try {
@@ -193,6 +203,15 @@ class ShadowWorld(
         active[Spot(full.dimension, full.x, full.z)]?.full?.complete(full.segments)
     }
 
+    @Volatile
+    private var alone = false
+
+    /** Nobody answers any more: what this world has come to by itself has to do. Any thread. */
+    fun alone() {
+        alone = true
+        active.values.forEach { it.full.complete(null) }
+    }
+
     private var marking = false
 
     /** The host has forgotten its worldgen heights at this point of the order, so everything before has to be done. */
@@ -204,6 +223,7 @@ class ShadowWorld(
 
     fun ops(sections: Map<SectionKey, SectionOps>) {
         for ((key, ops) in sections) {
+            newer.add(ColumnKey(key.folder, key.x, key.z))
             waitingOps.getOrPut(ColumnKey(key.folder, key.x, key.z)) { HashMap() }.getOrPut(key.y) { SectionOps() }.putAll(ops)
         }
     }
@@ -219,13 +239,24 @@ class ShadowWorld(
         toCheck.add(key)
     }
 
-    /** A column as the host stored it. */
+    /** Columns with block entities that this world has not stored yet. */
+    private val unsettled = HashSet<ColumnKey>()
+
+    fun block(key: ColumnKey, at: String, value: ByteArray) {
+        store.blocks.getOrPut(key) { ConcurrentHashMap() }[at] = value
+        unsettled.add(key)
+    }
+
+    /** They change all the time, so they are stored when it matters. True when there is something to do for that. */
+    fun settle(): Boolean = toCheck.addAll(unsettled).also { unsettled.clear() }
+
     /** Nothing is left in a column of entities, for example because the only one has gone somewhere else. */
     fun deleted(key: ColumnKey) {
         if (HostRecorder.isChunks(key.folder)) return
         RegionHooks.workers(root)[key.folder]?.let { w -> RegionHooks.direct { RegionHooks.delete(w, ChunkPos(key.x, key.z)) } }
     }
 
+    /** A column as the host stored it. */
     fun column(key: ColumnKey, value: ByteArray) {
         if (!HostRecorder.isChunks(key.folder)) {
             val worker = RegionHooks.workers(root)[key.folder]
@@ -235,6 +266,9 @@ class ShadowWorld(
             return
         }
         val input = ByteIn(value)
+        newer.remove(key)
+        store.blocks.remove(key)
+        unsettled.remove(key)
         store.columns[key] = ShadowStore.Column(input.long8(), input.long8(), ReplicaLog.deflate(input.rest()))
         toCheck.add(key)
         answers.remove(key)
@@ -429,15 +463,22 @@ class ShadowWorld(
         save()
         for (w in RegionHooks.workers(root).values) w.synchronize(false).join()
         var bad = 0
+        var different = 0
         for ((key, column) in store.columns) {
             val mine = store.stored[key]
             if (mine != null && mine.hash == column.hash && mine.light == column.light) {
                 asked.remove(key)
                 continue
             }
+            if (rehearsal && key in newer) continue
             bad++
             if (mine == null) {
                 toCheck.add(key)
+                continue
+            }
+            if (alone) {
+                bad--
+                if (mine.hash != column.hash && key !in newer) different++
                 continue
             }
             if (!rehearsal && asked.merge(key, 1, Int::plus)!! > 3) {
@@ -454,6 +495,7 @@ class ShadowWorld(
             answers.add(key)
         }
         if (bad > 0) PermaLan.LOG.info("Replica: {} of {} chunks to correct", bad, store.columns.size)
+        if (different > 0) PermaLan.LOG.warn("Replica: {} of {} chunks could not be compared to the end", different, store.columns.size)
         return bad
     }
 

@@ -78,6 +78,12 @@ object Msg {
     const val LIGHTS = 14
     const val REHEARSE = 15
 
+    /** What came before belongs together and is all there was at that moment: the world can go on from here. */
+    const val POINT = 16
+
+    /** The cloud has a new copy of the world, and everything in it has been sent before: its head. */
+    const val HEAD = 17
+
     // successor to host
     const val BASE_READY = 32
     const val NEED_GEN = 33

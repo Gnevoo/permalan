@@ -13,6 +13,6 @@ public abstract class SeamlessGameModeMixin {
 
     @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void permalan$alone(CallbackInfo ci) {
-        if (Seamless.isOn()) ci.cancel();
+        if (Seamless.isOn() || dev.permalan.handoff.HostLoss.isCutOff()) ci.cancel();
     }
 }

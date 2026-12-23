@@ -38,6 +38,7 @@ object Between {
     @Volatile
     private var since = 0L
     private var ticks = 0
+    private var notice: Component = Component.empty()
 
     /** Where the player was when they left the old host. */
     private var spot: Spot? = null
@@ -59,7 +60,8 @@ object Between {
         }
     }
 
-    private fun begin() {
+    fun begin(why: Component = Component.translatable("permalan.handoff.between")) {
+        notice = why
         ticks = 0
         since = System.currentTimeMillis()
     }
@@ -76,7 +78,7 @@ object Between {
         }
         if (!isOn) return
         if (mc.level == null || mc.isLocalServer || System.currentTimeMillis() - since > LONGEST_MILLIS) return end()
-        if (ticks++ % NOTICE_TICKS == 0) mc.overlayMessage(Component.translatable("permalan.handoff.between"), false)
+        if (ticks++ % NOTICE_TICKS == 0) mc.overlayMessage(notice, false)
     }
 
     private fun sendSpot(mc: Minecraft, spot: Spot): Boolean {

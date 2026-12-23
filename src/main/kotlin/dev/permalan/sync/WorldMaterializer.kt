@@ -19,13 +19,14 @@ object WorldMaterializer {
             Files.createDirectories(targetDir)
         }
 
-        for ((rel, ref) in manifest.files) {
+        // What the files are is checked here too, blob by blob.
+        Parallel.inOrder(manifest.files.entries, { (rel, ref) ->
             val target = targetDir.resolve(rel)
             target.parent?.let { Files.createDirectories(it) }
             Files.write(target, BlobCodec.decode(ref.enc, source.read(ref)))
-        }
+        }) { _, _ -> }
 
-        for ((rel, region) in manifest.regions) {
+        Parallel.inOrder(manifest.regions.entries, { (rel, region) ->
             val entries = ArrayList<ChunkEntry>()
             for ((index, chunk) in region.chunks) {
                 val blob = BlobCodec.decode(chunk.ref.enc, source.read(chunk.ref))
@@ -45,6 +46,6 @@ object WorldMaterializer {
                 )
             }
             RegionCodec.write(targetDir.resolve(rel), entries)
-        }
+        }) { _, _ -> }
     }
 }

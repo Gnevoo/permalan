@@ -39,13 +39,20 @@ class DropboxBackend(
     refreshToken: String,
     private val apiBase: String = "https://api.dropboxapi.com",
     private val contentBase: String = "https://content.dropboxapi.com",
-    private val http: HttpClient = HttpClient.newHttpClient(),
+    // Several packs at once: with HTTP/2 they would share one connection, and one that stalls would stop them all.
+    private val http: HttpClient = HttpClient.newBuilder()
+        .version(HttpClient.Version.HTTP_1_1)
+        .connectTimeout(java.time.Duration.ofSeconds(20))
+        .build(),
     private val sleeper: (Long) -> Unit = Thread::sleep,
     private val singleUploadLimitBytes: Long = 150L * 1024 * 1024,
     private val chunkSizeBytes: Int = 32 * 1024 * 1024,
 ) : StorageBackend {
 
     override val id: String = "dropbox"
+
+    /** Uploads go one by one: Dropbox refuses changes to one account that come at the same time. */
+    override val downloadParallelism: Int get() = 4
 
     private val apiRoot = apiBase.trimEnd('/')
     private val contentRoot = contentBase.trimEnd('/')

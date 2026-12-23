@@ -38,6 +38,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     private val lock = Any()
     private var changed = IdentityHashMap<LevelChunk, Int2ObjectOpenHashMap<BlockState>>()
     private var columns = LinkedHashMap<ColumnKey, CompoundTag?>()
+    private var recorded = LinkedHashMap<ColumnKey, CompoundTag?>()
 
     /** Replica thread: the columns of entities and the like that have something stored, by folder. */
     private val present = HashMap<String, LongOpenHashSet>()
@@ -110,13 +111,16 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     fun flush() {
         val blocks: Map<LevelChunk, Int2ObjectOpenHashMap<BlockState>>
         val stored: Map<ColumnKey, CompoundTag?>
+        val taken: Map<ColumnKey, CompoundTag?>
         synchronized(lock) {
             blocks = changed
             stored = columns
+            taken = recorded
             changed = IdentityHashMap()
             columns = LinkedHashMap()
+            recorded = LinkedHashMap()
         }
-        if (blocks.isEmpty() && stored.isEmpty()) return
+        if (blocks.isEmpty() && stored.isEmpty() && taken.isEmpty()) return
         post {
             log.nextRound()
             val sections = sections(blocks)
@@ -124,7 +128,49 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
             replica?.ops(sections)
             // After the blocks: a stored chunk may already contain them, and its hash is checked against ours.
             for ((key, tag) in stored) column(key, tag)
+            for ((key, tag) in taken) column(key, tag)
         }
+    }
+
+    /** Server thread: like [flush], with everything that belongs together at this moment. */
+    fun point(at: LiveSaves.Point, stores: List<String>) {
+        flush()
+        post {
+            for ((key, all) in at.blocks) for (tag in all) block(key, tag)
+            file(TIME, WorldFiles.plain(ChunkNbt.toBytes(at.time)))
+            for ((path, tag) in at.players) file(path, WorldFiles.plain(ChunkNbt.toBytes(tag)))
+            if (at.stores) for ((path, value) in files.changes(stores)) file(path, value)
+            replica?.point()
+        }
+    }
+
+    /** Server thread: a column as it is now, which is not being stored. */
+    fun record(key: ColumnKey, tag: CompoundTag?) {
+        synchronized(lock) { recorded[key] = tag }
+    }
+
+    /** Server thread: what [action] would store. */
+    fun recordOnly(action: () -> Unit) = RegionHooks.record({ folder, x, z, tag -> record(ColumnKey(folder, x, z), tag) }, action)
+
+    /** Replica thread: names of the [BLOCK] blobs that are newer than the stored chunk. */
+    private val blocks = HashMap<ColumnKey, HashSet<String>>()
+
+    private fun block(key: ColumnKey, tag: CompoundTag) {
+        val name = "$BLOCK${ChunkNbt.position(tag) ?: return}|$key"
+        blocks.getOrPut(key) { HashSet() }.add(name)
+        val value = ChunkNbt.toBytes(tag)
+        log.blob(name, value)
+        replica?.blob(name, value)
+    }
+
+    private val sentFiles = HashMap<String, Long>()
+
+    /** Replica thread. */
+    private fun file(path: String, value: ByteArray?) {
+        val hash = if (value == null) 0L else hash64(value)
+        if (sentFiles.put(path, hash) == hash) return
+        log.blob(FILE + path, value)
+        replica?.blob(FILE + path, value)
     }
 
     private fun sections(blocks: Map<LevelChunk, Int2ObjectOpenHashMap<BlockState>>): Map<SectionKey, SectionOps> {
@@ -163,6 +209,10 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
             // Unfinished chunks are the successor's own business: nobody has seen them yet.
             if (!ChunkNbt.isFull(tag)) return
             log.stored(key)
+            blocks.remove(key)?.forEach { name ->
+                log.forget(name)
+                replica?.forget(name)
+            }
             HostReplica.columnBlob(ChunkNbt.split(tag))
         } else {
             ChunkNbt.toBytes(tag)
@@ -173,10 +223,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
 
     /** After Minecraft has written its files (each save). */
     fun saved() = post {
-        for ((path, value) in files.changes()) {
-            log.blob(FILE + path, value)
-            replica?.blob(FILE + path, value)
-        }
+        for ((path, value) in files.changes()) file(path, value)
     }
 
     /** Server thread: [save] writes the copy that will be uploaded. Both ends forget the worldgen heights at this point. */
@@ -225,6 +272,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     fun committed(id: Long, head: String) = post {
         checkWatching()
         log.committed(id, head)
+        replica?.committed(head)
     }
 
     /**
@@ -304,6 +352,12 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     companion object {
         /** Prefix of the blobs that are files and not columns. */
         const val FILE = "f|"
+
+        /** Prefix of the block entities that have changed after their chunk was stored: position, then the chunk. */
+        const val BLOCK = "e|"
+
+        /** Not a file of its own: these go into level.dat. */
+        const val TIME = "level.dat#time"
         private const val QUIET_NANOS = 300_000_000L
         private const val COMING_NANOS = 10_000_000_000L
 

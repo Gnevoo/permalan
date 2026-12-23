@@ -42,11 +42,17 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 class S3Backend(
     private val cfg: S3Config,
-    private val http: HttpClient = HttpClient.newHttpClient(),
+    // Several packs at once: with HTTP/2 they would share one connection, and one that stalls would stop them all.
+    private val http: HttpClient = HttpClient.newBuilder()
+        .version(HttpClient.Version.HTTP_1_1)
+        .connectTimeout(java.time.Duration.ofSeconds(20))
+        .build(),
     private val sleeper: (Long) -> Unit = { millis -> Thread.sleep(millis) },
 ) : StorageBackend {
 
     override val id: String = "s3"
+
+    override val uploadParallelism: Int get() = 4
 
     // ---------------------------------------------------------------- StorageBackend
 

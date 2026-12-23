@@ -1,0 +1,241 @@
+package dev.permalan.handoff
+
+import dev.hopline.compat.MessageScreen
+import dev.hopline.compat.leaveWorld
+import dev.hopline.compat.show
+import dev.hopline.join.TransportConnector
+import dev.permalan.PermaLan
+import dev.permalan.client.ActiveJoin
+import dev.permalan.client.HandoffScreen
+import dev.permalan.client.JoinFlow
+import dev.permalan.client.PermaLanClient
+import dev.permalan.cloud.Backends
+import dev.permalan.cloud.StorageSignalStore
+import dev.permalan.join.JoinPlanner
+import dev.permalan.lease.Holder
+import dev.permalan.lease.Lease
+import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseState
+import dev.permalan.lease.LeaseStatus
+import dev.permalan.lease.Transport
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ClientLevel
+import net.minecraft.network.chat.Component
+import net.minecraft.network.chat.contents.TranslatableContents
+
+/**
+ * The host's computer has lost its power, its network or the game, without a word. If the next one has a copy that is
+ * up to date nobody leaves: all stay in the world they see, the next host makes sure that the other one is really gone,
+ * takes the world over and goes on from the last [dev.permalan.replica.Msg.POINT], and the rest follow.
+ *
+ * Client thread, except where it says otherwise.
+ */
+object HostLoss {
+    private const val SILENCE_MILLIS = 2_500L
+
+    /** How long the lost host has to answer when asked in every other way. */
+    const val ANSWER_MILLIS = 4_000L
+    private const val LONGEST_MILLIS = 75_000L
+    private const val POLL_MILLIS = 1_000L
+
+    /** What the game says when a connection just ends. All else is something the host has decided. */
+    private val ACCIDENTS = setOf("disconnect.endOfStream", "disconnect.timeout", "disconnect.genericReason", "disconnect.lost")
+
+    private class Loss(val active: ActiveJoin.Session, val broken: Boolean, var here: Boolean) {
+        val since = System.nanoTime()
+
+        @Volatile var over = false
+        val elapsed: Long get() = (System.nanoTime() - since) / 1_000_000
+    }
+
+    private var lost: Loss? = null
+    private var world: ClientLevel? = null
+
+    /** On the way to whoever has the world now. */
+    private var following = false
+
+    /** The connection of the world the player sees has ended. */
+    @JvmStatic
+    @Volatile
+    var isCutOff = false
+        private set
+
+    private var heardAt = 0L
+    private var ready = false
+    private var tickedAt = 0L
+
+    fun register() {
+        LinkRouter.onHost(LinkMessages.ALIVE) { body ->
+            heardAt = System.nanoTime()
+            ready = body.firstOrNull()?.toInt() == 1
+            lost?.let { if (!isCutOff) back(it) }
+        }
+    }
+
+    private fun back(l: Loss) {
+        PermaLan.LOG.info("Handoff: the host is back after {} ms", l.elapsed)
+        l.over = true
+        lost = null
+        Between.end()
+        HandoffSuccessor.hostIsBack()
+    }
+
+    fun tick(mc: Minecraft) {
+        val now = System.nanoTime()
+        // This game stood still itself, and with it what the host has said meanwhile.
+        if (heardAt != 0L && now - tickedAt > 500_000_000L) heardAt += now - tickedAt
+        tickedAt = now
+        if (mc.level !== world) {
+            world = mc.level
+            lost?.over = true
+            lost = null
+            following = false
+            isCutOff = false
+            heardAt = 0L
+            ready = false
+        }
+        if (mc.level == null || mc.isLocalServer || Seamless.isOn) return
+        val l = lost
+        if (l != null) {
+            if (l.here && !HandoffSuccessor.takingOver) {
+                l.here = false
+                follow(l)
+            }
+            if (l.elapsed > LONGEST_MILLIS && !l.here) giveUp(mc)
+            return
+        }
+        if (FastRejoin.moving || HandoffSuccessor.undecided) return
+        if (isCutOff || following) return giveUp(mc)
+        if (ready && heardAt != 0L && (now - heardAt) / 1_000_000 > SILENCE_MILLIS) begin(broken = false)
+    }
+
+    /** The connection to the host has ended. True to stay in its world. */
+    @JvmStatic
+    fun stays(reason: Component): Boolean {
+        val mc = Minecraft.getInstance()
+        if (mc.level == null || mc.isLocalServer || Seamless.isOn) return false
+        val stays = lost != null || FastRejoin.moving || HandoffSuccessor.undecided ||
+            ready && (reason.contents as? TranslatableContents)?.key in ACCIDENTS && begin(broken = true)
+        if (stays) {
+            PermaLan.LOG.info("Handoff: the connection to the host has ended ({})", reason.string)
+            isCutOff = true
+        }
+        return stays
+    }
+
+    private fun begin(broken: Boolean): Boolean {
+        val active = ActiveJoin.current()?.takeIf { it.role == ActiveJoin.ROLE_GUEST && it.hostId != null } ?: return false
+        val here = HandoffSuccessor.hostLost(active.hostId!!)
+        PermaLan.LOG.warn(
+            "Handoff: the host is gone ({}), {}", if (broken) "the connection has ended" else "no sign of life",
+            if (here) "the world goes on here" else "waiting for the next one",
+        )
+        val l = Loss(active, broken, here)
+        lost = l
+        Between.begin(Component.translatable("permalan.handoff.lost", PeerReporter.status?.host ?: active.worldName))
+        if (!here) follow(l)
+        return true
+    }
+
+    private fun follow(l: Loss) = Thread({
+        try {
+            watch(l)
+        } catch (e: Exception) {
+            PermaLan.LOG.warn("Handoff: cannot find out who has the world", e)
+            onClient(l) { giveUp(it) }
+        }
+    }, "PermaLAN-HostLoss").apply { isDaemon = true }.start()
+
+    /** On its own thread: waits for the world to appear somewhere else. */
+    private fun watch(l: Loss) {
+        val mc = Minecraft.getInstance()
+        val account = PermaLanClient.store.account(l.active.accountId) ?: throw IllegalStateException("no account for this world")
+        val manager = LeaseManager(
+            Backends.forWorld(account, l.active.cloudId), "worlds/${l.active.cloudId}/lease.json",
+            Holder(mc.user.profileId.toString(), l.active.selfName),
+        )
+        while (!l.over) {
+            val lease = try {
+                leaseOf(manager.status())
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Handoff: lease not reachable: {}", e.message)
+                null
+            }
+            val holder = lease?.holder
+            when {
+                lease == null || holder == null -> Unit
+                lease.state == LeaseState.IDLE -> return onClient(l) { giveUp(it) }
+                lease.state != LeaseState.HOSTING || lease.transports.isEmpty() -> Unit
+                holder.id != l.active.hostId -> return onClient(l) { goTo(l, NextHost(holder, lease.transports)) }
+                // Perhaps it was only this player's own connection.
+                l.elapsed > (if (l.broken) ANSWER_MILLIS else 2 * ANSWER_MILLIS) && answers(l.active, lease.transports) { l.over } ->
+                    return onClient(l) { goTo(l, NextHost(holder, lease.transports)) }
+            }
+            Thread.sleep(POLL_MILLIS)
+        }
+    }
+
+    private fun goTo(l: Loss, next: NextHost) {
+        PermaLan.LOG.info("Handoff: the world is with {} after {} ms", next.holder.name, l.elapsed)
+        l.over = true
+        lost = null
+        following = true
+        FastRejoin.follow(next, l.active)
+    }
+
+    private fun onClient(l: Loss, action: (Minecraft) -> Unit) {
+        val mc = Minecraft.getInstance()
+        mc.execute { if (!l.over && lost === l) action(mc) }
+    }
+
+    /** Nobody could go on with it here: as when a host leaves without a next one. */
+    private fun giveUp(mc: Minecraft) {
+        val active = ActiveJoin.current()
+        lost?.over = true
+        lost = null
+        following = false
+        isCutOff = false
+        FastRejoin.cancel()
+        Between.leaving(mc)
+        ActiveJoin.markPrompting()
+        JoinFlow.closeActiveP2p()
+        dev.permalan.compat.KeptJei.leaving()
+        mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.title_lost")))
+        if (active != null) mc.show(HandoffScreen(active, resume = true))
+    }
+
+    fun leaseOf(status: LeaseStatus): Lease? = when (status) {
+        is LeaseStatus.Absent -> null
+        is LeaseStatus.Alive -> status.lease
+        is LeaseStatus.Expired -> status.lease
+        is LeaseStatus.Handoff -> status.lease
+        is LeaseStatus.Idle -> status.lease
+    }
+
+    /** Any thread: whether the host at [transports] still answers, asked in all ways at once. */
+    fun answers(active: ActiveJoin.Session, transports: List<Transport>, cancelled: () -> Boolean): Boolean {
+        val until = System.nanoTime() + ANSWER_MILLIS * 1_000_000
+        val account = PermaLanClient.store.account(active.accountId) ?: return false
+        val answer = CompletableFuture.supplyAsync({
+            val route = TransportConnector.connect(
+                transports = JoinPlanner.supported(transports),
+                store = StorageSignalStore(Backends.forWorld(account, active.cloudId)),
+                roomId = active.cloudId,
+                peerName = active.selfName,
+                isCancelled = { cancelled() || System.nanoTime() > until },
+            )
+            try {
+                route != null && StatusPing.answers(route.host, route.port)
+            } finally {
+                route?.close()
+            }
+        }) { Thread(it, "PermaLAN-HostCheck").apply { isDaemon = true }.start() }
+        return try {
+            answer.get(ANSWER_MILLIS, TimeUnit.MILLISECONDS)
+        } catch (_: Exception) {
+            false
+        }
+    }
+}

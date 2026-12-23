@@ -73,4 +73,7 @@ interface StorageBackend {
 
     /** How many pack uploads may run at the same time. */
     val uploadParallelism: Int get() = 1
+
+    /** How many packs may be downloaded at the same time. */
+    val downloadParallelism: Int get() = uploadParallelism
 }

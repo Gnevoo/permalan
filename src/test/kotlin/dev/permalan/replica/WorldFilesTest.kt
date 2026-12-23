@@ -1,0 +1,112 @@
+package dev.permalan.replica
+
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import net.minecraft.nbt.CompoundTag
+import net.minecraft.nbt.ListTag
+import org.junit.jupiter.api.io.TempDir
+
+class WorldFilesTest {
+    @field:TempDir
+    lateinit var root: Path
+
+    private fun write(path: String, text: String) {
+        val file = root.resolve(path)
+        Files.createDirectories(file.parent)
+        Files.writeString(file, text)
+    }
+
+    @Test
+    fun `changes of some folders leave the others for the next complete look`() {
+        write("level.dat", "a")
+        write("data/raids.dat", "a")
+        write("DIM-1/data/raids.dat", "a")
+        val files = WorldFiles(root) { emptySet() }
+        files.baseline()
+        write("level.dat", "changed")
+        write("data/raids.dat", "changed")
+        Files.delete(root.resolve("DIM-1/data/raids.dat"))
+        write("data/new/map.dat", "x")
+
+        val some = files.changes(listOf("data", "DIM-1/data"))
+        assertEquals(setOf("data/raids.dat", "data/new/map.dat", "DIM-1/data/raids.dat"), some.keys)
+        assertNull(some["DIM-1/data/raids.dat"])
+        assertEquals(setOf("level.dat"), files.changes().keys)
+        assertTrue(files.changes().isEmpty())
+    }
+
+    @Test
+    fun `a missing folder is no change`() {
+        write("level.dat", "a")
+        val files = WorldFiles(root) { emptySet() }
+        files.baseline()
+        assertTrue(files.changes(listOf("pokemon")).isEmpty())
+        write("pokemon/party/1.dat", "p")
+        assertEquals(setOf("pokemon/party/1.dat"), files.changes(listOf("pokemon")).keys)
+    }
+
+    @Test
+    fun `data that would be compressed on the disk arrives as such`() {
+        val target = "playerdata/x.dat"
+        WorldFiles.apply(root, target, WorldFiles.plain("nbt".toByteArray()))
+        assertContentEquals(WorldFiles.plain("nbt".toByteArray()), WorldFiles.pack(Files.readAllBytes(root.resolve(target))))
+    }
+
+    @Test
+    fun `the time goes into level dat and nothing else changes there`() {
+        val level = CompoundTag()
+        val data = CompoundTag()
+        data.putLong("Time", 100)
+        data.putInt("rainTime", 5)
+        data.putString("LevelName", "w")
+        level.put("Data", data)
+        dev.hopline.compat.writeNbtFile(level, root.resolve("level.dat"))
+        val time = CompoundTag()
+        time.putLong("Time", 300)
+        time.putInt("rainTime", 9)
+        time.putLong("DayTime", 7) // this version keeps it somewhere else
+        WorldFiles.putTime(root, WorldFiles.plain(ChunkNbt.toBytes(time)))
+
+        data.putLong("Time", 300)
+        data.putInt("rainTime", 9)
+        assertEquals(level, dev.hopline.compat.readNbtFile(root.resolve("level.dat")))
+    }
+
+    @Test
+    fun `newer block entities take the place of those in the chunk`() {
+        fun entity(x: Int, y: Int, z: Int, value: Int) = CompoundTag().apply {
+            putInt("x", x)
+            putInt("y", y)
+            putInt("z", z)
+            putInt("value", value)
+        }
+        val rest = CompoundTag()
+        rest.put("block_entities", ListTag().apply { add(entity(1, 2, 3, 0)); add(entity(-1, 2, 3, 0)) })
+        ChunkNbt.putBlockEntities(rest, mapOf("1,2,3" to entity(1, 2, 3, 5), "7,-8,9" to entity(7, -8, 9, 6)))
+        val expected = setOf(entity(-1, 2, 3, 0), entity(1, 2, 3, 5), entity(7, -8, 9, 6))
+        assertEquals(expected, (rest.get("block_entities") as ListTag).toSet<Any>())
+
+        val empty = CompoundTag()
+        ChunkNbt.putBlockEntities(empty, mapOf("1,2,3" to entity(1, 2, 3, 5)))
+        assertEquals(1, (empty.get("block_entities") as ListTag).size)
+        assertEquals("7,-8,9", ChunkNbt.position(entity(7, -8, 9, 6)))
+        assertNull(ChunkNbt.position(empty))
+    }
+
+    @Test
+    fun `a forgotten blob is not sent to a new successor`() {
+        val log = ReplicaLog()
+        log.start("head")
+        log.blob("chunk", byteArrayOf(1))
+        log.blob("e|1,2,3|chunk", byteArrayOf(2))
+        log.mark(1)
+        log.blob("e|4,5,6|chunk", byteArrayOf(3))
+        log.forget("e|1,2,3|chunk")
+        assertEquals(listOf("chunk", "e|4,5,6|chunk"), log.since("head")!!.flatMap { it.blobs.keys })
+    }
+}

@@ -28,6 +28,7 @@ public final class RegionHooks {
     private static final Map<Path, Sink> SINKS = new ConcurrentHashMap<>();
     private static final List<WeakReference<IOWorker>> WORKERS = new ArrayList<>();
     private static final ThreadLocal<Boolean> DIRECT = new ThreadLocal<>();
+    private static final ThreadLocal<Recorder> RECORDING = new ThreadLocal<>();
     private static volatile boolean active;
 
     private RegionHooks() {}
@@ -57,6 +58,28 @@ public final class RegionHooks {
         }
     }
 
+    public interface Recorder {
+        void column(String folder, int x, int z, CompoundTag tag);
+    }
+
+    /** What [action] stores on this thread goes to [to] and not to the disk. */
+    public static void record(Recorder to, Runnable action) {
+        RECORDING.set(to);
+        try {
+            action.run();
+        } finally {
+            RECORDING.remove();
+        }
+    }
+
+    /** True when the column was only to be recorded. */
+    public static boolean recorded(Path folder, int x, int z, java.util.function.Supplier<CompoundTag> tag) {
+        Recorder to = active ? RECORDING.get() : null;
+        if (to == null || folder == null) return false;
+        to.column(name(folder), x, z, tag.get());
+        return true;
+    }
+
     /** Takes a column out of the file. */
     public static java.util.concurrent.CompletableFuture<Void> delete(IOWorker worker, net.minecraft.world.level.ChunkPos pos) {
         //? if >=1.21.2 {
@@ -83,7 +106,7 @@ public final class RegionHooks {
     }
 
     public static boolean active() {
-        return active && DIRECT.get() == null;
+        return active && DIRECT.get() == null && RECORDING.get() == null;
     }
 
     /** The live workers of a world by folder, relative to the world and with '/'. */

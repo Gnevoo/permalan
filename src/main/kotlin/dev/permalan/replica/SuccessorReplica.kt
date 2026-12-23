@@ -48,6 +48,22 @@ class SuccessorReplica(
     /** In order. Returns false to be called again later, with nothing after it done before. */
     private val work = ConcurrentLinkedQueue<(ShadowWorld) -> Boolean>()
 
+    /** Link thread: what has come since the last [Msg.POINT]. Without the rest of it, it would be half of something. */
+    private val since = ArrayList<(ShadowWorld) -> Boolean>()
+
+    /** This world can go on without the host: everything up to a [Msg.POINT] is here. */
+    @Volatile
+    var hasPoint = false
+        private set
+
+    /** The host is leaving and waits for all of it to be done. */
+    @Volatile
+    private var direct = false
+
+    /** The host is gone: nothing can be asked any more. */
+    @Volatile
+    private var alone = false
+
     @Volatile
     private var shadow: ShadowWorld? = null
 
@@ -109,13 +125,14 @@ class SuccessorReplica(
     }
 
     private fun decode(message: ByteArray) {
+        if (alone) return
         val input = ByteIn(unzipMessage(message))
         when (val type = input.u8()) {
             Msg.GEN -> decoder.gen(input).let { m -> queue { it.gen(m) } }
             // Not queued: the shadow thread itself may be waiting for the decoration that needs it.
             Msg.GEN_FULL -> decoder.genFull(input).let { shadow?.genFull(it) }
             Msg.OPS -> decoder.ops(input).let { m -> queue { it.ops(m) } }
-            Msg.MARK -> work.add { it.mark() }
+            Msg.MARK -> add { it.mark() }
             Msg.BIOMES -> {
                 val key = ColumnKey.parse(input.utf())
                 val data = input.rest()
@@ -127,6 +144,11 @@ class SuccessorReplica(
                 queue { it.lights(key, data) }
             }
             Msg.REHEARSE -> rehearse = true
+            Msg.POINT -> {
+                hasPoint = true
+                pass()
+            }
+            Msg.HEAD -> Unit
             Msg.DELETED -> input.utf().let { key ->
                 if (key.startsWith(HostRecorder.FILE)) queue { file(key.substring(2), null) }
                 else ColumnKey.parse(key).let { column -> queue { it.deleted(column) } }
@@ -135,6 +157,10 @@ class SuccessorReplica(
                 is BlobResult.NeedFull -> pipe.send(ByteOut().u8(Msg.NEED_BLOB).utf(r.key).toByteArray())
                 is BlobResult.Ok ->
                     if (r.key.startsWith(HostRecorder.FILE)) queue { file(r.key.substring(2), r.value) }
+                    else if (r.key.startsWith(HostRecorder.BLOCK)) {
+                        val (at, column) = r.key.substring(2).split('|', limit = 2)
+                        ColumnKey.parse(column).let { key -> queue { it.block(key, at, r.value) } }
+                    }
                     else ColumnKey.parse(r.key).let { key -> queue { it.column(key, r.value) } }
             }
             else -> events.message(type, input)
@@ -146,15 +172,37 @@ class SuccessorReplica(
         if (path.startsWith("datapacks/")) packsChanged = true
     }
 
-    private fun queue(action: (ShadowWorld) -> Unit) {
-        work.add { action(it); true }
+    private fun queue(action: (ShadowWorld) -> Unit) = add { action(it); true }
+
+    private fun add(action: (ShadowWorld) -> Boolean) {
+        since.add(action)
+        if (!hasPoint || direct) pass()
+    }
+
+    private fun pass() {
+        work.addAll(since)
+        since.clear()
     }
 
     // ---- shadow thread
 
     /** The host is about to leave and will say when to compare ([Msg.REHEARSE]). */
     fun prepare() {
+        direct = true
+        onLink(::pass)
         thread.priority = Thread.NORM_PRIORITY // somebody is waiting now
+    }
+
+    /** The host is gone without a word: goes on from the last moment that is complete here. */
+    fun finishAlone() {
+        thread.priority = Thread.NORM_PRIORITY
+        onLink {
+            alone = true
+            if (since.isNotEmpty()) PermaLan.LOG.info("Replica: {} changes after the last point are left out", since.size)
+            since.clear()
+            shadow?.alone()
+            finish = true
+        }
     }
 
     /** The host has sent its last message. */
@@ -186,6 +234,7 @@ class SuccessorReplica(
             events.opened()
             var leaving = false
             val openedAt = System.nanoTime()
+            var comparedAt = openedAt - COMPARE_NANOS
             var movedAt = openedAt
             while (!stopped) {
                 ShadowServer.failure(minecraft)?.let { throw IllegalStateException("A chunk could not be generated", it) }
@@ -197,10 +246,15 @@ class SuccessorReplica(
                     progress = true
                 }
                 progress = world.step() || progress
-                if (rehearse && !finish && work.isEmpty() && world.idle) {
+                if (rehearse && !finish && work.isEmpty() && world.idle && !world.settle()) {
                     world.verify(rehearsal = true)
                     rehearse = false
                     leaving = true
+                }
+                if (hasPoint && !leaving && !finish && System.nanoTime() - comparedAt > COMPARE_NANOS && work.isEmpty() && world.idle) {
+                    // Now and then, while there is a host to ask about what is different.
+                    world.verify(rehearsal = true)
+                    comparedAt = System.nanoTime()
                 }
                 if (packsChanged) next = null
                 // In a big modpack this takes long. While they all still play nobody waits for it.
@@ -215,7 +269,7 @@ class SuccessorReplica(
                     PermaLan.LOG.info("Replica: the world's data is loaded")
                 }
                 if (leaving && (next != null || packsChanged)) prepared = true
-                if (finish && work.isEmpty() && world.idle && world.verify() == 0) break
+                if (finish && work.isEmpty() && world.idle && !world.settle() && world.verify() == 0) break
                 if (progress || (work.isEmpty() && world.idle)) {
                     movedAt = System.nanoTime()
                 } else if (System.nanoTime() - movedAt > STUCK_NANOS) {
@@ -226,7 +280,9 @@ class SuccessorReplica(
             if (stopped) return
             world.close()
             world = null
+            val time = files.remove(HostRecorder.TIME)
             for ((path, value) in files) WorldFiles.apply(root, path, value)
+            if (time != null) WorldFiles.putTime(root, time)
             val loaded = next ?: server.load { stopped }
             val ready = Ready(server, loaded.refreshed(), loaded.tags)
             next = null
@@ -251,6 +307,7 @@ class SuccessorReplica(
 
     companion object {
         private const val STUCK_NANOS = 60_000_000_000L
+        private const val COMPARE_NANOS = 30_000_000_000L
         private const val EARLY_NANOS = 10_000_000_000L
         private val alive = java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
 

@@ -548,6 +548,11 @@ object HostController {
         currentSession?.active == true || starting
     }
 
+    /** Finds out now whether the world still belongs to this player, instead of with the next sign of life. */
+    fun checkLease() {
+        synchronized(lock) { currentSession }?.checkLease()
+    }
+
     fun isSessionActive(): Boolean = synchronized(lock) {
         currentSession?.active == true
     }

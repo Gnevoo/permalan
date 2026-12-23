@@ -21,6 +21,7 @@ import net.minecraft.nbt.Tag
  */
 object ChunkNbt {
     private const val SECTIONS = "sections"
+    private const val BLOCK_ENTITIES = "block_entities"
     private val OWN = setOf(SECTIONS, "Heightmaps")
     private val LIGHTS = listOf("BlockLight", "SkyLight")
     private val VISIBLE = setOf("DataVersion", "Status", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime", "isLightOn")
@@ -130,6 +131,20 @@ object ChunkNbt {
         return out
     }
 
+    /** Where a block entity is, or null if that is not what [tag] is. */
+    fun position(tag: CompoundTag): String? {
+        val at = listOf("x", "y", "z").map { (tag.get(it) as? NumericTag)?.let(::int) ?: return null }
+        return at.joinToString(",")
+    }
+
+    /** Puts newer block entities in the data of a chunk. */
+    fun putBlockEntities(rest: CompoundTag, newer: Map<String, CompoundTag>) {
+        val all = ListTag()
+        (rest.get(BLOCK_ENTITIES) as? ListTag)?.filterIsInstance<CompoundTag>()?.forEach { if (position(it) !in newer) all.add(it) }
+        all.addAll(newer.values)
+        rest.put(BLOCK_ENTITIES, all)
+    }
+
     fun toBytes(tag: CompoundTag): ByteArray {
         val out = ByteArrayOutputStream(4096)
         DataOutputStream(out).use { NbtIo.write(tag, it) }
@@ -208,7 +223,7 @@ object ChunkNbt {
 
     private fun longs(container: CompoundTag?): LongArray? = (container?.get("data") as? LongArrayTag)?.asLongArray
 
-    private fun keys(tag: CompoundTag): Set<String> =
+    fun keys(tag: CompoundTag): Set<String> =
         //? if >=1.21.5 {
         /*tag.keySet()
         *///?} else {

@@ -56,6 +56,33 @@ class LeaseManagerTest {
     }
 
     @Test
+    fun `takeOver takes a lease that is still alive from the host that has vanished and keeps the head`() {
+        val host = manager(a)
+        assertIs<AcquireResult.Acquired>(acquire(host))
+        assertTrue(host.commitHead("manifests/7.json"))
+        val epoch = storedLease().epoch
+
+        assertIs<AcquireResult.HeldBy>(acquire(manager(b)))
+        val r = manager(b).takeOver(a.id, transports, "mods-hash", "1.21.1")
+        assertIs<AcquireResult.Acquired>(r)
+        assertEquals("manifests/7.json", r.lease.head)
+        assertEquals(epoch + 1, storedLease().epoch)
+        assertEquals(b.id, storedLease().holder?.id)
+        // The old host was only cut off for a while: it must find out and not write over the new one.
+        assertFalse(host.heartbeat())
+        assertFalse(host.commitHead("manifests/8.json"))
+        assertEquals("manifests/7.json", storedLease().head)
+    }
+
+    @Test
+    fun `takeOver does not take the lease from anybody else`() {
+        assertIs<AcquireResult.Acquired>(acquire(manager(c)))
+        val r = manager(b).takeOver(a.id, transports, "mods-hash", "1.21.1")
+        assertIs<AcquireResult.HeldBy>(r)
+        assertEquals(c.id, storedLease().holder?.id)
+    }
+
+    @Test
     fun `claimForStart keeps hostingSinceMillis null and later HOSTING acquire sets it`() {
         val m = manager(a)
         val claim = m.claimForStart("mods-hash", "1.21.1")

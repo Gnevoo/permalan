@@ -102,6 +102,9 @@ class ReplicaLog(private val maxBlocks: Int = 4_000_000, private val keepGenBloc
         epochs.last().blobs[key] = value?.let(::deflate)
     }
 
+    /** Something newer has it. */
+    fun forget(key: String) = epochs.forEach { it.blobs.remove(key) }
+
     fun mark(id: Long) {
         epochs.add(Epoch(id, null))
     }

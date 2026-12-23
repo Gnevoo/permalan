@@ -41,6 +41,12 @@ object LinkMessages {
     /** Guest -> next host, once after joining: [Between.Spot]. */
     const val SPOT = 12
 
+    /** Host -> everybody, twice a second: it is there. 1 if the next host could go on right now. */
+    const val ALIVE = 13
+
+    /** Reason of a [GIVE_UP] after which it may get a new copy at once. */
+    const val HOST_IS_BACK = "the host is back"
+
     fun data(session: Int, fragment: ByteArray): ByteArray =
         ByteOut(fragment.size + 2).u8(DATA).u8(session).raw(fragment).toByteArray()
 

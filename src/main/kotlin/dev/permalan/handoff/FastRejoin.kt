@@ -12,6 +12,9 @@ import dev.permalan.client.PermaLanClient
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageSignalStore
 import dev.permalan.join.JoinPlanner
+import dev.permalan.lease.Holder
+import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseState
 import dev.permalan.lease.Transport
 import dev.permalan.replica.ByteIn
 import java.util.concurrent.CompletableFuture
@@ -27,6 +30,7 @@ import net.minecraft.network.chat.Component
 object FastRejoin {
     private const val PROBE_MILLIS = 250L
     private const val GIVE_UP_MILLIS = 60_000L
+    private const val CHECK_MILLIS = 4_000L
     private val DIRECT = TransportConnector.DIRECT_TRANSPORT_TYPES
 
     @Volatile
@@ -47,6 +51,18 @@ object FastRejoin {
         val active = ActiveJoin.current()?.takeIf { it.role == ActiveJoin.ROLE_GUEST } ?: return
         cancel()
         move = Move(next, active).also { it.openTunnel() }
+    }
+
+    /** On the way to another host, or about to be. */
+    val moving: Boolean get() = move?.let { it.switched || it.leftAt != 0L } == true
+
+    /** Client thread: the world has gone to [next] without a word from the old host. */
+    fun follow(next: NextHost, active: ActiveJoin.Session) {
+        cancel()
+        move = Move(next, active).also {
+            it.openTunnel()
+            it.switched = true
+        }
     }
 
     fun cancel() {
@@ -75,6 +91,8 @@ object FastRejoin {
             } else if (m.waited() > GIVE_UP_MILLIS) {
                 cancel()
                 Between.end()
+            } else if (m.elsewhere) {
+                m.leave(mc, true)
             }
             return m.leftAt != 0L
         }
@@ -85,7 +103,7 @@ object FastRejoin {
             move = null
             return false
         }
-        if (m.elapsed() > GIVE_UP_MILLIS) {
+        if (m.elapsed() > GIVE_UP_MILLIS || m.elsewhere && !m.connecting) {
             PermaLan.LOG.warn("Handoff: {} did not answer, asking the cloud", m.next.holder.name)
             cancel()
             mc.show(HandoffScreen(m.active, resume = true))
@@ -105,6 +123,10 @@ object FastRejoin {
         @Volatile var switched = false
         @Volatile var connecting = false
         @Volatile var leftAt = 0L
+
+        /** The cloud says that the next host does not have the world any more. */
+        @Volatile var elsewhere = false
+            private set
         var searchedSince = 0L
             private set
         @Volatile
@@ -160,6 +182,26 @@ object FastRejoin {
         fun search(mc: Minecraft) {
             searchedSince = System.nanoTime()
             Thread({ ask(mc) }, "PermaLAN-FastRejoin").apply { isDaemon = true }.start()
+            if (!checking) Thread(::check, "PermaLAN-FastRejoinCheck").apply { isDaemon = true }.start()
+            checking = true
+        }
+
+        private var checking = false
+
+        /** Opening the world takes a while, but the next host may also have closed the game or lost its connection. */
+        private fun check() {
+            val account = PermaLanClient.store.account(active.accountId) ?: return
+            val self = Holder(Minecraft.getInstance().user.profileId.toString(), active.selfName)
+            val manager = LeaseManager(Backends.forWorld(account, active.cloudId), "worlds/${active.cloudId}/lease.json", self)
+            while (!closed) {
+                Thread.sleep(CHECK_MILLIS)
+                if (closed) return
+                val lease = runCatching { HostLoss.leaseOf(manager.status()) }.getOrNull() ?: continue
+                if (lease.state != LeaseState.IDLE && lease.startPhase != LeaseManager.PHASE_CLOSING) continue
+                PermaLan.LOG.info("Handoff: {} has closed the world again", next.holder.name)
+                elsewhere = true
+                return
+            }
         }
 
         private fun ask(mc: Minecraft) {
