@@ -29,6 +29,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.Callable
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorCompletionService
@@ -83,6 +84,7 @@ class HostSession(
     private val root = "worlds/$cloudId"
     private val leasePath = "$root/lease.json"
     private val stateFile = cacheDir.resolve("state.json")
+    private val stampsFile = cacheDir.resolve("stamps.json")
     private val stagingDir = cacheDir.resolve("staging")
     private val packsDir = cacheDir.resolve("packs")
     private val outgoingDir = cacheDir.resolve("outgoing")
@@ -159,6 +161,7 @@ class HostSession(
 
         if (!loadPreviousManifest(head)) return false
         committedHead = head
+        stamps = loadStamps(head)
 
         leaseLostEmitted.set(false)
         active = true
@@ -457,28 +460,35 @@ class HostSession(
             try {
                 if (!settleLease()) return HostEvent.Error("Session is not active")
                 Files.createDirectories(stagingDir)
+                val steps = Steps()
+                val prev = previous
+                // The cloud can be asked while this computer copies the world.
+                val nextGeneration = CompletableFuture.supplyAsync({ nextGeneration(prev) }) { Thread(it, "PermaLAN-NextGeneration").apply { isDaemon = true }.start() }
                 val prepareStart = System.nanoTime()
                 prepareStaging(stagingDir, freshSave)
+                steps.done("copying")
                 // The exit copy runs after the server stopped and copies all of it: not a measure of the disk.
                 if (closingProgress == null) recordPrepareMillis((System.nanoTime() - prepareStart) / 1_000_000L)
 
-                val prev = previous
-                val generation = nextGeneration(prev)
+                val generation = nextGeneration.join()
+                steps.done("asking the cloud")
                 if (uploadedGeneration != generation) {
                     uploadedPacks.clear()
                     uploadedGeneration = null
                 }
                 val result = buildSnapshot(prev, generation)
+                steps.done("reading")
                 val stats = result.stats
                 if (prev != null && stats.filesChanged == 0 && stats.chunksChanged == 0) {
                     deleteFiles(result.packs)
-                    stamps = FileStamps(prev.generation, result.stamps.files)
+                    stamps = FileStamps(prev.generation, result.stamps.files).also { committedHead?.let { head -> saveStamps(head, it) } }
                     events(HostEvent.NothingChanged)
                     consecutiveSyncFailures = 0
                     return HostEvent.NothingChanged
                 }
 
-                val (finalManifest, allPacks) = compactPacks(result, generation)
+                val (finalManifest, allPacks) = compactPacks(result, generation, waiting = closingProgress != null)
+                steps.done("tidying")
 
                 val manifestBytes = ManifestJson.toJson(finalManifest).toByteArray(Charsets.UTF_8)
                 val packSizes = allPacks.map { Files.size(it) }
@@ -488,7 +498,9 @@ class HostSession(
                 val progress = UploadProgress(totalBytes, allPacks.size, closingProgress)
 
                 uploadPacks(allPacks, packSizes, progress::reportPackProgress, progress::markPackFinished)
+                steps.done("sending")
                 verifyUploadedPacks(allPacks, packSizes)
+                steps.done("checking")
                 uploadedGeneration = generation
                 for (i in allPacks.indices) {
                     uploadedPacks["$root/packs/${allPacks[i].fileName}"] = packSizes[i]
@@ -504,9 +516,11 @@ class HostSession(
                     return HostEvent.LeaseLost
                 }
 
+                steps.done("closing")
+
                 adoptCommittedHead(manifestPath, finalManifest, allPacks)
-                stamps = result.stamps
-                val uploaded = reportUploaded(generation, stats, packBytes, startNanos, runGc, finalManifest)
+                stamps = result.stamps.also { saveStamps(manifestPath, it) }
+                val uploaded = reportUploaded(generation, stats, packBytes, startNanos, runGc, finalManifest, steps)
                 consecutiveSyncFailures = 0
                 return uploaded
             } catch (e: SyncSkippedException) {
@@ -552,19 +566,20 @@ class HostSession(
     private fun buildSnapshot(prev: Manifest?, generation: Long): SnapshotResult {
         clearDirectory(outgoingDir)
 
-        return SnapshotBuilder(maxPackBytes = backend.maxBlobBytes)
+        return SnapshotBuilder(maxPackBytes = backend.maxBlobBytes, oldPacks = packsDir)
             .build(stagingDir, prev, generation, outgoingDir, known = stamps)
     }
 
     /**
      * Rewrites the live data of sparse local packs into new packs when the compactor finds any.
      * Returns the manifest to upload and every pack to upload; on failure the snapshot is used as is.
+     * While the player is [waiting] to leave it is left for the next copy, unless there is a lot to win.
      */
-    private fun compactPacks(result: SnapshotResult, generation: Long): Pair<Manifest, List<Path>> {
+    private fun compactPacks(result: SnapshotResult, generation: Long, waiting: Boolean): Pair<Manifest, List<Path>> {
         var finalManifest = result.manifest
         val allPacks = ArrayList(result.packs)
         val plan = try {
-            PackCompactor.plan(result.manifest, localPackSizes())
+            PackCompactor.plan(result.manifest, localPackSizes())?.takeIf { !waiting || it.deadBytes > WORTH_WAITING_BYTES }
         } catch (e: Exception) {
             PermaLan.LOG.warn("Pack compaction skipped: {}", e.message ?: e.javaClass.simpleName)
             null
@@ -711,15 +726,17 @@ class HostSession(
         startNanos: Long,
         runGc: Boolean,
         finalManifest: Manifest,
+        steps: Steps,
     ): HostEvent {
         val elapsedMillis = (System.nanoTime() - startNanos) / 1_000_000L
         PermaLan.LOG.info(
-            "Uploaded world {} generation {} ({} chunks, {} bytes) in {} ms",
+            "Uploaded world {} generation {} ({} chunks, {} bytes) in {} ms: {}",
             cloudId,
             generation,
             stats.chunksChanged,
             packBytes,
             elapsedMillis,
+            steps,
         )
         val uploaded = HostEvent.Uploaded(generation, stats.chunksChanged, packBytes, elapsedMillis)
         events(uploaded)
@@ -1350,8 +1367,47 @@ class HostSession(
 
     private data class LocalState(val lastHead: String? = null)
 
+    /** [head]: the copy in the cloud that has the files as they are listed here, size and time. */
+    private class StoredStamps(val head: String? = null, val files: Map<String, List<Long>>? = null)
+
+    /** The first copy of a session need not read again what has not changed since the last one of this computer. */
+    private fun loadStamps(head: String?): FileStamps? = try {
+        val stored = if (Files.isRegularFile(stampsFile)) gson.fromJson(Files.readString(stampsFile), StoredStamps::class.java) else null
+        val manifest = previous
+        if (stored?.files == null || head == null || stored.head != head || manifest == null) null
+        else FileStamps(manifest.generation, stored.files.mapValues { FileStamps.Stamp(it.value[0], it.value[1]) })
+    } catch (e: Exception) {
+        PermaLan.LOG.info("The list of unchanged files cannot be used: {}", e.toString())
+        null
+    }
+
+    private fun saveStamps(head: String, stamps: FileStamps) {
+        try {
+            AtomicFiles.writeAtomic(stampsFile, gson.toJson(StoredStamps(head, stamps.files.mapValues { listOf(it.value.size, it.value.modifiedMillis) })))
+        } catch (e: Exception) {
+            PermaLan.LOG.info("The list of unchanged files could not be saved: {}", e.toString())
+        }
+    }
+
+    /** How long each part of an upload took, for the log. */
+    private class Steps {
+        private var last = System.nanoTime()
+        private val all = ArrayList<String>()
+
+        fun done(what: String) {
+            val now = System.nanoTime()
+            all.add("$what ${(now - last) / 1_000_000}")
+            last = now
+        }
+
+        override fun toString() = all.joinToString(", ")
+    }
+
     companion object {
         private const val PROGRESS_INTERVAL_MS = 500L
+
+        /** So much room in the cloud is worth a longer wait when leaving. */
+        private const val WORTH_WAITING_BYTES = 256L shl 20
         private const val CLOSING_PHASE_INTERVAL_MS = 3_000L
         private const val CLOSING_PHASE_MIN_STEP = 10
         private const val HANDOFF_SYNC_WAIT_SECONDS = 8L

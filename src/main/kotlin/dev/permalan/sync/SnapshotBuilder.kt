@@ -3,6 +3,7 @@ package dev.permalan.sync
 import dev.permalan.DevFlags
 import dev.permalan.sync.region.RegionCodec
 import dev.permalan.sync.region.RegionData
+import dev.permalan.sync.region.SameChunk
 import dev.hopline.util.Hashing
 import java.nio.file.Files
 import java.nio.file.Path
@@ -30,7 +31,8 @@ class FileStamps(val generation: Long, val files: Map<String, Stamp>) {
 
 data class SnapshotResult(val manifest: Manifest, val packs: List<Path>, val stats: SnapshotStats, val stamps: FileStamps)
 
-class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
+/** [oldPacks] has the packs of earlier copies, as far as this computer has them: see [SameChunk]. */
+class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20, private val oldPacks: Path? = null) {
 
     fun build(
         worldDir: Path,
@@ -96,7 +98,7 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
                 null
             } else {
                 val data = RegionCodec.read(worldDir.resolve(rel))
-                data to data.entries.map { it.contentHash() }
+                data to hashes(rel, data, before)
             }
         }) { rel, read ->
             if (read == null) {
@@ -156,6 +158,28 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
         )
         return SnapshotResult(manifest, packs, stats, FileStamps(generation, stamps))
     }
+
+    /** What identifies each chunk. One that is only stored at another time counts as the one the cloud has. */
+    private fun hashes(rel: String, data: RegionData, before: RegionManifest?): List<String> {
+        val store = oldPacks?.let(::LocalPackStore)
+        val comparable = store != null && before != null && rel.substringBeforeLast('/', "").substringAfterLast('/') == "region"
+        return data.entries.map { entry ->
+            val hash = entry.contentHash()
+            val old = before?.chunks?.get(entry.index)
+            if (!comparable || old == null || old.ref.hash == hash || entry.external || old.external || old.compressionType != entry.compressionType) return@map hash
+            if (!hasPack(old.ref.pack)) return@map hash
+            val stored = try {
+                store!!.read(old.ref)
+            } catch (_: Exception) {
+                return@map hash
+            }
+            if (SameChunk.same(stored.copyOfRange(2, stored.size), entry.payload, entry.compressionType)) old.ref.hash else hash
+        }
+    }
+
+    private val packs = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    private fun hasPack(name: String): Boolean = packs.computeIfAbsent(name) { Files.isRegularFile(oldPacks!!.resolve(it)) }
 
     private fun isCompressibleLoose(rel: String, bytes: ByteArray): Boolean {
         if (bytes.size <= 512) return false

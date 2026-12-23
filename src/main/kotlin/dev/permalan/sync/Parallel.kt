@@ -10,7 +10,8 @@ import java.util.concurrent.atomic.AtomicInteger
 /** Work on the files of a world, which are independent of each other: hashing and (de)compressing them takes a core each. */
 internal object Parallel {
     /** Half of the cores: the game goes on meanwhile. */
-    val threads: Int = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 6)
+    val threads: Int = Integer.getInteger("permalan.sync.threads")?.coerceIn(1, 32)
+        ?: (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 6)
 
     /**
      * [use] gets the results of [work] in the order of [items], on this thread. Only a few are ready at the same time,

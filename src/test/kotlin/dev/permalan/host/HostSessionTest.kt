@@ -177,6 +177,46 @@ class HostSessionTest {
     }
 
     @Test
+    fun `the first copy of a session does not read again what has not changed since the last one`() {
+        val worldDir = createTinyWorld(tmp.resolve("world-known"))
+        val cacheDir = tmp.resolve("cache-known")
+        val now = 1_000_000L
+        val backend = LocalFolderBackend(tmp.resolve("cloud-known"), clock = { now })
+        var first = true
+        fun session(check: (HostEvent) -> Unit) {
+            val events = LinkedBlockingQueue<HostEvent>()
+            val s = newSession(backend, alice, cacheDir, worldDir, events) { now }
+            try {
+                assertTrue(s.start())
+                check(if (first) awaitNonProgressEvent(events) else s.syncNow())
+                first = false
+            } finally {
+                s.stop(finalSync = false)
+            }
+        }
+        session { assertEquals(1L, assertIs<HostEvent.Uploaded>(it).generation) }
+
+        // Not something that happens; it tells whether the file is read.
+        val copy = cacheDir.resolve("staging/level.dat")
+        val time = Files.getLastModifiedTime(copy)
+        Files.write(copy, ByteArray(1024))
+        Files.setLastModifiedTime(copy, time)
+        session { assertIs<HostEvent.NothingChanged>(it) }
+
+        Files.write(worldDir.resolve("level.dat"), ByteArray(1030))
+        session { assertEquals(2L, assertIs<HostEvent.Uploaded>(it).generation) }
+
+        // A list that belongs to another copy, or that cannot be read, is not used.
+        Files.write(copy, ByteArray(1030) { 1 })
+        Files.setLastModifiedTime(copy, Files.getLastModifiedTime(worldDir.resolve("level.dat")))
+        val list = cacheDir.resolve("stamps.json")
+        Files.writeString(list, Files.readString(list).replace("manifests/2.json", "manifests/1.json"))
+        session { assertEquals(3L, assertIs<HostEvent.Uploaded>(it).generation) }
+        Files.writeString(list, "{broken")
+        session { assertIs<HostEvent.NothingChanged>(it) }
+    }
+
+    @Test
     fun `skips orphan manifests above the head`() {
         val cloudDir = tmp.resolve("cloud-orphan")
         val worldDir = createTinyWorld(tmp.resolve("world-orphan"))

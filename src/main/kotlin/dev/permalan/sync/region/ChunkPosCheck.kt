@@ -64,7 +64,7 @@ object ChunkPosCheck {
     }
 
     /** Null for compression types we do not understand (4 = LZ4, 127 = custom, ...). */
-    private fun decompress(payload: ByteArray, compressionType: Int): ByteArray? = when (compressionType) {
+    internal fun decompress(payload: ByteArray, compressionType: Int): ByteArray? = when (compressionType) {
         1 -> GZIPInputStream(ByteArrayInputStream(payload)).use { it.readBytes() }
         2 -> InflaterInputStream(ByteArrayInputStream(payload)).use { it.readBytes() }
         3 -> payload

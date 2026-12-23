@@ -103,4 +103,23 @@ class FileStampsTest {
         assertFailsWith<IllegalStateException> { Parallel.inOrder((0 until 50).toList(), { check(it != 20); it }) { i, _ -> seen.add(i) } }
         assertEquals((0 until 20).toList(), seen)
     }
+
+    @Test
+    fun `a chunk that is only stored at another time is not stored again`() {
+        fun chunk(i: Int, time: Long, blocks: Int) = ChunkEntry(i, time.toInt(), 2, false, dev.permalan.sync.region.SameChunkTest.chunk(time, time, blocks))
+        fun save(folder: String, chunks: List<ChunkEntry>) = RegionCodec.write(world.resolve(folder).also(Files::createDirectories).resolve("r.0.0.mca"), chunks)
+        val packs = tmp.resolve("packs")
+        for (f in listOf("region", "entities")) save(f, (0 until 20).map { chunk(it, 100, it) })
+        val first = SnapshotBuilder().build(world, null, 1, packs)
+
+        for (f in listOf("region", "entities")) save(f, (0 until 20).map { chunk(it, 900, if (it == 7) 99 else it) })
+        val again = SnapshotBuilder(oldPacks = packs).build(world, first.manifest, 2, tmp.resolve("packs2"))
+        assertEquals(1 + 20, again.stats.chunksChanged, "one chunk of blocks, and creatures are not looked into")
+        val blocks = again.manifest.regions.getValue("region/r.0.0.mca").chunks
+        for ((i, c) in blocks) assertEquals(if (i == 7) "2-0.pack" else "1-0.pack", c.ref.pack)
+
+        // Without the earlier packs there is nothing to compare with.
+        val alone = SnapshotBuilder(oldPacks = tmp.resolve("nowhere")).build(world, first.manifest, 2, tmp.resolve("packs3"))
+        assertEquals(40, alone.stats.chunksChanged)
+    }
 }
