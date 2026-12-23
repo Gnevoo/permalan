@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.hopline.compat.MessageScreen
 import dev.hopline.compat.playerListOrNull
 import dev.hopline.compat.chatMessage
 import dev.hopline.compat.overlayMessage
@@ -161,7 +162,8 @@ object HostController {
             return
         }
 
-        val p2p = ready?.p2p()
+        val pending = ready?.pending()
+        val p2p = if (pending == null) ready?.p2p() else null
         if (p2p != null) {
             synchronized(lock) {
                 currentP2pHost = p2p.first
@@ -170,7 +172,7 @@ object HostController {
         }
         transports?.start()
         if (ready != null) session.updateTransports(ready.transports())
-        if (p2p == null) startP2pHostAsync(start.mc, start.backend, cloudId, port, session, transports)
+        if (p2p == null) startP2pHostAsync(start.mc, start.backend, cloudId, port, session, transports, pending)
 
         startSessionAsync(
             server, levelId, cloudId, start.mc, start.backend, start.worldName,
@@ -286,6 +288,7 @@ object HostController {
         port: Int?,
         session: HostSession,
         transports: HostTransports?,
+        started: Pair<P2pHost, java.util.concurrent.Future<Transport?>>? = null,
     ) {
         if (port == null) return
         val claimed = synchronized(lock) {
@@ -300,12 +303,13 @@ object HostController {
         Thread({
             try {
                 val p2pStartNanos = System.nanoTime()
-                val stillSame = synchronized(lock) { currentSession === session }
+                val stillSame = started != null || synchronized(lock) { currentSession === session }
                 if (stillSame) {
                     val keyFile = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
-                    val p2pHost = P2pHost(dev.permalan.cloud.StorageSignalStore(backend), cloudId, port, keyFile, useUpnp = true)
+                    val p2pHost = started?.first
+                        ?: P2pHost(dev.permalan.cloud.StorageSignalStore(backend), cloudId, port, keyFile, useUpnp = true)
                     val p2pTransport = try {
-                        p2pHost.start()
+                        if (started != null) started.second.get() else p2pHost.start()
                     } catch (e: Exception) {
                         PermaLan.LOG.warn("Failed to start P2P host: {}", e.message)
                         null
@@ -514,8 +518,9 @@ object HostController {
     class PreparedHost(
         val levelId: String,
         val port: Int,
-        private val p2pHost: P2pHost?,
-        private val p2pTransport: Transport?,
+        private val p2pHost: P2pHost,
+        /** What it offers, once it knows: it takes seconds to find out. Null inside when it does not work here. */
+        val offered: java.util.concurrent.CompletableFuture<Transport?>,
         /** Blocks until nobody else touches the lease for this player. */
         val settled: () -> Unit,
     ) {
@@ -525,17 +530,20 @@ object HostController {
 
         fun start() = direct.start()
 
-        fun transports(): List<Transport> = mergeP2pTransport(direct.current(), p2pTransport)
+        fun transports(): List<Transport> = mergeP2pTransport(direct.current(), offered.getNow(null))
 
         fun adopt(onChange: (List<Transport>) -> Unit): HostTransports {
             this.onChange = onChange
             return direct
         }
 
-        fun p2p(): Pair<P2pHost, Transport>? = if (p2pHost != null && p2pTransport != null) p2pHost to p2pTransport else null
+        fun p2p(): Pair<P2pHost, Transport>? = offered.getNow(null)?.let { p2pHost to it }
+
+        /** The one that is still starting, and its offer. */
+        fun pending(): Pair<P2pHost, java.util.concurrent.Future<Transport?>>? = if (offered.isDone) null else p2pHost to offered
 
         fun stop() {
-            p2pHost?.stop()
+            offered.whenComplete { _, _ -> p2pHost.stop() }
             direct.stop()
         }
     }
@@ -1232,7 +1240,16 @@ object HostController {
             }
             mc.execute {
                 if (mc.level == null) return@execute
-                mc.leaveWorld(LeaseLostScreen(worldName, cloudId))
+                val account = cloudId?.let { PermaLanClient.store.bindingForCloud(it) }?.accountId
+                if (account == null) {
+                    mc.leaveWorld(LeaseLostScreen(worldName, cloudId))
+                    return@execute
+                }
+                // The others play on with somebody else: back to them, now as a guest.
+                PermaLan.LOG.info("Joining the player who has the world now")
+                mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.title_reconnecting")))
+                val session = ActiveJoin.Session(cloudId, account, worldName ?: "", mc.user.name, ActiveJoin.ROLE_GUEST, hostId = mc.user.profileId.toString())
+                mc.show(HandoffScreen(session, resume = true))
             }
         }, "PermaLAN-LeaseLost-Kick").apply { isDaemon = true }.start()
     }

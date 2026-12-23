@@ -35,6 +35,9 @@ import net.minecraft.network.chat.contents.TranslatableContents
 object HostLoss {
     private const val SILENCE_MILLIS = 2_500L
 
+    /** With the connection still open, the host may just be stuck for a moment: less than this is no reason to go on without it. */
+    private const val SURE_MILLIS = 5_000L
+
     /** How long the lost host has to answer when asked in every other way. */
     const val ANSWER_MILLIS = 4_000L
     private const val LONGEST_MILLIS = 75_000L
@@ -62,6 +65,7 @@ object HostLoss {
     var isCutOff = false
         private set
 
+    @Volatile
     private var heardAt = 0L
     private var ready = false
     private var tickedAt = 0L
@@ -75,12 +79,15 @@ object HostLoss {
     }
 
     private fun back(l: Loss) {
+        if (!HandoffSuccessor.hostIsBack()) return // the world is not the host's any more
         PermaLan.LOG.info("Handoff: the host is back after {} ms", l.elapsed)
         l.over = true
         lost = null
         Between.end()
-        HandoffSuccessor.hostIsBack()
     }
+
+    /** Any thread: it has been quiet for too long, or the connection has ended. */
+    val isSure: Boolean get() = isCutOff || (System.nanoTime() - heardAt) / 1_000_000 > SURE_MILLIS
 
     fun tick(mc: Minecraft) {
         val now = System.nanoTime()
@@ -167,7 +174,7 @@ object HostLoss {
             when {
                 lease == null || holder == null -> Unit
                 lease.state == LeaseState.IDLE -> return onClient(l) { giveUp(it) }
-                lease.state != LeaseState.HOSTING || lease.transports.isEmpty() -> Unit
+                lease.state != LeaseState.HOSTING -> Unit
                 holder.id != l.active.hostId -> return onClient(l) { goTo(l, NextHost(holder, lease.transports)) }
                 // Perhaps it was only this player's own connection.
                 l.elapsed > (if (l.broken) ANSWER_MILLIS else 2 * ANSWER_MILLIS) && answers(l.active, lease.transports) { l.over } ->

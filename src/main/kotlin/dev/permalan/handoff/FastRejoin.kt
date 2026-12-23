@@ -31,6 +31,7 @@ object FastRejoin {
     private const val PROBE_MILLIS = 250L
     private const val GIVE_UP_MILLIS = 60_000L
     private const val CHECK_MILLIS = 4_000L
+    private const val QUICK_CHECK_MILLIS = 1_000L
     private val DIRECT = TransportConnector.DIRECT_TRANSPORT_TYPES
 
     @Volatile
@@ -119,7 +120,7 @@ object FastRejoin {
         return false
     }
 
-    class Move(val next: NextHost, val active: ActiveJoin.Session) {
+    class Move(@Volatile var next: NextHost, val active: ActiveJoin.Session) {
         @Volatile var switched = false
         @Volatile var connecting = false
         @Volatile var leftAt = 0L
@@ -194,9 +195,18 @@ object FastRejoin {
             val self = Holder(Minecraft.getInstance().user.profileId.toString(), active.selfName)
             val manager = LeaseManager(Backends.forWorld(account, active.cloudId), "worlds/${active.cloudId}/lease.json", self)
             while (!closed) {
-                Thread.sleep(CHECK_MILLIS)
+                Thread.sleep(if (next.transports.all { it.type in DIRECT }) QUICK_CHECK_MILLIS else CHECK_MILLIS)
                 if (closed) return
                 val lease = runCatching { HostLoss.leaseOf(manager.status()) }.getOrNull() ?: continue
+                if (lease.state == LeaseState.HOSTING && lease.holder?.id == next.holder.id && lease.startPhase != LeaseManager.PHASE_CLOSING) {
+                    // It has opened the world before it knew all the ways to it.
+                    val known = next.transports.map { it.type }
+                    if (tunnel == null && lease.transports.any { it.type !in known }) {
+                        next = NextHost(lease.holder, lease.transports)
+                        openTunnel()
+                    }
+                    continue
+                }
                 if (lease.state != LeaseState.IDLE && lease.startPhase != LeaseManager.PHASE_CLOSING) continue
                 PermaLan.LOG.info("Handoff: {} has closed the world again", next.holder.name)
                 elsewhere = true
@@ -205,8 +215,8 @@ object FastRejoin {
         }
 
         private fun ask(mc: Minecraft) {
-            val direct = TransportConnector.allowed(next.transports).filter { it.type in DIRECT }
             while (!closed) {
+                val direct = TransportConnector.allowed(next.transports).filter { it.type in DIRECT }
                 val round = System.nanoTime()
                 val answers = direct.mapNotNull { address(it) }
                     .map { (host, port) -> CompletableFuture.supplyAsync { if (StatusPing.answers(host, port)) host to port else null } }

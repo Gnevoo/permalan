@@ -19,6 +19,7 @@ import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseState
+import dev.permalan.lease.Transport
 import dev.permalan.link.Link
 import dev.permalan.replica.ByteIn
 import dev.permalan.replica.ByteOut
@@ -96,9 +97,8 @@ object HandoffSuccessor {
     /** Client thread: the host has disappeared. False when there is nothing here the game could go on from. */
     fun hostLost(host: String): Boolean = run?.hostLost(host) ?: false
 
-    fun hostIsBack() {
-        run?.hostIsBack()
-    }
+    /** False when it is too late for the host. */
+    fun hostIsBack(): Boolean = run?.hostIsBack() ?: true
 
     /** Client thread, every tick. */
     fun tick(mc: Minecraft) {
@@ -267,13 +267,18 @@ object HandoffSuccessor {
             val port = GamePort.free()
             val key = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
             val p2p = P2pHost(StorageSignalStore(backend), offer.cloudId, port, key, useUpnp = true)
-            val offered = try {
-                p2p.start()
-            } catch (e: Exception) {
-                PermaLan.LOG.warn("Handoff: no P2P route: {}", e.message)
-                null
+            val offered = CompletableFuture<Transport?>()
+            background("PermaLAN-HandoffP2p") {
+                offered.complete(
+                    try {
+                        p2p.start()
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Handoff: no P2P route: {}", e.message)
+                        null
+                    },
+                )
             }
-            val r = HostController.PreparedHost(levelId, port, p2p.takeIf { offered != null }, offered) {
+            val r = HostController.PreparedHost(levelId, port, p2p, offered) {
                 leaseSettled.await(LEASE_MILLIS, TimeUnit.MILLISECONDS)
             }
             r.start()
@@ -282,6 +287,8 @@ object HandoffSuccessor {
                 stopped
             }
             if (late) return r.stop()
+            // Nobody waits for it when the host is gone: this player can go on alone, and the others follow.
+            while (!offered.isDone && !alone && !isStopped()) Thread.sleep(20)
             val until = System.nanoTime() + PRELOAD_MILLIS * 1_000_000
             while (replica?.prepared == false && !alone && System.nanoTime() < until && !isStopped()) Thread.sleep(20)
             if (alone) return
@@ -344,10 +351,12 @@ object HandoffSuccessor {
             return true
         }
 
-        fun hostIsBack() {
-            if (!alone || synchronized(lock) { mayOpen }) return
+        fun hostIsBack(): Boolean {
+            if (synchronized(lock) { mayOpen }) return false
+            if (!alone) return true
             Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(LinkMessages.HOST_IS_BACK).toByteArray())
             stop(LinkMessages.HOST_IS_BACK)
+            return true
         }
 
         /** Makes sure that the host is gone and takes the world from it. Without the cloud there is no way to know. */
@@ -374,7 +383,7 @@ object HandoffSuccessor {
                         asked = true
                     }
                     // The others look for the world as soon as the lease says that it is here.
-                    if (synchronized(lock) { ready == null } || routes == null) {
+                    if (synchronized(lock) { ready == null } || routes == null || !HostLoss.isSure) {
                         Thread.sleep(20)
                         continue
                     }
