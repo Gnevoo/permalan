@@ -30,6 +30,18 @@ public abstract class IntegratedServerMixin {
         }
     }
 
+    //? if <1.21.11 {
+    /**
+     * While the player is still in the old host's world, their connection there is not one to this server. ModernFix
+     * keeps it paused until the player is in, and a paused server with a connection does not look after any new one.
+     */
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "tickServer", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;getConnection()Lnet/minecraft/client/multiplayer/ClientPacketListener;"))
+    private net.minecraft.client.multiplayer.ClientPacketListener permalan$notHere(net.minecraft.client.Minecraft mc,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<net.minecraft.client.multiplayer.ClientPacketListener> connection) {
+        return dev.permalan.handoff.Seamless.getOpensOwn() ? null : connection.call(mc);
+    }
+    //?}
+
     /**
      * Vanilla LAN forces the published game mode on everyone who joins. In a permanent world the
      * host rotates, so players keep their own saved mode, as on a dedicated server; new players get
