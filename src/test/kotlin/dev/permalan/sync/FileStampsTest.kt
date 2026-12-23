@@ -66,6 +66,24 @@ class FileStampsTest {
         assertEquals(second.manifest.files, third.manifest.files)
     }
 
+    /** Of a disk that only knows whole seconds, so that a slow computer does not spoil the test. */
+    private fun justNow() = FileTime.fromMillis((System.currentTimeMillis() / 1000 + 1) * 1000)
+
+    @Test
+    fun `a file that is written twice in the same moment is read again`() {
+        val file = world.resolve("region/r.0.0.mca")
+        val time = justNow()
+        region("r.0.0.mca", 1)
+        Files.setLastModifiedTime(file, time)
+        val packs = tmp.resolve("packs")
+        val first = SnapshotBuilder().build(world, null, 1, packs)
+        region("r.0.0.mca", 2)
+        Files.setLastModifiedTime(file, time)
+        val second = SnapshotBuilder().build(world, first.manifest, 2, packs, known = first.stamps)
+        assertEquals(40, second.stats.chunksChanged)
+        assertSameWorld(materialized(second.manifest, packs, "second"))
+    }
+
     @Test
     fun `what is known of another copy is not used`() {
         region("r.0.0.mca", 1)

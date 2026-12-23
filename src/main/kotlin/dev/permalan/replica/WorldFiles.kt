@@ -1,5 +1,6 @@
 package dev.permalan.replica
 
+import dev.permalan.util.FileTimes
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.IOException
@@ -16,7 +17,8 @@ import java.util.zip.GZIPOutputStream
  * travel uncompressed, or a small change in them would look like a completely new file.
  */
 class WorldFiles(private val root: Path, private val regionFolders: () -> Set<String>) {
-    private data class Stamp(val size: Long, val modified: Long)
+    /** [sure]: whatever is written from now on gets another time. */
+    private data class Stamp(val size: Long, val modified: Long, val sure: Boolean = true)
 
     private var known: Map<String, Stamp> = emptyMap()
 
@@ -26,6 +28,9 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
     /** Takes the files as they are now for already sent. */
     fun baseline() {
         known = list()
+        for ((path, stamp) in known) if (!stamp.sure) {
+            runCatching { pack(Files.readAllBytes(root.resolve(path))).contentHashCode() }.onSuccess { sent[path] = it }
+        }
     }
 
     /** The files that have changed since the last call; null for those that are gone. Only in [folders], if given. */
@@ -35,7 +40,8 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
         val out = LinkedHashMap<String, ByteArray?>()
         val seen = HashMap(now)
         for ((path, stamp) in now) {
-            if (known[path] == stamp) continue
+            val before = known[path]
+            if (before == stamp && (stamp.sure || !inside(path))) continue
             val content = try {
                 val written = Files.readAllBytes(root.resolve(path))
                 pack(written).takeUnless { isCut(path, written, it) && System.currentTimeMillis() - stamp.modified < WRITING_MILLIS }
@@ -43,12 +49,14 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
                 null // locked, or gone in the meantime
             }
             if (content == null) { // next time
-                val before = known[path]
                 if (before == null) seen.remove(path) else seen[path] = before
                 continue
             }
+            val hash = content.contentHashCode()
+            // Only read again to be sure.
+            if (before != null && !before.sure && sent[path] == hash) continue
             out[path] = content
-            sent[path] = content.contentHashCode()
+            sent[path] = hash
         }
         for (path in known.keys) if (path !in now) out[path] = null
         known = seen
@@ -58,7 +66,7 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
     /** The files that have other contents than at the last [changes]. */
     fun writtenSince(): List<String> = list().filter { (path, stamp) ->
         val before = known[path]
-        if (before == stamp) return@filter false
+        if (before == stamp && stamp.sure) return@filter false
         val hash = sent[path] ?: return@filter before?.size != stamp.size
         runCatching { pack(Files.readAllBytes(root.resolve(path))).contentHashCode() }.getOrNull() != hash
     }.keys.toList()
@@ -75,7 +83,7 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
                 val name = file.fileName.toString()
                 // Leftovers of Minecraft's own write-then-rename.
                 val temporary = name == "session.lock" || name.endsWith(".tmp") || TEMPORARY.matches(name)
-                if (!temporary) out[root.relativize(file).toString().replace('\\', '/')] = Stamp(attrs.size(), attrs.lastModifiedTime().toMillis())
+                if (!temporary) out[root.relativize(file).toString().replace('\\', '/')] = Stamp(attrs.size(), attrs.lastModifiedTime().toMillis(), FileTimes.isSure(attrs.lastModifiedTime()))
                 return FileVisitResult.CONTINUE
             }
 

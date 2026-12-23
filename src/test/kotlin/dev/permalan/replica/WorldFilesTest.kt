@@ -41,6 +41,25 @@ class WorldFilesTest {
     }
 
     @Test
+    fun `a file that is written twice in the same moment is sent twice`() {
+        // Of a disk that only knows whole seconds, so that a slow computer does not spoil the test.
+        val time = java.nio.file.attribute.FileTime.fromMillis((System.currentTimeMillis() / 1000 + 1) * 1000)
+        fun writeNow(text: String) {
+            write("level.dat", text)
+            Files.setLastModifiedTime(root.resolve("level.dat"), time)
+        }
+        val files = WorldFiles(root) { emptySet() }
+        writeNow("a")
+        files.baseline()
+        assertTrue(files.changes().isEmpty())
+        for (text in listOf("b", "c")) {
+            writeNow(text)
+            assertEquals(setOf("level.dat"), files.changes().keys, text)
+            assertTrue(files.changes().isEmpty(), text)
+        }
+    }
+
+    @Test
     fun `half of a file is never sent`() {
         val whole = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(ByteArray(5_000) { i -> (i * 31).toByte() }) } }.toByteArray()
         val map = root.resolve("data/map_1.dat")

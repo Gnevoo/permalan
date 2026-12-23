@@ -4,6 +4,7 @@ import dev.permalan.DevFlags
 import dev.permalan.sync.region.RegionCodec
 import dev.permalan.sync.region.RegionData
 import dev.permalan.sync.region.SameChunk
+import dev.permalan.util.FileTimes
 import dev.hopline.util.Hashing
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,10 +24,6 @@ data class SnapshotStats(
  */
 class FileStamps(val generation: Long, val files: Map<String, Stamp>) {
     data class Stamp(val size: Long, val modifiedMillis: Long)
-
-    companion object {
-        fun of(file: Path) = Stamp(Files.size(file), Files.getLastModifiedTime(file).toMillis())
-    }
 }
 
 data class SnapshotResult(val manifest: Manifest, val packs: List<Path>, val stats: SnapshotStats, val stamps: FileStamps)
@@ -50,8 +47,10 @@ class SnapshotBuilder(
         val same = known?.takeIf { previous != null && it.generation == previous.generation }
         val stamps = HashMap<String, FileStamps.Stamp>()
         fun unchanged(rel: String): Boolean {
-            val stamp = FileStamps.of(worldDir.resolve(rel))
-            stamps[rel] = stamp
+            val file = worldDir.resolve(rel)
+            val time = Files.getLastModifiedTime(file)
+            val stamp = FileStamps.Stamp(Files.size(file), time.toMillis())
+            if (FileTimes.isSure(time)) stamps[rel] = stamp
             return same != null && same.files[rel] == stamp
         }
         val scan = WorldScanner.scan(worldDir)
