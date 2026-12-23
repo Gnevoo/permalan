@@ -138,7 +138,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     /** Server thread: like [flush], with everything that belongs together at this moment. */
     fun point(at: LiveSaves.Point, stores: List<String>) {
         flush()
-        val written = if (at.stores) BackgroundSaves.pending() else null
+        val written = if (at.stores) BackgroundSaves.pending(server) else null
         post {
             for ((key, all) in at.blocks) for (tag in all) block(key, tag)
             file(TIME, WorldFiles.plain(ChunkNbt.toBytes(at.time)))
@@ -228,7 +228,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
 
     /** After Minecraft has written its files (each save). */
     fun saved() {
-        val written = BackgroundSaves.pending()
+        val written = BackgroundSaves.pending(server)
         post {
             written?.join()
             for ((path, value) in files.changes()) file(path, value)
@@ -271,9 +271,8 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
             coming.isEmpty() && (!foreign || now - maxOf(lastStored, from) > QUIET_NANOS) || now - end > 0
         }
         if (coming.isNotEmpty()) throw WireException("${coming.size} chunks are still being stored by another mod")
-        // Written in the background otherwise.
-        //? if >=1.21.2
-        //for (level in server.allLevels) level.dataStorage.saveAndJoin()
+        BackgroundSaves.saveData(server)
+        BackgroundSaves.pending(server)?.join()
         // Chunks are turned into data on the storage threads, in order: when this answers, they all have been.
         for (w in RegionHooks.workers(root).values) RegionHooks.direct { w.loadAsync(ChunkPos(0, 0)) }.join()
         checkWatching()

@@ -60,8 +60,8 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
 
     private fun relative(path: Path): String = base.relativize(path.toAbsolutePath().normalize()).toString().replace('\\', '/')
 
-    /** Where mods and the game keep what belongs to a whole dimension, and Cobblemon the Pokémon. */
-    val stores: List<String> = server.allLevels.map { relative(storage.getDimensionPath(it.dimension()).resolve("data")) } +
+    /** Where mods and the game keep what belongs to a whole dimension or world, and Cobblemon the Pokémon. */
+    val stores: List<String> = (server.allLevels.map { relative(storage.getDimensionPath(it.dimension()).resolve("data")) } + "data").distinct() +
         if (CobblemonStores.present) CobblemonStores.FOLDERS else emptyList()
 
     /** The files are being copied for the cloud. */
@@ -163,14 +163,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     private fun stores(): Boolean {
         val t0 = System.nanoTime()
         if (t0 < storesAt || copying) return false
-        guarded {
-            for (level in server.allLevels) {
-                //? if >=1.21.2 {
-                /*level.dataStorage.scheduleSave()
-                *///?} else
-                level.dataStorage.save()
-            }
-        }
+        guarded { BackgroundSaves.saveData(server) }
         ModStores.save(server, all = false)
         val took = (System.nanoTime() - t0) * STORES_SHARE
         storesAt = if (took < SELDOM_NANOS) 0L else t0 + took

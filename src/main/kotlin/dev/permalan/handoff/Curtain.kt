@@ -131,7 +131,10 @@ object Curtain {
         }
         if (picture == null) return
         val screen = mc.currentScreen
-        if (millisSince(since) > LONGEST_MILLIS || !hides(screen)) return drop()
+        if (millisSince(since) > LONGEST_MILLIS || !hides(screen)) {
+            PermaLan.LOG.info("Handoff: the picture of the game went after {} ms, before the world was there: {}", millisSince(since), screen?.javaClass?.name)
+            return drop()
+        }
         if (mc.level == null || mc.player == null || screen != null) return
         if (arrivedAt == 0L) arrivedAt = System.nanoTime()
         drawnTicks = if (drawn(mc)) drawnTicks + 1 else 0

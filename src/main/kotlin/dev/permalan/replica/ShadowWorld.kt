@@ -469,7 +469,8 @@ class ShadowWorld(
         cursor.set(chunk.pos.minBlockX + x, y, chunk.pos.minBlockZ + z)
         val light = level.chunkSource.lightEngine
         if (empty != section.hasOnlyAir()) light.updateSectionStatus(cursor, section.hasOnlyAir())
-        chunk.skyLightSources.update(chunk, x, y, z)
+        @Suppress("USELESS_CAST") // ScalableLux keeps none
+        (chunk.skyLightSources as net.minecraft.world.level.lighting.ChunkSkyLightSources?)?.update(chunk, x, y, z)
         light.checkBlock(cursor.immutable())
     }
 

@@ -5,7 +5,6 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
-import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.attribute.BasicFileAttributes
@@ -37,13 +36,19 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
         val seen = HashMap(now)
         for ((path, stamp) in now) {
             if (known[path] == stamp) continue
-            try {
-                out[path] = pack(Files.readAllBytes(root.resolve(path))).also { sent[path] = it.contentHashCode() }
-            } catch (_: NoSuchFileException) {
-                seen.remove(path)
+            val content = try {
+                val written = Files.readAllBytes(root.resolve(path))
+                pack(written).takeUnless { isCut(path, written, it) && System.currentTimeMillis() - stamp.modified < WRITING_MILLIS }
             } catch (_: IOException) {
-                seen.remove(path) // locked or being written: next time
+                null // locked, or gone in the meantime
             }
+            if (content == null) { // next time
+                val before = known[path]
+                if (before == null) seen.remove(path) else seen[path] = before
+                continue
+            }
+            out[path] = content
+            sent[path] = content.contentHashCode()
         }
         for (path in known.keys) if (path !in now) out[path] = null
         known = seen
@@ -80,11 +85,25 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
     }
 
     companion object {
+        /** A file without its end that nobody has touched for longer is simply like that. */
+        private const val WRITING_MILLIS = 5_000L
+
+        /** Somebody is writing it: the next host must not get half of a file. */
+        private fun isCut(path: String, written: ByteArray, packed: ByteArray): Boolean = when {
+            written.isEmpty() -> true
+            isGzip(written) -> packed[0].toInt() == 0
+            path.endsWith(".json") -> written.lastOrNull { it !in WHITE }?.toInt()?.toChar() !in listOf('}', ']', '"')
+            else -> false
+        }
+
+        private val WHITE = " \t\r\n".encodeToByteArray().toSet()
+
+        private fun isGzip(content: ByteArray) = content.size > 2 && content[0] == 0x1f.toByte() && content[1] == 0x8b.toByte()
+
         private val TEMPORARY = Regex("level\\d+\\.dat|[0-9a-f-]{36}-\\d+\\.dat")
 
         fun pack(content: ByteArray): ByteArray {
-            val gzip = content.size > 2 && content[0] == 0x1f.toByte() && content[1] == 0x8b.toByte()
-            val plain = if (gzip) runCatching { GZIPInputStream(ByteArrayInputStream(content)).use { it.readBytes() } }.getOrNull() else null
+            val plain = if (isGzip(content)) runCatching { GZIPInputStream(ByteArrayInputStream(content)).use { it.readBytes() } }.getOrNull() else null
             return if (plain == null) byteArrayOf(0) + content else byteArrayOf(1) + plain
         }
 

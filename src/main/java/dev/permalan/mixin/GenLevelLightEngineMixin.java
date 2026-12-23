@@ -8,7 +8,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(LevelLightEngine.class)
+/** After Starlight, ScalableLux and Moonrise, which replace the method: on equal terms the game would not start. */
+@Mixin(value = LevelLightEngine.class, priority = 1500)
 public abstract class GenLevelLightEngineMixin {
     @Inject(method = "getRawBrightness", at = @At("RETURN"), cancellable = true)
     private void permalan$light(BlockPos pos, int darken, CallbackInfoReturnable<Integer> cir) {

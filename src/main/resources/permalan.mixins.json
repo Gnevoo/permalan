@@ -7,7 +7,6 @@
     "ChangedBlockEntityMixin",
     "CrossedColumnMixin",
     "ChunkMapAccessor",
-    "LightMarkerMixin",
     "ServerChunkCacheAccessor",
     "GenChunkGeneratorMixin",
     "GenLevelChunkSectionMixin",

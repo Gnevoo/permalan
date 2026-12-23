@@ -25,15 +25,19 @@ object Light {
         //? if >=1.20.2 {
         return engine.waitForPendingTasks(0, 0)
         //?} else {
-        /*// A marker comes before the light of its own round is spread, so the second one is behind all that was waiting.
-        val first = LightMarker()
-        engine.setLightEnabled(first, false)
-        return first.reached.thenCompose {
-            val second = LightMarker()
-            engine.setLightEnabled(second, false)
-            engine.tryScheduleUpdate()
-            second.reached
-        }
+        /*return CompletableFuture.runAsync({}) { BEHIND_ALL.invoke(engine, 0, 0, LAST, it) }.also { engine.tryScheduleUpdate() }
         *///?}
     }
+
+    //? if <1.20.2 {
+    /*// What later versions have as waitForPendingTasks. Found by its form: its names differ, and mods like Starlight keep it.
+    private val BEHIND_ALL: java.lang.reflect.Method =
+        net.minecraft.server.level.ThreadedLevelLightEngine::class.java.declaredMethods.first { m ->
+            m.parameterCount == 4 && m.parameterTypes[0] == Int::class.java && m.parameterTypes[1] == Int::class.java &&
+                m.parameterTypes[2].isEnum && m.parameterTypes[3] == Runnable::class.java
+        }.apply { isAccessible = true }
+
+    // After the light of the same round has spread.
+    private val LAST: Any = BEHIND_ALL.parameterTypes[2].enumConstants.last()
+    *///?}
 }

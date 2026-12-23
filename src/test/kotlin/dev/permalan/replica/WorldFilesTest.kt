@@ -41,6 +41,32 @@ class WorldFilesTest {
     }
 
     @Test
+    fun `half of a file is never sent`() {
+        val whole = java.io.ByteArrayOutputStream().also { o -> java.util.zip.GZIPOutputStream(o).use { it.write(ByteArray(5_000) { i -> (i * 31).toByte() }) } }.toByteArray()
+        val map = root.resolve("data/map_1.dat")
+        write("data/map_1.dat", "")
+        write("stats/a.json", "{\"stats\":{")
+        val files = WorldFiles(root) { emptySet() }
+        assertTrue(files.changes().isEmpty())
+        Files.write(map, whole.copyOf(whole.size / 2))
+        assertTrue(files.changes().isEmpty())
+        Files.write(map, whole)
+        write("stats/a.json", "{\"stats\":{}}\n")
+        val sent = files.changes()
+        assertEquals(setOf("data/map_1.dat", "stats/a.json"), sent.keys)
+        assertEquals(5_001, sent["data/map_1.dat"]!!.size)
+        // Cut again, and gone before it was whole: what was sent has to go too.
+        Files.write(map, whole.copyOf(40))
+        assertTrue(files.changes().isEmpty())
+        Files.delete(map)
+        assertEquals(mapOf<String, ByteArray?>("data/map_1.dat" to null), files.changes())
+        // Nobody is writing this one any more.
+        Files.write(map, whole.copyOf(40))
+        Files.setLastModifiedTime(map, java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - 60_000))
+        assertEquals(41, files.changes()["data/map_1.dat"]!!.size)
+    }
+
+    @Test
     fun `what is written after the last look is found, but not the same again`() {
         val root = java.nio.file.Files.createTempDirectory("late")
         val data = java.nio.file.Files.createDirectories(root.resolve("data"))

@@ -843,12 +843,8 @@ object HostController {
                 // final upload (which waits for this sync's lock) copies them afterwards.
                 val stopping = { helpers.let { it == null || it.server !== server || it.stopping } }
                 val chunks = dev.permalan.replica.RegionHooks.workers(worldDir).values.map { it.synchronize(false) }
-                //? if >=1.21.2 {
-                /*val data = server.allLevels.map { (it.dataStorage as dev.permalan.mixin.SavedDataWritesAccessor).`permalan$pending`() }
-                *///?} else
-                val data = emptyList<java.util.concurrent.CompletableFuture<*>>()
-                val others = listOfNotNull(dev.permalan.replica.BackgroundSaves.pending())
-                val written = chunks.isNotEmpty() && WorldSettle.awaitWritten(chunks + data + others, stopping)
+                val data = listOfNotNull(dev.permalan.replica.BackgroundSaves.pending(server))
+                val written = chunks.isNotEmpty() && WorldSettle.awaitWritten(chunks + data, stopping)
                 WorldSettle(
                     lastWrite = { WorldSettle.scan(worldDir) },
                     // Minecraft has said that it is done: a moment is enough to notice somebody else who writes there.

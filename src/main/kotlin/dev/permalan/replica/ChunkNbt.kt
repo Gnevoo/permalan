@@ -24,7 +24,8 @@ object ChunkNbt {
     private const val BLOCK_ENTITIES = "block_entities"
     private val OWN = setOf(SECTIONS, "Heightmaps")
     private val LIGHTS = listOf("BlockLight", "SkyLight")
-    private val VISIBLE = setOf("DataVersion", "Status", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime", "isLightOn")
+    private val VISIBLE = setOf("DataVersion", "Status", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime", "isLightOn",
+        "starlight.light_version") // without it Starlight computes all the light again
 
     /**
      * [sections]: section height -> hash of its blocks. [biomes]: hash of all the biomes of the chunk.
