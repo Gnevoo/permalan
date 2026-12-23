@@ -11,6 +11,7 @@ import dev.permalan.lease.Holder
 import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.Transport
+import dev.permalan.mods.ModCheck
 import dev.permalan.sync.LocalPackStore
 import dev.permalan.sync.Manifest
 import dev.permalan.sync.ManifestJson
@@ -201,16 +202,16 @@ class HostSession(
         val localNested = PermaLan.nestedModIds()
         val nestedToWrite = localNested.filter { id -> modList.any { it.substringBefore('@') == id } }.toSet()
         val blocked = try {
+            val ignoredRead = java.util.concurrent.CompletableFuture.supplyAsync { ModCheck.ignoredByWorld(backend, cloudId) }
             val existing = backend.readSmall(modsPath)
+            val ignored = ignoredRead.join()
             var blocking = false
             if (existing != null) {
                 val cloudMods = ModList.fromJson(existing.bytes)
-                val hidden = ModList.nestedFromJson(existing.bytes) + localNested +
-                    ModList.clientFromJson(existing.bytes) + PermaLan.clientOnlyModIds()
-                val diff = ModList.diff(
-                    cloudMods.filter { it.substringBefore('@') !in hidden },
-                    modList.filter { it.substringBefore('@') !in hidden },
-                )
+                // The same filter as the check before opening: never stop here for something it let through.
+                val hidden = ModList.nestedFromJson(existing.bytes) + ModList.clientFromJson(existing.bytes) +
+                    PermaLan.neverComparedModIds() + ignored
+                val diff = ModList.diff(ModCheck.comparable(cloudMods, hidden), ModCheck.comparable(modList, hidden))
                 if (diff.blocking) {
                     events(HostEvent.ModsMismatch(diff))
                     active = false
@@ -225,7 +226,7 @@ class HostSession(
                 }
             }
             if (!blocking) {
-                val res = backend.writeIfMatch(modsPath, ModList.toJson(modList, nestedToWrite, PermaLan.detectedClientOnlyModIds()), existing?.etag)
+                val res = backend.writeIfMatch(modsPath, ModList.toJson(modList, nestedToWrite, PermaLan.detectedIgnorableModIds(), ignored), existing?.etag)
                 if (res is CasResult.Conflict) {
                     PermaLan.LOG.warn("Conflict writing {} for {}: {}", modsPath, cloudId, res.currentEtag)
                 }

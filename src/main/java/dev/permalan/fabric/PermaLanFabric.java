@@ -1,5 +1,11 @@
 package dev.permalan.fabric;
 
+import dev.permalan.mods.InstalledMod;
+import net.fabricmc.loader.api.ModContainer;
+import net.fabricmc.loader.api.metadata.CustomValue;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import dev.permalan.PermaLan;
 
 import dev.permalan.client.PermaLanClient;
@@ -24,6 +30,9 @@ public class PermaLanFabric implements ClientModInitializer {
             .filter(mod -> mod.getMetadata().getEnvironment() == ModEnvironment.CLIENT)
             .map(mod -> mod.getMetadata().getId())
             .collect(java.util.stream.Collectors.toSet());
+        PermaLan.installedModsProvider = () -> FabricLoader.getInstance().getAllMods().stream()
+            .map(mod -> new InstalledMod(mod.getMetadata().getId(), mod.getMetadata().getName(), rootsOf(mod), declaresLibrary(mod)))
+            .toList();
         PermaLan.nestedModIdsProvider = () -> FabricLoader.getInstance().getAllMods().stream()
             .filter(mod -> mod.getContainingMod().isPresent())
             .map(mod -> mod.getMetadata().getId())
@@ -67,5 +76,30 @@ public class PermaLanFabric implements ClientModInitializer {
                     }))
             )
         );
+    }
+
+    /** The mod's own files plus those of the mods bundled in it (some mods are only a wrapper). */
+    private static List<Path> rootsOf(ModContainer mod) {
+        List<Path> roots = new ArrayList<>(mod.getRootPaths());
+        for (ModContainer inner : mod.getContainedMods()) roots.addAll(rootsOf(inner));
+        return roots;
+    }
+
+    /** Mod Menu's "library" badge, in its current and its old form. */
+    private static boolean declaresLibrary(ModContainer mod) {
+        try {
+            CustomValue legacy = mod.getMetadata().getCustomValue("modmenu:api");
+            if (legacy != null && legacy.getType() == CustomValue.CvType.BOOLEAN && legacy.getAsBoolean()) return true;
+            CustomValue menu = mod.getMetadata().getCustomValue("modmenu");
+            if (menu == null || menu.getType() != CustomValue.CvType.OBJECT) return false;
+            CustomValue badges = menu.getAsObject().get("badges");
+            if (badges == null || badges.getType() != CustomValue.CvType.ARRAY) return false;
+            for (CustomValue badge : badges.getAsArray()) {
+                if (badge.getType() == CustomValue.CvType.STRING && badge.getAsString().equals("library")) return true;
+            }
+            return false;
+        } catch (RuntimeException e) {
+            return false;
+        }
     }
 }

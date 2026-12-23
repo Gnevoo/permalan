@@ -138,5 +138,36 @@ class HostSessionModsTest {
         } finally {
             s3.stop(finalSync = false)
         }
+
+        // 4. The world has a library this host lacks, and the loader changed: hosting starts, nothing is reported
+        backend.writeIfMatch(
+            modsPath,
+            ModList.toJson(listOf("a@1", "b@2", "c@1", "architectury@13", "forge@47.4.32")),
+            backend.readSmall(modsPath)!!.etag,
+        )
+        val events4 = LinkedBlockingQueue<HostEvent>()
+        val s4 = newSession(backend, cacheDir, worldDir, events4, listOf("a@1", "b@2", "c@1", "forge@47.3.0")) { now }
+        try {
+            assertTrue(s4.start())
+            Thread.sleep(300)
+            assertTrue(events4.none { it is HostEvent.ModsMismatch })
+        } finally {
+            s4.stop(finalSync = false)
+        }
+
+        // 5. The world's settings ignore b: a host without it may open the world, and mods.json says so
+        dev.permalan.world.WorldSettingsStore.write(
+            backend, cloudId, dev.permalan.world.WorldSettings(ignoredMods = listOf("b")), null,
+        )
+        val events5 = LinkedBlockingQueue<HostEvent>()
+        val s5 = newSession(backend, cacheDir, worldDir, events5, listOf("a@1", "c@1")) { now }
+        try {
+            assertTrue(s5.start())
+            Thread.sleep(300)
+            assertTrue(events5.none { it is HostEvent.ModsMismatch })
+            assertTrue(String(backend.readSmall(modsPath)!!.bytes).contains("\"ignored\":[\"b\"]"))
+        } finally {
+            s5.stop(finalSync = false)
+        }
     }
 }

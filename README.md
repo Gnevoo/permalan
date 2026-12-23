@@ -18,9 +18,9 @@ Running a Minecraft server for a few friends usually means renting a host, forwa
 
 ## PermaLAN and Hopline
 
-Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. Since 1.3.3, Hopline comes inside the PermaLAN jar: you don't need to install it separately. If you also have Hopline in your `mods` folder there is no conflict: only one is loaded, the one in `mods`, so keep it up to date or remove it.
+Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. PermaLAN needs Hopline installed next to it, like Fabric Language Kotlin / Kotlin for Forge: install PermaLAN + Hopline (+ the Kotlin mod for your loader). Without Hopline the loader shows its missing-dependency screen.
 
-**Upgrading from 1.2.x:** replace the PermaLAN jar, nothing else to install. Everything 1.2.x saved is kept and read in place: accounts, worlds and their bindings, backups, cloud data, and `permalan1:` invites already in the server list. Guest passwords are copied to `hopline/keys` on first launch, so keep the old `permalan/` folder. Everyone in the group should update to 1.3.0 or newer: older versions can't use the new US relay.
+**Upgrading:** install Hopline next to PermaLAN — Hopline is required (only 1.3.3 and 1.3.4 had it inside the jar). Everything 1.2.x saved is kept and read in place: accounts, worlds and their bindings, backups, cloud data, and `permalan1:` invites already in the server list. Guest passwords are copied to `hopline/keys` on first launch, so keep the old `permalan/` folder. Everyone in the group should update to 1.3.0 or newer: older versions can't use the new US relay.
 
 ## Screenshots
 
@@ -54,7 +54,7 @@ Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](htt
 - 🪪 **Stable player identities.** Each player keeps one identity per world: the host's own data is never given to the next host, and offline/cracked accounts keep their inventory.
 - 🔐 **Optional player passwords.** Per world, off by default and recommended when the world allows non-premium accounts.
 - 🎨 **Skins and player heads.** Skins are synced between players, and the Tab list shows player heads.
-- 🧩 **Mod check.** Before joining, the guest's mod list is compared with the world's.
+- 🧩 **Mod check.** Before joining or opening the world, your mods are compared with the world's; libraries and client-side mods don't count, and you can choose others to ignore.
 - 🖼️ **Server appearance.** Give your world a custom two-line MOTD with colors and its own server-list icon.
 - ⚙️ **World settings.** Stored with the world in the cloud and managed by the current host: online/offline mode, whitelist, difficulty, default game mode, PvP, commands for players, upload interval and preferred hosts.
 - ⚠️ **Mod warnings on the title screen.** See [Compatibility notes](#compatibility-notes).
@@ -96,14 +96,14 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 ## Requirements
 
 - **Minecraft Java Edition** 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
-- **Fabric** (with Fabric API and Fabric Language Kotlin, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge) or **Forge** 1.20.1 (with Kotlin for Forge 4.13 or newer)
+- **Fabric** (Fabric API, Fabric Language Kotlin and Hopline, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge and Hopline) or **Forge** 1.20.1 (with Kotlin for Forge 4.13 or newer and Hopline)
 - **Java 17** for 1.20.1, **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
 - Every player needs the mod
 - A Dropbox account, a Google Drive account (through a Google Apps Script bridge) or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
 
 ## Getting started
 
-1. **Install PermaLAN** on every player's game: download the jar for your loader from [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) or [Releases](https://github.com/Gnevoo/permalan/releases) and put it in the `mods` folder, with the Kotlin mod for your loader (and Fabric API on Fabric).
+1. **Install PermaLAN and Hopline** on every player's game: download the jars for your loader from [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) or [Releases](https://github.com/Gnevoo/permalan/releases) (and [Hopline](https://github.com/Gnevoo/hopline)) and put them in the `mods` folder.
 2. **Open a singleplayer world to LAN** (Singleplayer → Open to LAN).
 3. **Accept "Make permanent"** when asked.
 4. **Pick your cloud** — Dropbox, Google Drive or S3/R2 — and connect your account.
@@ -123,9 +123,10 @@ A guest tries these paths in order and uses the first one that works:
 
 ## Compatibility notes
 
-- **Mod check.** Before a guest joins, their mod list is compared with the world's.
+- **Mod check.** Before someone joins or opens the world, their mods are compared with the world's. Libraries (Fabric API, Kotlin, Architectury…), mods bundled inside others and client-side mods (minimaps, shaders, HUD…) never have to match. A difference you accept with **Continue anyway** is not asked again.
+- **Ignored mods.** In **World settings → Game → Ignored mods**, whoever runs the world chooses which other mods are not checked. The ones marked **⚠ Changes the world** add blocks, items, creatures or terrain: if someone opens the world without them, those things are deleted forever, so PermaLAN asks you to confirm.
 - **Mods you do not need.** It also warns about other mods that open the world to players — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** and **Essential** — because they are unnecessary with PermaLAN.
-- **Simple Voice Chat.** Works on every connection path. When the host has it, voice travels inside the encrypted P2P session (direct or relay), and over UPnP its UDP port is opened too. Install it on the host and on every guest who wants voice.
+- **Simple Voice Chat and Plasmo Voice.** Work on every connection path. When the host has one of them, voice travels inside the encrypted P2P session (direct or relay), and over UPnP its UDP port is opened too. Install it on the host and on every guest who wants voice.
 - **Distant Horizons.** LOD cache files are not uploaded to the cloud.
 - **Menu mods** that replace the Singleplayer/Multiplayer screens (e.g. **Dreams Menu**) work: permanent worlds stay out of Singleplayer, invites stay masked, and joining goes through PermaLAN.
 

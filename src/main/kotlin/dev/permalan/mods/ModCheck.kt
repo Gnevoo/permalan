@@ -4,13 +4,20 @@ import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.host.ModChange
+import dev.permalan.host.ModDiff
 import dev.permalan.host.ModList
+import dev.permalan.world.WorldSettingsStore
 import net.minecraft.network.chat.Component
 import java.io.IOException
 
 sealed class ModVerdict {
     object Ok : ModVerdict()
-    data class Warn(val title: Component, val lines: List<Component>) : ModVerdict()
+    data class Warn(
+        val title: Component,
+        val lines: List<Component>,
+        /** One key per difference, to not ask again about the ones the player already accepted. */
+        val differences: Set<String> = emptySet(),
+    ) : ModVerdict()
     data class Block(
         val title: Component,
         val lines: List<Component>,
@@ -21,14 +28,17 @@ sealed class ModVerdict {
 data class CloudMods(val mods: List<String>, val nested: Set<String>, val client: Set<String> = emptySet())
 
 object ModCheck {
-    private val DROPPED_IDS = setOf("java", "minecraft", "fabricloader", "mixinextras", "neoforge")
-    private val KEPT_FABRIC_IDS = setOf("fabric-api", "fabric-language-kotlin")
+    /** The platform and our own mods: their versions never have to match between players. */
+    private val PLATFORM_IDS = setOf(
+        "java", "minecraft", "fabricloader", "quilt_loader", "forge", "neoforge", "mixinextras",
+        PermaLan.MOD_ID, "hopline", "hopline_steam",
+    )
 
-    fun normalize(list: List<String>): List<String> = list.filter { entry ->
+    /** What is worth comparing: no platform, no Fabric API modules, no libraries, nothing in [hidden]. */
+    fun comparable(list: List<String>, hidden: Set<String> = emptySet()): List<String> = list.filter { entry ->
         val id = entry.substringBefore('@')
-        if (id in DROPPED_IDS) return@filter false
-        if (id.startsWith("fabric-") && id !in KEPT_FABRIC_IDS) return@filter false
-        true
+        id !in hidden && id !in PLATFORM_IDS && id !in PermaLan.TECHNICAL_MODS &&
+            !id.startsWith("fabric-") && !id.startsWith("fabric_") && !id.startsWith("quilt_")
     }
 
     private data class Prefetch(val at: Long, val future: java.util.concurrent.CompletableFuture<CloudMods?>)
@@ -65,6 +75,14 @@ object ModCheck {
             null
         }
 
+    /** The mods this world's settings say not to compare. Unreadable settings ignore nothing. */
+    fun ignoredByWorld(backend: StorageBackend, cloudId: String): Set<String> = try {
+        WorldSettingsStore.read(backend, cloudId).first.ignoredMods.toSet()
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Could not read the world's ignored mods: {}", e.toString())
+        emptySet()
+    }
+
     fun removeFromCloud(backend: StorageBackend, cloudId: String, ids: Set<String>) {
         val path = "worlds/$cloudId/mods.json"
         repeat(3) {
@@ -80,8 +98,8 @@ object ModCheck {
 
     fun forJoin(cloud: List<String>?, local: List<String>, hidden: Set<String> = emptySet()): ModVerdict {
         if (cloud == null) return ModVerdict.Ok
-        val cloudNorm = normalize(cloud.filter { it.substringBefore('@') !in hidden })
-        val localNorm = normalize(local.filter { it.substringBefore('@') !in hidden })
+        val cloudNorm = comparable(cloud, hidden)
+        val localNorm = comparable(local, hidden)
         val diff = ModList.diff(cloudNorm, localNorm)
         if (diff.missing.isNotEmpty()) {
             val cloudMap = parse(cloudNorm)
@@ -102,6 +120,7 @@ object ModCheck {
                     Component.translatable("permalan.mods.warn.changed", joined),
                     Component.translatable("permalan.mods.warn.changed_hint"),
                 ),
+                differences = differenceKeys(diff),
             )
         }
         return ModVerdict.Ok
@@ -109,8 +128,8 @@ object ModCheck {
 
     fun forHost(cloud: List<String>?, local: List<String>, hidden: Set<String> = emptySet()): ModVerdict {
         if (cloud == null) return ModVerdict.Ok
-        val cloudNorm = normalize(cloud.filter { it.substringBefore('@') !in hidden })
-        val localNorm = normalize(local.filter { it.substringBefore('@') !in hidden })
+        val cloudNorm = comparable(cloud, hidden)
+        val localNorm = comparable(local, hidden)
         val diff = ModList.diff(cloudNorm, localNorm)
         if (diff.missing.isNotEmpty()) {
             val cloudMap = parse(cloudNorm)
@@ -120,6 +139,7 @@ object ModCheck {
                 listOf(
                     Component.translatable("permalan.mods.host_block.missing", joined),
                     Component.translatable("permalan.mods.host_block.hint"),
+                    Component.translatable("permalan.mods.ignore_hint"),
                 ),
                 diff.missing,
             )
@@ -137,8 +157,12 @@ object ModCheck {
             lines.add(Component.translatable("permalan.mods.warn.extra_hint"))
         }
         if (lines.isEmpty()) return ModVerdict.Ok
-        return ModVerdict.Warn(Component.translatable("permalan.mods.warn.title"), lines)
+        lines.add(Component.translatable("permalan.mods.ignore_hint"))
+        return ModVerdict.Warn(Component.translatable("permalan.mods.warn.title"), lines, differenceKeys(diff))
     }
+
+    private fun differenceKeys(diff: ModDiff): Set<String> =
+        diff.changed.map { "${it.id}@${it.cloudVersion}>${it.localVersion}" }.toSet() + diff.extra.map { "+$it" }
 
     private fun formatEntry(id: String, version: String): String =
         if (version.isEmpty()) id else "$id $version"

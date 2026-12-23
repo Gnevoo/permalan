@@ -17,6 +17,7 @@ import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
 import dev.permalan.mods.ModCheck
+import dev.permalan.mods.AcceptedMods
 import dev.permalan.mods.ModVerdict
 import dev.permalan.client.ui.ModMismatchScreen
 import dev.permalan.client.ui.RemoveModsConfirmScreen
@@ -570,12 +571,21 @@ object JoinFlow {
         onBeforeConfirm: () -> Unit = {},
     ): Set<String>? {
         val cloud = ModCheck.readCloud(backend, cloudId)
-        // Client-only mods (minimaps, shaders, HUD…) never need to match, either way (B56).
-        val hidden = (cloud?.nested ?: emptySet()) + (cloud?.client ?: emptySet()) +
-            PermaLan.nestedModIds() + PermaLan.clientOnlyModIds()
+        // Client-only mods (minimaps, shaders, HUD…), libraries and bundled mods never need to match, either way.
+        val hidden = (cloud?.nested ?: emptySet()) + (cloud?.client ?: emptySet()) + PermaLan.neverComparedModIds()
         val local = PermaLan.worldModList()
-        val verdict = if (forHost) ModCheck.forHost(cloud?.mods, local, hidden) else ModCheck.forJoin(cloud?.mods, local, hidden)
+        fun check(hidden: Set<String>) =
+            if (forHost) ModCheck.forHost(cloud?.mods, local, hidden) else ModCheck.forJoin(cloud?.mods, local, hidden)
+        // The settings are one more request: read only when something differs.
+        val verdict = check(hidden).let { first ->
+            if (first is ModVerdict.Ok) first else check(hidden + ModCheck.ignoredByWorld(backend, cloudId))
+        }
         if (verdict is ModVerdict.Ok) return emptySet()
+        val accepted = AcceptedMods(mc.gameDirectory.toPath().resolve("permalan").resolve("accepted-mods.json"))
+        if (verdict is ModVerdict.Warn && accepted.covers(cloudId, forHost, verdict.differences)) {
+            PermaLan.LOG.info("Mod check: the same {} difference(s) were already accepted", verdict.differences.size)
+            return emptySet()
+        }
         PermaLan.LOG.info("Mod check ({}): {}", if (forHost) "host" else "join", verdict.javaClass.simpleName)
         onBeforeConfirm()
         val removable = if (forHost && verdict is ModVerdict.Block) verdict.missingIds.toSet() else emptySet()
@@ -628,7 +638,10 @@ object JoinFlow {
             }
             when (r) {
                 null -> Unit
-                1 -> return emptySet()
+                1 -> {
+                    if (verdict is ModVerdict.Warn) accepted.add(cloudId, forHost, verdict.differences)
+                    return emptySet()
+                }
                 2 -> return removable
                 else -> {
                     onFailure(

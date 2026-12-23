@@ -126,4 +126,13 @@ class ModListTest {
         assertEquals(emptySet(), ModList.clientFromJson("not json".toByteArray()))
         assertFalse(String(ModList.toJson(listOf("a@1")), Charsets.UTF_8).contains("client"))
     }
+
+    @Test
+    fun `ignored mods reach older versions through the client field and are told apart by new ones`() {
+        val bytes = ModList.toJson(listOf("create@6", "waystones@1"), client = setOf("sodium"), ignored = setOf("waystones", "sodium"))
+        val json = String(bytes, Charsets.UTF_8)
+        assertTrue(json.contains(""""client":["sodium","waystones"]"""), json)
+        // No longer ignored in the settings = compared again at once, whatever the last host wrote.
+        assertEquals(setOf("sodium"), ModList.clientFromJson(bytes))
+    }
 }

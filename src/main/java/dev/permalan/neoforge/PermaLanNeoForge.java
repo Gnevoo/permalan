@@ -34,6 +34,21 @@ public class PermaLanNeoForge {
             })
             .map(mod -> mod.getModId())
             .collect(java.util.stream.Collectors.toSet());
+        PermaLan.installedModsProvider = () -> ModList.get().getMods().stream()
+            .map(mod -> new dev.permalan.mods.InstalledMod(mod.getModId(), mod.getDisplayName(),
+                java.util.List.of(mod.getOwningFile().getFile().getFilePath()), false))
+            .toList();
+        // Mods bundled inside another mod's jar come and go with it: only the outer mod is compared.
+        PermaLan.nestedModIdsProvider = () -> ModList.get().getMods().stream()
+            .filter(mod -> {
+                try {
+                    return mod.getOwningFile().getFile().getDiscoveryAttributes().parent() != null;
+                } catch (RuntimeException e) {
+                    return false;
+                }
+            })
+            .map(mod -> mod.getModId())
+            .collect(java.util.stream.Collectors.toSet());
         PermaLan.versionProvider = () -> ModList.get().getModContainerById(PermaLan.MOD_ID)
             .map(c -> c.getModInfo().getVersion().toString()).orElse(null);
         PermaLan.INSTANCE.init("neoforge");

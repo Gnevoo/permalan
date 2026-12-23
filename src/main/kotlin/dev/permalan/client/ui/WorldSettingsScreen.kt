@@ -470,6 +470,19 @@ class WorldSettingsScreen(
         commandsBtn.active = canEdit
         rows.add(listOf(Cell(commandsBtn, 1)))
 
+        // Read-only players may look too: it explains why a mod is or isn't asked for.
+        val ignoredModsBtn = Button.builder(
+            Component.translatable("permalan.settings.ignored_mods.button", draft.ignoredMods.size),
+        ) {
+            Minecraft.getInstance().show(
+                IgnoredModsScreen(this, backend, cloudId, draft.ignoredMods, canEdit) { ids ->
+                    draft = draft.copy(ignoredMods = WorldSettingsStore.normalizeModIds(ids))
+                },
+            )
+        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+        ignoredModsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.ignored_mods.tooltip")))
+        rows.add(listOf(Cell(ignoredModsBtn, 1)))
+
         return SettingsTab("permalan.settings.tab.game", 1, rows, topOffset)
     }
 
