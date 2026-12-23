@@ -3,8 +3,10 @@ package dev.permalan.host
 import dev.permalan.cloud.LocalFolderBackend
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.join.WorldDownloader
+import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseJson
+import dev.permalan.lease.LeaseManager
 import dev.permalan.sync.StagingMirror
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
@@ -51,12 +53,13 @@ class HostSessionFaultTest {
         cacheDir: Path,
         worldDir: Path,
         events: LinkedBlockingQueue<HostEvent>,
+        self: Holder = alice,
     ): HostSession {
         val now = 1_000_000L
         return HostSession(
             backend = backend,
             cloudId = cloudId,
-            self = alice,
+            self = self,
             modsHash = "mods-hash",
             mcVersion = "1.21.1",
             cacheDir = cacheDir,
@@ -168,6 +171,47 @@ class HostSessionFaultTest {
         } finally {
             session.stop(finalSync = false)
         }
+    }
+
+    @Test
+    fun `a host that comes back in the middle of an upload does not touch what the next one has uploaded`() {
+        val local = LocalFolderBackend(tmp.resolve("cloud-e"), clock = { 1_000_000L })
+        val worldDir = createTinyWorld(tmp.resolve("world-e"), seed = 5)
+        val bobsWorld = tmp.resolve("saves/bob-e")
+        val bob = Holder("id-bob", "Bob")
+        val bobsEvents = LinkedBlockingQueue<HostEvent>()
+        var bobs: HostSession? = null
+        // Alice's computer stands still right before her second copy goes up. Bob takes over and uploads his.
+        val slow = object : StorageBackend by local {
+            override fun upload(path: String, file: Path, onProgress: (Long) -> Unit) {
+                if (bobs == null && path.startsWith("worlds/$cloudId/packs/2-")) {
+                    val head = assertNotNull(leaseHead(local))
+                    WorldDownloader(local, cloudId, tmp.resolve("cache-bob")).download(head, bobsWorld) { _, _ -> }
+                    val lease = LeaseManager(local, "worlds/$cloudId/lease.json", bob, clock = { 1_000_000L })
+                    assertIs<AcquireResult.Acquired>(lease.takeOver(alice.id, emptyList(), "mods-hash", "1.21.1"))
+                    mutateLevel(bobsWorld, 7)
+                    val session = newSession(local, tmp.resolve("cache-bob"), bobsWorld, bobsEvents, bob).also { bobs = it }
+                    assertTrue(session.start())
+                    assertEquals(2L, assertIs<HostEvent.Uploaded>(session.syncNow()).generation)
+                }
+                local.upload(path, file, onProgress)
+            }
+        }
+        val session = newSession(slow, tmp.resolve("cache-e"), worldDir, LinkedBlockingQueue())
+        try {
+            assertTrue(session.start())
+            session.syncNow()
+            mutateLevel(worldDir, 6)
+            assertIs<HostEvent.LeaseLost>(session.syncNow())
+            assertEquals("worlds/$cloudId/manifests/2.json", leaseHead(local))
+            assertEquals(1, local.list("worlds/$cloudId/manifests/").count { it.path.endsWith("/2.json") })
+        } finally {
+            session.stop(finalSync = false)
+            bobs?.stop(finalSync = false)
+        }
+        val again = tmp.resolve("saves/again-e")
+        WorldDownloader(local, cloudId, tmp.resolve("cache-carol")).download(assertNotNull(leaseHead(local)), again) { _, _ -> }
+        assertDirectoriesEqualByteForByte(bobsWorld, again)
     }
 
     @Test
