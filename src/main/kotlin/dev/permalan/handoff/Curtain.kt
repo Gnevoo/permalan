@@ -50,6 +50,7 @@ object Curtain {
     /** While the game waits for its own world it does not go on as long as something covers the screen. */
     private var opening = false
 
+    @JvmStatic
     val isUp: Boolean get() = picture != null
 
     /** Client thread, in the world the player is about to leave. [go] leaves it, now or a few frames later. */
