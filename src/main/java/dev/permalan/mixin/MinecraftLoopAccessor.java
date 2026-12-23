@@ -11,6 +11,9 @@ public interface MinecraftLoopAccessor {
     @Accessor("pendingConnection")
     net.minecraft.network.Connection permalan$pending();
 
+    @Accessor("pendingConnection")
+    void permalan$pending(net.minecraft.network.Connection connection);
+
     @Accessor("singleplayerServer")
     IntegratedServer permalan$server();
 

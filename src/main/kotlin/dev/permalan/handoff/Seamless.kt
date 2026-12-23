@@ -225,6 +225,7 @@ object Seamless {
         if (guest) {
             on = false
             hangUpNew()
+            (mc as MinecraftLoopAccessor).`permalan$pending`(null)
             if (mc.level == null && reason == null) return FastRejoin.cancel() // the player left by themselves
             PermaLan.LOG.warn("Handoff: the next host did not let this player in")
             Between.leaving(mc)

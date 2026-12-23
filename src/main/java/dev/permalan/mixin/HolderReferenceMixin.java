@@ -24,8 +24,13 @@ public abstract class HolderReferenceMixin<T> implements OldRegistries.Reference
     @Shadow
     private T value;
 
+    //? if >=26.4 {
+    /*@Shadow
+    private it.unimi.dsi.fastutil.objects.ReferenceSet<TagKey<T>> tags;
+    *///?} else {
     @Shadow
     private Set<TagKey<T>> tags;
+    //?}
 
     //? if >=26.1 {
     /*@Shadow

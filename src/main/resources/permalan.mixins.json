@@ -51,6 +51,7 @@
     "PauseScreenMixin",
     "PlayerListMixin",
     "PrimaryLevelDataAccessor",
+    "SeamlessConnectionMixin",
     "SeamlessConnectMixin",
     "SeamlessGameModeMixin",
     "SeamlessJoinMixin",
