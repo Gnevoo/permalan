@@ -87,7 +87,7 @@ class SuccessorReplica(
     private val files = LinkedHashMap<String, ByteArray?>()
 
     /** Work that has arrived and is not done yet; near 0 when this copy is up to date. */
-    val backlog: Int get() = work.size + (shadow?.backlog ?: 0)
+    val backlog: Int get() = work.size + (shadow?.behind ?: 0)
 
     private val thread = Thread(::run, "PermaLAN-Shadow").apply {
         isDaemon = true
@@ -189,6 +189,7 @@ class SuccessorReplica(
     /** The host is about to leave and will say when to compare ([Msg.REHEARSE]). */
     fun prepare() {
         direct = true
+        shadow?.hurry = true
         onLink(::pass)
         thread.priority = Thread.NORM_PRIORITY // somebody is waiting now
     }
@@ -236,6 +237,8 @@ class SuccessorReplica(
             val openedAt = System.nanoTime()
             var comparedAt = openedAt - COMPARE_NANOS
             var compareEvery = COMPARE_NANOS
+            var idleAt = openedAt
+            var tellAfter = EARLY_NANOS
             var movedAt = openedAt
             while (!stopped) {
                 ShadowServer.failure(minecraft)?.let { throw IllegalStateException("A chunk could not be generated", it) }
@@ -259,11 +262,22 @@ class SuccessorReplica(
                     comparedAt = System.nanoTime()
                     compareEvery = maxOf(COMPARE_NANOS, (comparedAt - before) * COMPARE_SHARE)
                 }
+                if (work.isEmpty() && world.idle) {
+                    if (tellAfter > EARLY_NANOS) PermaLan.LOG.info("Replica: up to date after {} ms: {}", (System.nanoTime() - idleAt) / 1_000_000, world.pending())
+                    idleAt = System.nanoTime()
+                    tellAfter = EARLY_NANOS
+                } else if (System.nanoTime() - idleAt > tellAfter) {
+                    PermaLan.LOG.info("Replica: not up to date for {} s: {} messages, {}", tellAfter / 1_000_000_000, work.size, world.pending())
+                    tellAfter *= 2
+                }
                 if (packsChanged) next = null
-                // In a big modpack this takes long. While they all still play nobody waits for it.
+                // In a big modpack this takes long. While they all still play nobody waits for it. When they discover new
+                // land all the time this copy is never up to date, and has to interrupt its work for it.
                 val early = System.nanoTime() - openedAt > EARLY_NANOS && roomy()
-                if (!packsChanged && (leaving || early) && next == null && work.isEmpty() && world.idle) {
-                    PermaLan.LOG.info("Replica: up to date, loading the world's data")
+                val calm = work.isEmpty() && world.idle
+                world.pause = !packsChanged && !finish && next == null && early && !calm && System.nanoTime() - openedAt > LATE_NANOS
+                if (!packsChanged && next == null && (calm && (leaving || early) || world.resting)) {
+                    PermaLan.LOG.info("Replica: {}, loading the world's data", if (calm) "up to date" else "busy all the time")
                     next = server.load { stopped }.also {
                         it.stem.prepareRecipes()
                         dev.permalan.compat.KeptJei.compareAhead(it.stem)
@@ -320,6 +334,7 @@ class SuccessorReplica(
         private const val COMPARE_NANOS = 5_000_000_000L
         private const val COMPARE_SHARE = 20L
         private const val EARLY_NANOS = 10_000_000_000L
+        private const val LATE_NANOS = 30_000_000_000L
         private val alive = java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
 
         /**

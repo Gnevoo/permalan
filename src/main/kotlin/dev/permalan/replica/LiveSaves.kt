@@ -97,6 +97,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
             players["$playerFolder/${player.stringUUID}.dat"] = data(player)
         }
         val blocks = blocks(around, t0)
+        for ((level, columns) in takeCrossed()) if (level.server === server) around.getOrPut(level) { HashSet() }.addAll(columns)
         for ((level, columns) in around) for (c in columns) creatures(level, c)
         val online = server.playerList.players.mapTo(HashSet()) { it.uuid }
         before.keys.retainAll(online)
@@ -233,7 +234,8 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
         }
         while (System.nanoTime() - t0 < TICK_NANOS) {
             val (level, columns) = todo.firstOrNull() ?: break
-            if (columns.hasNext()) creatures(level, columns.nextLong()) else todo.removeFirst()
+            if (!columns.hasNext()) todo.removeFirst()
+            else columns.nextLong().let { if (!waits(level, it)) creatures(level, it) }
         }
         return false
     }
@@ -290,10 +292,14 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
 
         /** Whether anybody wants to know. */
         @Volatile
+        @JvmStatic
         var watching = false
             set(value) {
                 field = value
-                if (!value) takeChanged()
+                if (!value) {
+                    takeChanged()
+                    takeCrossed()
+                }
             }
 
         /** Any thread: this chest, or machine, or whatever it is, has something new to save. */
@@ -303,6 +309,17 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
         }
 
         private fun takeChanged(): Map<ServerLevel, LongLinkedOpenHashSet> = synchronized(SIDE) { changed.also { changed = HashMap() } }
+
+        private var crossed = HashMap<ServerLevel, HashSet<Long>>()
+
+        /** Any thread: a creature has gone from one chunk to another. One without the other would lose or double it. */
+        @JvmStatic
+        fun crossed(level: ServerLevel, x: Int, z: Int, toX: Int, toZ: Int) {
+            if (watching) synchronized(SIDE) { crossed.getOrPut(level) { HashSet() }.run { add(pack(x, z)); add(pack(toX, toZ)) } }
+        }
+
+        private fun waits(level: ServerLevel, at: Long): Boolean = synchronized(SIDE) { crossed[level]?.contains(at) == true }
+        private fun takeCrossed(): Map<ServerLevel, HashSet<Long>> = synchronized(SIDE) { crossed.also { crossed = HashMap() } }
         private val SIDE = Any()
 
         private fun pack(x: Int, z: Int): Long = (x.toLong() and 0xFFFFFFFFL) or (z.toLong() shl 32)

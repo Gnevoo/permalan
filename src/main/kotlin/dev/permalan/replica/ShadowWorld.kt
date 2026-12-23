@@ -122,6 +122,18 @@ class ShadowWorld(
     // Written by [step]'s thread, read by the hooks.
     private val active = ConcurrentHashMap<Spot, Gen>()
 
+    /**
+     * The bare terrain that the next decorations need. They have to wait for each other, one core's work; the terrain does
+     * not, so it is computed ahead on several.
+     */
+    private val terrain = ArrayDeque<Spot>()
+    private val asSoon = HashSet<Spot>()
+    private val coming = ArrayList<CompletableFuture<*>>()
+
+    /** Somebody is waiting: with all the computer has. */
+    @Volatile
+    var hurry = false
+
     private val latest = HashMap<Spot, Gen>()
     private val ready = ArrayDeque<Gen>()
     private val running = ArrayList<Gen>()
@@ -138,14 +150,23 @@ class ShadowWorld(
 
     /** Chunks changed after the host has last sent their hash. */
     private val newer = HashSet<ColumnKey>()
-    private var lastTick = 0L
+    private var lastTick = System.nanoTime()
     private var lastSave = System.nanoTime()
 
     /** Nothing left to apply or to compare. */
     val idle: Boolean get() = backlog == 0 && toCheck.isEmpty() && (alone || answers.isEmpty())
 
+    /** For the log. */
+    fun pending(): String = "${running.size}+${unfinished - running.size} decorations (${running.firstOrNull()?.message?.let { "${it.x} ${it.z}" }}), " +
+        "$decorated done, terrain ${coming.size}+${terrain.size}, ${waitingOps.size} columns (${loading.size} loading, ${waitingOps.keys.firstOrNull()}), ${toCheck.size} to compare, " +
+        "${answers.size} answers of the host (${answers.firstOrNull()})" +
+        ", $unloads times let go in ${unloading.joinToString("+")} ms" + if (light != null) ", light" else if (draining) ", draining" else ""
+
     /** Decorations and columns still to be done. */
     val backlog: Int get() = unfinished + waitingOps.size
+
+    /** The same with the terrain, which comes first: whoever waits for this copy sees that it gets on. */
+    val behind: Int get() = backlog + terrain.size + coming.size
 
     // ------------------------------------------------------------------ hooks
 
@@ -169,6 +190,7 @@ class ShadowWorld(
                     return try {
                         gen.full.get(15, TimeUnit.SECONDS)
                     } catch (_: java.util.concurrent.TimeoutException) {
+                        PermaLan.LOG.warn("Replica: the host does not say how it decorated {} {} {}", folder, x, z)
                         null
                     }
                 }
@@ -197,6 +219,8 @@ class ShadowWorld(
         active[Spot(m.dimension, m.x, m.z)] = gen
         unfinished++
         if (gen.waiting == 0) ready.add(gen)
+        if (terrain.isEmpty() && asSoon.size > MANY) asSoon.clear()
+        for (dx in -1..1) for (dz in -1..1) Spot(m.dimension, m.x + dx, m.z + dz).let { if (asSoon.add(it)) terrain.add(it) }
     }
 
     fun genFull(full: HostDecoder.Full) {
@@ -209,6 +233,7 @@ class ShadowWorld(
     /** Nobody answers any more: what this world has come to by itself has to do. Any thread. */
     fun alone() {
         alone = true
+        hurry = true
         active.values.forEach { it.full.complete(null) }
     }
 
@@ -292,7 +317,8 @@ class ShadowWorld(
     /**
      * A tick of the chunk source lets go of every chunk loaded since the last one. If that happened while light is
      * still on its way from a new chunk to its neighbours they would be saved without it. So from time to time nothing
-     * new is started, what is running ends, the light settles, and only then the chunks go.
+     * new is started, what is running ends, the light settles, and only then the chunks go. Not too often: the next
+     * ones need most of them again.
      */
     private fun unload() {
         val waiting = light
@@ -300,15 +326,26 @@ class ShadowWorld(
             for (l in levels.values) l.chunkSource.lightEngine.tryScheduleUpdate()
             if (!waiting.isDone) return
             for (l in levels.values) while (l.chunkSource.pollTask()) Unit // marks the chunks whose light has changed
-            SkippedChunks.save(server)
+            val lit = System.nanoTime()
+            SkippedChunks.save(server, still = true)
             for (l in levels.values) l.chunkSource.tick({ true }, false)
             light = null
             draining = false
             lastTick = System.nanoTime()
+            held = 0
+            unloads++
+            resting = pause
+            for ((i, t) in longArrayOf(lightAt - drainedAt, lit - lightAt, lastTick - lit).withIndex()) unloading[i] += t / 1_000_000
         } else if (draining) {
-            if (running.isEmpty() && loading.values.all { it.isDone }) light = Light.settled(server)
-        } else if (System.nanoTime() - lastTick > 1_000_000_000L) {
+            if (running.isEmpty() && (loading.values + coming).all { it.isDone }) {
+                light = Light.settled(server)
+                lightAt = System.nanoTime()
+            }
+        } else if (resting) {
+            return
+        } else if (pause || held > HELD || System.nanoTime() - lastTick > if (backlog == 0) HOLD_NANOS else 3 * HOLD_NANOS) {
             draining = true
+            drainedAt = System.nanoTime()
         }
     }
 
@@ -316,11 +353,40 @@ class ShadowWorld(
         (level.chunkSource as ServerChunkCacheAccessor).`permalan$request`(x, z, status, true)
 
     private var draining = false
+    private var drainedAt = 0L
+
+    /** Starts nothing new although there is a lot to do, until this is false again. */
+    var pause = false
+        set(value) {
+            field = value
+            if (!value) resting = false
+        }
+
+    /** What was running when [pause] was set has ended. */
+    var resting = false
+        private set
+
+    private val holding: Boolean get() = draining || resting
+
+    /** Chunks finished or loaded since they have last been let go. */
+    private var held = 0
+    private var decorated = 0
+    private var unloads = 0
+
+    /** Milliseconds: ending what was running, light, storing. */
+    private val unloading = LongArray(3)
+    private var lightAt = 0L
     private var light: CompletableFuture<*>? = null
 
     private fun generate(): Boolean {
         var progress = false
-        while (!draining && running.size < WINDOW) {
+        coming.removeIf { it.isDone }
+        while (!holding && coming.size < if (hurry) WINDOW else AHEAD) {
+            val spot = terrain.removeFirstOrNull() ?: break
+            coming.add(request(levels.getValue(spot.folder), spot.x, spot.z, TERRAIN))
+            progress = true
+        }
+        while (!holding && running.size < WINDOW) {
             val gen = ready.removeFirstOrNull() ?: break
             gen.future = request(gen.level, gen.message.x, gen.message.z, ChunkStatus.FEATURES)
             running.add(gen)
@@ -338,6 +404,8 @@ class ShadowWorld(
                 continue
             }
             gen.done = true
+            decorated++
+            held++
             unfinished--
             val spot = Spot(gen.message.dimension, gen.message.x, gen.message.z)
             active.remove(spot, gen)
@@ -345,6 +413,10 @@ class ShadowWorld(
             for (f in gen.followers) if (--f.waiting == 0) ready.add(f)
         }
         ready.addAll(0, again)
+        if (unfinished == 0 && terrain.isNotEmpty()) {
+            asSoon.removeAll(terrain.toSet())
+            terrain.clear()
+        }
         return progress
     }
 
@@ -363,11 +435,11 @@ class ShadowWorld(
             val level = levels[key.folder] ?: throw WireException("Unknown dimension ${key.folder}")
             val chunk = level.chunkSource.getChunkNow(key.x, key.z)
             if (chunk == null) {
-                if (draining || loading[key]?.isDone == false || loading.size >= WINDOW || generationPending(key)) continue
+                if (holding || loading[key]?.isDone == false || loading.size >= WINDOW || generationPending(key)) continue
                 loading[key] = request(level, key.x, key.z, ChunkStatus.FULL)
                 continue
             }
-            loading.remove(key)
+            if (loading.remove(key) != null) held++
             for ((y, ops) in sections) for ((at, state) in ops) set(level, chunk, y, at, state)
             touched(key, chunk)
             it.remove()
@@ -519,6 +591,17 @@ class ShadowWorld(
 
     companion object {
         private const val WINDOW = 128
+        private const val HELD = 400
+        private const val HOLD_NANOS = 10_000_000_000L
+        private const val MANY = 20_000
+
+        /** The player whose computer this is goes on playing meanwhile. */
+        private val AHEAD = maxOf(4, Runtime.getRuntime().availableProcessors() / 3)
+        private val TERRAIN: ChunkStatus =
+            //? if >=26.3 {
+            /*ChunkStatus.TERRAIN
+            *///?} else
+            ChunkStatus.CARVERS
         private val HEIGHTS = listOf(
             Heightmap.Types.MOTION_BLOCKING, Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
             Heightmap.Types.OCEAN_FLOOR, Heightmap.Types.WORLD_SURFACE,

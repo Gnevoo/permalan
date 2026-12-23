@@ -5,6 +5,7 @@
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
     "ChangedBlockEntityMixin",
+    "CrossedColumnMixin",
     "ChunkMapAccessor",
     "LightMarkerMixin",
     "ServerChunkCacheAccessor",

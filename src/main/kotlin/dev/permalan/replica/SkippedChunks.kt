@@ -32,6 +32,13 @@ object SkippedChunks {
         //?} else
         /*chunk.status.isOrAfter(ChunkStatus.CARVERS)*/
 
+    /** Which structures begin here is known, and in a modpack finding that out takes longer than all the rest. */
+    private fun begun(chunk: ChunkAccess): Boolean =
+        //? if >=1.21 {
+        chunk.persistedStatus.isOrAfter(ChunkStatus.STRUCTURE_STARTS)
+        //?} else
+        /*chunk.status.isOrAfter(ChunkStatus.STRUCTURE_STARTS)*/
+
     /**
      * All chunks in memory. With C2ME the map only has those that are fully loaded, and not even finished ones at the
      * edge that something has just flowed into; it does give the others when asked for them one by one.
@@ -59,15 +66,15 @@ object SkippedChunks {
         null // C2ME: not even read from the disk yet
     }
 
-    /** On the server's thread, with decoration paused. Does not wait for the disk. */
-    fun save(server: MinecraftServer) {
+    /** On the server's thread, with decoration paused; [still] when nothing at all is being generated. Does not wait for the disk. */
+    fun save(server: MinecraftServer, still: Boolean = false) {
         for (level in server.allLevels) {
             val map = level.chunkSource.chunkMap as ChunkMapAccessor
             for (holder in holders(map)) {
                 val latest = latest(holder)
                 // A finished chunk that is only loaded for its neighbours is wrapped, and the wrapper is never saved.
                 val chunk = if (latest is ImposterProtoChunk) latest.wrapped else latest
-                if (chunk != null && chunk.isUnsaved && carved(chunk)) map.`permalan$save`(chunk)
+                if (chunk != null && chunk.isUnsaved && (carved(chunk) || still && begun(chunk))) map.`permalan$save`(chunk)
             }
         }
     }

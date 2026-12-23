@@ -23,10 +23,10 @@ class EstimatesTest {
 
     @Test
     fun `gives up early only when it cannot be done`() {
-        assertTrue(CatchUp(25_000).run { possible(0, 1300) && possible(5_000, 1290) })
-        assertFalse(CatchUp(25_000).run { possible(0, 1300); possible(7_000, 1200) })
-        assertTrue(CatchUp(25_000).run { possible(0, 400); possible(7_000, 200) })
-        assertTrue(CatchUp(25_000).run { possible(0, 2); possible(7_000, 54) && possible(20_000, 180) }) // a few new ones are normal
+        assertTrue(CatchUp(25_000).run { possible(0, 1300) && possible(11_000, 1290) })
+        assertFalse(CatchUp(25_000).run { possible(0, 1300); possible(13_000, 1200) })
+        assertTrue(CatchUp(25_000).run { possible(0, 400); possible(13_000, 200) })
+        assertTrue(CatchUp(25_000).run { possible(0, 2); possible(13_000, 54) && possible(20_000, 180) }) // a few new ones are normal
     }
 
     @Test

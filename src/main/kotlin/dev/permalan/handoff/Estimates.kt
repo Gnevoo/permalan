@@ -38,9 +38,9 @@ class CatchUp(private val limitMs: Long) {
     }
 
     private companion object {
-        const val OBSERVE_MS = 6_000L
+        const val OBSERVE_MS = 12_000L
         const val MANY = 300
-        const val TOLERANCE = 1.5
+        const val TOLERANCE = 2.5
     }
 }
 
