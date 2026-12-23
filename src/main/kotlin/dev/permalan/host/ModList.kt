@@ -19,6 +19,8 @@ object ModList {
         val nested: List<String>? = null,
         /** Client-only mods the writer had (B56); absent in older records. Never compared. */
         val client: List<String>? = null,
+        /** The part of [client] that is there only because the world's settings ignore those mods. */
+        val ignored: List<String>? = null,
     )
 
     /** Entries are "id@version". Splits at the FIRST '@'. Entries without '@' have version "". */
@@ -50,13 +52,15 @@ object ModList {
         return ModDiff(missing, extra, changed)
     }
 
-    fun toJson(mods: List<String>, nested: Set<String> = emptySet(), client: Set<String> = emptySet()): ByteArray =
+    fun toJson(mods: List<String>, nested: Set<String> = emptySet(), client: Set<String> = emptySet(), ignored: Set<String> = emptySet()): ByteArray =
         gson.toJson(
             Payload(
                 version = 1,
                 mods = mods.sorted(),
                 nested = if (nested.isEmpty()) null else nested.sorted(),
-                client = if (client.isEmpty()) null else client.sorted(),
+                // Also in "client": 1.3.0-1.3.4 don't know the setting but skip whatever is listed there.
+                client = (client + ignored).ifEmpty { null }?.sorted(),
+                ignored = (ignored - client).ifEmpty { null }?.sorted(),
             ),
         ).toByteArray(Charsets.UTF_8)
 
@@ -72,10 +76,13 @@ object ModList {
         emptySet()
     }
 
-    /** Client-only mod ids recorded with the world; empty for older records. */
+    /**
+     * Client-only mod ids recorded with the world; empty for older records. Without the ones the settings
+     * ignored back then: the settings themselves say what is ignored now.
+     */
     fun clientFromJson(bytes: ByteArray): Set<String> = try {
         val payload = gson.fromJson(String(bytes, Charsets.UTF_8), Payload::class.java)
-        payload?.client?.toSet() ?: emptySet()
+        payload?.client.orEmpty().toSet() - payload?.ignored.orEmpty().toSet()
     } catch (e: Exception) {
         emptySet()
     }

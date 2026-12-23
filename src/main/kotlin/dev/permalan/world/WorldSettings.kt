@@ -28,6 +28,8 @@ data class WorldSettings(
     val motdLine1: String = "",
     val motdLine2: String = "",
     val iconHash: String? = null,
+    /** Mod ids the players chose not to compare in this world. */
+    val ignoredMods: List<String> = emptyList(),
 )
 
 object WorldSettingsStore {
@@ -36,6 +38,8 @@ object WorldSettingsStore {
     val VALID_GAME_MODES = listOf("survival", "creative", "adventure", "spectator")
     val VALID_UPLOAD_INTERVALS = listOf(5, 10, 15)
 
+    private const val MAX_IGNORED_MODS = 1000
+    private val MOD_ID_REGEX = Regex("^[A-Za-z0-9_.-]{1,128}$")
     private val NAME_REGEX = Regex("^[A-Za-z0-9_]{3,16}$")
     private val gson: Gson = Json.compact
 
@@ -57,6 +61,7 @@ object WorldSettingsStore {
         var motdLine1: String? = ""
         var motdLine2: String? = ""
         var iconHash: String? = null
+        var ignoredMods: List<String?>? = emptyList()
     }
 
     fun path(cloudId: String): String = "worlds/$cloudId/settings.json"
@@ -113,6 +118,7 @@ object WorldSettingsStore {
                 motdLine1 = raw.motdLine1 ?: "",
                 motdLine2 = raw.motdLine2 ?: "",
                 iconHash = raw.iconHash,
+                ignoredMods = raw.ignoredMods?.filterNotNull().orEmpty(),
             )
         )
     }
@@ -145,8 +151,12 @@ object WorldSettingsStore {
             motdLine1 = ServerAppearance.normalizeMotdLine(s.motdLine1),
             motdLine2 = ServerAppearance.normalizeMotdLine(s.motdLine2),
             iconHash = ServerAppearance.normalizeIconHash(s.iconHash),
+            ignoredMods = normalizeModIds(s.ignoredMods),
         )
     }
+
+    fun normalizeModIds(ids: List<String>): List<String> =
+        ids.map { it.trim() }.filter { MOD_ID_REGEX.matches(it) }.distinct().sorted().take(MAX_IGNORED_MODS)
 
     fun isValidPlayerName(name: String): Boolean = NAME_REGEX.matches(name.trim())
 

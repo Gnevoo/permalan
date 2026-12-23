@@ -18,9 +18,9 @@ Montar un servidor de Minecraft para unos amigos suele implicar alquilar un host
 
 ## PermaLAN y Hopline
 
-Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline es jugar con tus amigos con un clic mientras el anfitrión está conectado, sin cuentas ni nube: LAN, UPnP, perforación P2P (KCP + SecureChannel cifrado), relay compatible con iroh como respaldo, peticiones de unión por relay y ntfy, Simple Voice Chat por P2P, `/ping` en vivo, avisos de mods en conflicto e invitaciones `hop1:` gestionadas en Conexión directa y la lista de servidores. Usa **PermaLAN** si quieres un mundo que siga conectado en tu propia nube; usa **Hopline** solo si te basta jugar con un clic con tus amigos. Desde la 1.3.3, Hopline viene dentro del jar de PermaLAN: no hace falta instalarlo aparte. Si además tienes Hopline en la carpeta `mods` no hay conflicto: solo se carga uno, el de `mods`, así que mantenlo al día o quítalo.
+Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline es jugar con tus amigos con un clic mientras el anfitrión está conectado, sin cuentas ni nube: LAN, UPnP, perforación P2P (KCP + SecureChannel cifrado), relay compatible con iroh como respaldo, peticiones de unión por relay y ntfy, Simple Voice Chat por P2P, `/ping` en vivo, avisos de mods en conflicto e invitaciones `hop1:` gestionadas en Conexión directa y la lista de servidores. Usa **PermaLAN** si quieres un mundo que siga conectado en tu propia nube; usa **Hopline** solo si te basta jugar con un clic con tus amigos. PermaLAN necesita Hopline instalado a su lado, igual que Fabric Language Kotlin / Kotlin for Forge: instala PermaLAN + Hopline (+ el mod de Kotlin de tu cargador). Sin Hopline, el cargador muestra su pantalla de dependencia que falta.
 
-**Actualizar desde la 1.2.x:** cambia el jar de PermaLAN; no hay que instalar nada más. Todo lo guardado en la 1.2.x se conserva y se lee en su sitio: cuentas, mundos y sus vínculos, copias de seguridad, datos en la nube e invitaciones `permalan1:` que ya estén en la lista de servidores. Las contraseñas de invitados se copian a `hopline/keys` en el primer arranque, así que conserva la carpeta `permalan/` antigua. Todos los del grupo deberían actualizar a la 1.3.0 o posterior: las versiones anteriores no pueden usar el nuevo relay de EE. UU.
+**Actualizar:** instala Hopline junto a PermaLAN — Hopline es necesario (solo la 1.3.3 y la 1.3.4 lo llevaban dentro del jar). Todo lo guardado en la 1.2.x se conserva y se lee en su sitio: cuentas, mundos y sus vínculos, copias de seguridad, datos en la nube e invitaciones `permalan1:` que ya estén en la lista de servidores. Las contraseñas de invitados se copian a `hopline/keys` en el primer arranque, así que conserva la carpeta `permalan/` antigua. Todos los del grupo deberían actualizar a la 1.3.0: las versiones anteriores no pueden usar el nuevo relay de EE. UU.
 
 ## Capturas
 
@@ -45,7 +45,7 @@ Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](htt
 
 ## Características
 
-- ☁️ **Tu nube, no la nuestra.** El mundo vive en tu propio Dropbox, en Google Drive (mediante un puente con Google Apps Script) o en cualquier bucket compatible con S3, como Cloudflare R2. Sin servidor central: el mod nunca habla con un servidor nuestro.
+- ☁️ **Tu nube, no la nuestra.** El mundo vive en tu propio Google Drive, en Dropbox o en cualquier bucket compatible con S3, como Cloudflare R2, y sus archivos van directamente entre tu PC y esa nube. Ningún servidor central guarda tu mundo.
 - 🔁 **Relevo automático.** Cuando el anfitrión se va, el mundo se sube y a otro jugador conectado se le ofrece «¿Seguir jugando?» y pasa a ser el nuevo anfitrión.
 - 🔗 **Códigos de invitación en lugar de IPs.** El anfitrión comparte un código que empieza por `permalan1:`. Los amigos lo pegan en **Multijugador → Conexión directa** o **Añadir servidor**. Los mundos permanentes salen de la lista de un jugador y aparecen en la lista de servidores.
 - 📦 **Subidas incrementales.** Solo se suben los chunks que han cambiado, de forma periódica (cada 5, 10 o 15 minutos, ajuste del mundo) y al salir. Los archivos de caché LOD de Distant Horizons no se suben.
@@ -54,7 +54,7 @@ Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](htt
 - 🪪 **Identidades estables.** Cada jugador conserva una identidad por mundo: los datos del anfitrión nunca pasan al siguiente anfitrión y las cuentas offline o piratas conservan su inventario.
 - 🔐 **Contraseñas de jugador opcionales.** Por mundo, desactivadas de serie y recomendadas cuando el mundo permite cuentas no premium.
 - 🎨 **Skins y cabezas de jugador.** Las skins se sincronizan entre jugadores y la lista Tab muestra la cabeza de cada jugador.
-- 🧩 **Comprobación de mods.** Antes de unirse, la lista de mods del invitado se compara con la del mundo.
+- 🧩 **Comprobación de mods.** Antes de entrar o de abrir el mundo, tus mods se comparan con los del mundo; las librerías y los mods de cliente no cuentan, y puedes elegir otros para ignorarlos.
 - 🖼️ **Apariencia del servidor.** Dale a tu mundo un MOTD de dos líneas con colores y su propio icono en la lista de servidores.
 - ⚙️ **Ajustes del mundo.** Se guardan con el mundo en la nube y los gestiona el anfitrión actual: modo online/offline, lista blanca, dificultad, modo de juego predeterminado, PvP, comandos para jugadores, intervalo de subida y anfitriones preferidos.
 - ⚠️ **Avisos de mods en la pantalla de título.** Consulta las [Notas de compatibilidad](#notas-de-compatibilidad).
@@ -96,14 +96,14 @@ La [wiki](https://github.com/Gnevoo/permalan/wiki) explica a fondo cómo funcion
 ## Requisitos
 
 - **Minecraft Java Edition** 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 o 26.4.1 (NeoForge: hasta 26.3, hasta que NeoForge soporte 26.4)
-- **Fabric** (con Fabric API y Fabric Language Kotlin, Fabric Loader 0.16 o superior), **NeoForge** (con Kotlin for Forge) o **Forge** 1.20.1 (con Kotlin for Forge 4.13 o posterior)
+- **Fabric** (Fabric API, Fabric Language Kotlin y Hopline, Fabric Loader 0.16 o superior), **NeoForge** (con Kotlin for Forge y Hopline) o **Forge** 1.20.1 (con Kotlin for Forge 4.13 o posterior y Hopline)
 - **Java 17** para 1.20.1, **Java 21** para 1.21.x, **Java 25** para 26.x (normalmente lo trae el launcher)
 - Todos los jugadores necesitan el mod
-- Una cuenta de Dropbox, de Google Drive (mediante un puente con Google Apps Script) o un bucket compatible con S3 (Cloudflare R2, Backblaze B2, MinIO…)
+- Una cuenta de Google Drive (con un clic; también se puede usar un puente con Apps Script), una de Dropbox o un bucket compatible con S3 (Cloudflare R2, Backblaze B2, MinIO…)
 
 ## Primeros pasos
 
-1. **Instala PermaLAN** en el juego de todos los jugadores: descarga el jar de tu cargador de [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) o [Releases](https://github.com/Gnevoo/permalan/releases) y ponlo en la carpeta `mods`, junto al mod de Kotlin de tu cargador (y Fabric API en Fabric).
+1. **Instala PermaLAN y Hopline** en el juego de todos los jugadores: descarga los jars de tu cargador de [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) o [Releases](https://github.com/Gnevoo/permalan/releases) (y [Hopline](https://github.com/Gnevoo/hopline)) y ponlos en la carpeta `mods`.
 2. **Abre un mundo de un jugador a LAN** (Un jugador → Abrir a LAN).
 3. **Acepta «Make permanent»** («Hacer permanente») cuando te lo pregunte.
 4. **Elige tu nube** — Dropbox, Google Drive o S3/R2 — y conecta tu cuenta.
@@ -118,13 +118,14 @@ Un invitado prueba estas rutas en orden y usa la primera que funcione:
 | # | Ruta | Qué intenta |
 |---|---|---|
 | 1 | **Directa** | Misma red local (LAN) o un puerto abierto en el router del anfitrión (UPnP); se prueban las dos a la vez |
-| 2 | **P2P** | Perforación UDP (UDP hole punching); la petición de unión va cifrada por el relay del anfitrión, por ntfy o por la carpeta de la nube. Si no se abre ninguna ruta directa, la partida va por un relay de iroh (cifrada de extremo a extremo, más lenta) y sigue intentando pasar a una ruta directa |
+| 2 | **P2P** | Perforación UDP (UDP hole punching); la petición de unión va cifrada por el relay del anfitrión, por ntfy o por la carpeta de la nube. Si no se abre ninguna ruta directa, la partida va por un relay (cifrada de extremo a extremo, más lenta) y sigue intentando pasar a una ruta directa |
 
 ## Notas de compatibilidad
 
-- **Comprobación de mods.** Antes de que se una un invitado, su lista de mods se compara con la del mundo.
+- **Comprobación de mods.** Antes de que alguien entre o abra el mundo, sus mods se comparan con los del mundo. Las librerías (Fabric API, Kotlin, Architectury…), los mods que van dentro de otros y los mods de cliente (minimapas, shaders, HUD…) nunca tienen que coincidir. Si aceptas una diferencia con **Continuar igualmente**, no se vuelve a preguntar.
+- **Mods ignorados.** En **Ajustes del mundo → Juego → Mods ignorados**, quien lleva el mundo elige qué otros mods no se comprueban. Los marcados con **⚠ Toca el mundo** añaden bloques, objetos, criaturas o terreno: si alguien abre el mundo sin ellos, todo eso se borra para siempre, así que PermaLAN te pide que lo confirmes.
 - **Mods que no necesitas.** También avisa de otros mods que abren el mundo a otros jugadores — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** y **Essential** — porque con PermaLAN sobran.
-- **Simple Voice Chat.** Funciona por cualquier vía de conexión. Si el anfitrión lo tiene, la voz viaja dentro de la sesión P2P cifrada (directa o por relay), y por UPnP también se abre su puerto UDP. Instálalo en el anfitrión y en cada invitado que quiera voz.
+- **Simple Voice Chat y Plasmo Voice.** Compatibles por cualquier vía de conexión (con Hopline 1.1.0 o posterior). Si el anfitrión tiene uno de ellos, la voz viaja dentro de la sesión P2P cifrada (directa o por relay), y por UPnP también se abre su puerto UDP. Instálalo en el anfitrión y en cada invitado que quiera voz.
 - **Distant Horizons.** Los archivos de caché LOD no se suben a la nube.
 - **Mods de menú** que sustituyen las pantallas de Un jugador/Multijugador (p. ej. **Dreams Menu**) funcionan: los mundos permanentes no salen en Un jugador, las invitaciones siguen ocultas y la conexión pasa por PermaLAN.
 
@@ -138,7 +139,7 @@ Para pruebas y redes poco habituales, PermaLAN lee estas propiedades del sistema
 | `-Dhopline.host.transports=p2p` | Un anfitrión solo publica estos tipos de transporte. |
 | `-Dpermalan.uploadIntervalSeconds=60` | Subida periódica cada N segundos (mínimo 30). |
 | `-Dhopline.ntfy.base=https://ntfy.example.org` | Usa tu propio servidor ntfy para la señalización P2P. |
-| `-Dhopline.relays=https://relay.example.org` | Usa tus propios [relays de iroh](https://github.com/n0-computer/iroh/tree/main/iroh-relay) (separados por comas) en lugar de los públicos de n0; `off` desactiva el relay. |
+| `-Dhopline.relays=https://relay.example.org` | Usa tus propios [relays de iroh](https://github.com/n0-computer/iroh/tree/main/iroh-relay) (separados por comas) en lugar de los incluidos; `off` desactiva el relay. |
 | `-Dhopline.relay.token=...` | Token de acceso para un relay que lo pida. |
 | `-Dhopline.p2p.relayOnly=true` | Un invitado se salta todas las rutas directas y juega por el relay (para pruebas). |
 
@@ -166,7 +167,7 @@ Como alternativa, pasa `-Phopline.repo=<url o ruta de Maven>` al build de PermaL
 
 - **Una invitación es una llave.** Da acceso de lectura, escritura y borrado a la carpeta del mundo en la nube; no a otros archivos, pero sí a todo el mundo. Compártela solo con gente de confianza.
 - **Mejor una cuenta en la nube solo para esto.** Lo ideal es usar una cuenta de nube creada únicamente para PermaLAN.
-- **Sin servidor nuestro y sin telemetría.** PermaLAN solo habla con tu nube, con servidores STUN públicos, con un relay público de iroh (que solo ve tráfico cifrado) y, de forma opcional, con ntfy.sh (con el contenido cifrado). Detalles en la [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
+- **Tu mundo nunca pasa sin cifrar por un servidor nuestro, y no hay telemetría.** PermaLAN habla con tu nube, con servidores STUN públicos, con relays (los públicos de n0 y los propios del proyecto en Europa y EE. UU., que solo ven tráfico cifrado), de forma opcional con ntfy.sh (con el contenido cifrado) y con GitHub para buscar actualizaciones. Con Google Drive en un clic, un pequeño servicio del proyecto completa el inicio de sesión y renueva el acceso; los archivos del mundo nunca pasan por él ([política de privacidad](https://permalan.gnevoo.es/privacy)). Detalles en la [wiki](https://github.com/Gnevoo/permalan/wiki/Security-and-Privacy).
 - **Comprobación de actualizaciones.** Una vez al día, PermaLAN (a través del comprobador de Hopline) pregunta a GitHub Releases si existe una versión más nueva de PermaLAN o de Hopline, y si la hay muestra un aviso con los botones Ver novedades, Página de Modrinth e Ignorar esta versión. Solo se envía esa petición: ninguna cuenta, mundo, invitación ni dato de uso. Desactívala en los ajustes del mundo (pestaña Nube, se aplica a todos los mundos) o inicia con `-Dhopline.updateCheck=false`.
 
 ## Cómo se ha hecho PermaLAN
@@ -183,7 +184,7 @@ Dudas, fallos o ideas: abre una [issue](https://github.com/Gnevoo/permalan/issue
 
 ## Agradecimientos
 
-- **[iroh](https://github.com/n0-computer/iroh)**, de n0 (MIT/Apache-2.0, ahora en Hopline): el cliente de relay de PermaLAN es una reimplementación en Kotlin del protocolo de relay de iroh y, por defecto, usa los relays públicos gratuitos de n0. Esos relays son para uso aficionado y tienen límite de velocidad (alrededor de 1 Mbit/s por jugador), así que PermaLAN solo los usa cuando no funciona ninguna ruta directa. Si jugáis mucho a través de ellos, plantéate [montar tu propio relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay).
+- **[iroh](https://github.com/n0-computer/iroh)**, de n0 (MIT/Apache-2.0, ahora en Hopline): el cliente de relay de PermaLAN es una reimplementación en Kotlin del protocolo de relay de iroh y, por defecto, usa los relays públicos gratuitos de n0 junto con los propios del proyecto. Los de n0 son para uso aficionado y tienen límite de velocidad (alrededor de 1 Mbit/s por jugador), así que PermaLAN solo los usa cuando no funciona ninguna ruta directa. Si jugáis mucho a través de ellos, plantéate [montar tu propio relay](https://github.com/n0-computer/iroh/tree/main/iroh-relay).
 - **[BLAKE3](https://github.com/BLAKE3-team/BLAKE3)** (CC0/Apache-2.0, ahora en Hopline): el saludo con el relay usa una pequeña implementación de BLAKE3 basada en la de referencia.
 - **[P2PClient](https://github.com/Tyuanfang/P2PClient)** (MIT, ahora en Hopline): inspiró el diseño del relay de respaldo; no se copió código.
 

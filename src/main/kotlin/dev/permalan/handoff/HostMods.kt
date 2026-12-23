@@ -13,21 +13,26 @@ import dev.permalan.replica.ReplicaLog
 data class HostMods(val missing: List<String>, val extra: List<String>, val changed: List<ModChange>) {
     val fits: Boolean get() = missing.isEmpty() && extra.isEmpty()
 
+    /** Without the mods that this world's settings say not to compare. */
+    fun without(ignored: Collection<String>): HostMods = if (ignored.isEmpty()) this else HostMods(
+        missing.filter { it !in ignored }, extra.filter { it !in ignored }, changed.filter { it.id !in ignored },
+    )
+
     companion object {
-        /** Parts of other mods and client-only ones: they come and go with versions and never touch the world. */
+        /** Libraries, parts of other mods and client-only ones: they come and go with versions and never touch the world. */
         private const val MINOR = '~'
 
         /** This computer's mods, as sent to the host. */
-        fun encode(): ByteArray = encode(PermaLan.modListProvider(), PermaLan.nestedModIds() + PermaLan.clientOnlyModIds())
+        fun encode(): ByteArray = encode(PermaLan.modListProvider(), PermaLan.neverComparedModIds())
 
         internal fun encode(mods: List<String>, minor: Set<String>): ByteArray = ReplicaLog.deflate(
-            ModCheck.normalize(mods).sorted()
+            ModCheck.comparable(mods).sorted()
                 .joinToString("\n") { if (it.substringBefore('@') in minor) "$MINOR$it" else it }.toByteArray(),
         )
 
         /** Null when it cannot be read. */
         fun compare(theirs: ByteArray): HostMods? =
-            compare(PermaLan.modListProvider(), PermaLan.nestedModIds() + PermaLan.clientOnlyModIds(), theirs)
+            compare(PermaLan.modListProvider(), PermaLan.neverComparedModIds(), theirs)
 
         internal fun compare(mods: List<String>, minor: Set<String>, theirs: ByteArray): HostMods? {
             val lines = try {
@@ -36,7 +41,7 @@ data class HostMods(val missing: List<String>, val extra: List<String>, val chan
                 return null
             }
             val theirMinor = lines.filter { it[0] == MINOR }.mapTo(HashSet()) { it.drop(1).substringBefore('@') }
-            val ours = ModCheck.normalize(mods)
+            val ours = ModCheck.comparable(mods)
             val diff = ModList.diff(ours, lines.map { it.removePrefix(MINOR.toString()) })
             val ignored = minor + theirMinor
             return HostMods(

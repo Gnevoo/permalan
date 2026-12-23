@@ -13,7 +13,7 @@ object PermaLan {
         // Network/performance mods that are optional on each side (never required by the world).
         "krypton", "hopline",
         "sodium", "iris", "embeddium", "oculus", "rubidium", "modmenu",
-        "xaerominimap", "xaerominimapfair", "xaeroworldmap", "journeymap",
+        "xaerominimap", "xaerominimapfair", "xaeroworldmap", "xaerolib", "journeymap",
         "betterf3", "entityculling", "immediatelyfast", "lambdynlights",
         "dynamiclights", "continuity", "indium", "reeses-sodium-options",
         "sodium-extra", "controlling", "mousetweaks", "appleskin", "jade",
@@ -33,6 +33,53 @@ object PermaLan {
         "yet_another_config_lib_v3", "cloth-config", "cloth_config", "catalogue", "configured",
     )
 
+    /**
+     * Libraries and performance/fix mods that add no blocks, items or world generation: nothing of theirs is
+     * stored in the world, and the loader itself refuses to start a mod whose library is missing or too old.
+     * Never compared, on any loader. Do NOT add a "library" that has content of its own (moonlight,
+     * sophisticatedcore, bclib, ftblibrary, lithostitched, patchouli, trinkets/curios…): losing it loses things.
+     */
+    val TECHNICAL_MODS = setOf(
+        // Loader APIs and language providers
+        "fabric-api", "fabric", "fabric_api", "quilted_fabric_api", "qsl", "connectormod", "connectorextras",
+        "fabric-language-kotlin", "kotlinforforge", "fabric-language-scala", "scalable-cats-force",
+        "forgeconfigapiport", "forgeconfigapi", "cardinal-components", "mixinextras", "mixinsquared",
+        // Libraries
+        "architectury", "athena", "balm", "biolith", "bookshelf", "cerbons_api", "cicada", "collective",
+        "configurable", "configureddefaults", "corgilib", "coroutil", "creativecore", "cristellib", "cupboard",
+        "anvianslib", "deimos", "everlastingutils", "fusion", "fzzy_config", "geckolib", "glitchcore", "iceberg",
+        "ichunutil", "jamlib", "kiwi", "konkrete", "libjf", "libz", "melody", "midnightlib", "monolib", "mossylib",
+        "mru", "necronomicon", "octolib", "os_cobblemon_library", "owo", "pandalib", "placeholder-api",
+        "playeranimator", "pneumonocore", "prickle", "puzzleslib", "rctapi", "resourcefulconfig", "resourcefullib",
+        "sodiumoptionsapi", "supermartijn642configlib", "supermartijn642corelib", "tcdcommons", "tim_core", "tlib",
+        "toadlib", "txnilib", "wunderlib", "yungsapi",
+        // Performance, fixes and diagnostics
+        "alternate-current", "chunksending", "connectivity", "crash_assistant", "debugify", "fastasyncworldsave",
+        "faster-random", "lmft", "logbegone", "memorysettings", "mixintrace", "neruina", "netherportalfix",
+        "nochatreports", "noisium", "notenoughcrashes", "packanalytics", "scalablelux", "smoothchunk", "spark",
+        "stackdeobfuscator",
+    )
+
+    @JvmField
+    var installedModsProvider: () -> List<dev.permalan.mods.InstalledMod> = { emptyList() }
+
+    fun installedMods(): List<dev.permalan.mods.InstalledMod> = try {
+        installedModsProvider()
+    } catch (_: Exception) {
+        emptyList()
+    }
+
+    /**
+     * Mods that call themselves a library and really add nothing to a world. The label alone is not enough:
+     * some mods with blocks and items use it too, and those must still be compared.
+     */
+    private fun libraryModIds(): Set<String> =
+        installedMods().filter { it.declaresLibrary && !dev.permalan.mods.ModContent.touchesWorld(it.id) }
+            .map { it.id }.toSet()
+
+    /** Everything that is left out of a mod comparison on this side: client-only, bundled and technical mods. */
+    fun neverComparedModIds(): Set<String> = clientOnlyModIds() + nestedModIds() + libraryModIds() + TECHNICAL_MODS
+
     /** Loader-detected client-only mods (Fabric `environment: client`, NeoForge client-side displayTest). */
     @JvmField
     var clientOnlyModIdsProvider: () -> Set<String> = { emptySet() }
@@ -44,11 +91,18 @@ object PermaLan {
         CLIENT_ONLY_MODS
     }
 
-    /** Only the loader-detected client-only mods (recorded in the world's mods.json for other players). */
-    fun detectedClientOnlyModIds(): Set<String> = try {
-        clientOnlyModIdsProvider()
-    } catch (_: Exception) {
-        emptySet()
+    /**
+     * The mods this side knows nobody has to match, recorded in the world's mods.json for the other players
+     * (1.3.0+ ignores whatever is listed there): the loader's client-only mods and the installed libraries.
+     */
+    fun detectedIgnorableModIds(): Set<String> {
+        val client = try {
+            clientOnlyModIdsProvider()
+        } catch (_: Exception) {
+            emptySet()
+        }
+        val technical = modListProvider().map { it.substringBefore('@') }.filter { it in TECHNICAL_MODS }
+        return client + libraryModIds() + technical
     }
 
     @JvmStatic

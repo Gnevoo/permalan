@@ -77,7 +77,7 @@ object SuccessorService {
                 pingMs = pingMs,
                 connectedMs = (now - seenAt).coerceAtLeast(0L),
                 report = reports[player.uuid],
-                mods = mods[player.uuid],
+                mods = modsOf(player.uuid),
             )
         }
 
@@ -124,7 +124,7 @@ object SuccessorService {
         }
     }
 
-    fun modsOf(id: UUID): HostMods? = mods[id]
+    fun modsOf(id: UUID): HostMods? = mods[id]?.without(HostController.ignoredMods)
 
     fun reset() {
         HandoffNews.reset()

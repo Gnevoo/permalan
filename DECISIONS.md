@@ -118,3 +118,18 @@ checker, so it stays hidden after a restart). WorldSettingsScreen is already ful
 the notice is one line per update in the footer (replaced while a transient status message is shown), and the
 persistent toggle sits at the bottom of the Cloud tab with a note that it applies to all worlds. Both screens and
 Hopline's invite screen rebuild from an `UpdateChecker` listener while open and close it in `removed()`.
+
+## Mod check: what is compared, and "Ignored mods" (1.3.5)
+
+Only mods that can matter are compared: `ModCheck.comparable` drops the platform and our own mods, `PermaLan.TECHNICAL_MODS`
+(libraries and fixes checked to have no blocks, items or worldgen), client-side mods and mods bundled inside others (all
+loaders). The loader already refuses to start a mod whose library is missing, so a library never needs a check of ours. A
+Fabric "library" badge counts only when `ModContent` finds no content in the mod: some content mods carry the badge too.
+"Continue anyway" is remembered per world, per difference and separately for joining and hosting (`AcceptedMods`).
+
+"Ignored mods" lives in `settings.json` (`ignoredMods`), not in `mods.json`, because every host rewrites `mods.json`. The
+host still copies the ids into `mods.json`'s `client` list, which 1.3.0-1.3.4 skip, and into `ignored`, so newer versions
+can tell them apart. `ModContent` marks what touches the world; anything it cannot look into, or that is not installed, is
+marked as well, because ignoring a content mod can delete its blocks for good.
+
+Hopline is a separate required mod again: it was bundled in 1.3.3 and 1.3.4 only while CurseForge had not approved it.

@@ -46,6 +46,13 @@ class HostModsTest {
     }
 
     @Test
+    fun `libraries are not compared and an ignored mod does not matter`() {
+        val m = compare(listOf("voicechat@2.6.28", "fabric-api@0.117", "architectury@13", "create@6"))
+        assertEquals(HostMods(listOf("cobblemon"), listOf("create"), emptyList()), m)
+        assertEquals(HostMods(emptyList(), emptyList(), emptyList()), m.without(setOf("cobblemon", "create")))
+    }
+
+    @Test
     fun `garbage is not a list`() {
         assertNull(HostMods.compare(host, emptySet(), byteArrayOf(1, 2, 3)))
     }

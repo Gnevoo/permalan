@@ -132,6 +132,10 @@ object HostController {
     @Volatile
     var priorityHosts: List<String> = emptyList()
 
+    /** The mods this world's settings say not to compare. */
+    @Volatile
+    var ignoredMods: List<String> = emptyList()
+
     /** What [startFor] builds before it claims the hosting slot. */
     private class HostStart(
         val account: dev.permalan.config.CloudAccount,
@@ -375,6 +379,7 @@ object HostController {
                 }
                 try {
                     priorityHosts = settings.priorityHosts
+                    ignoredMods = settings.ignoredMods
                     server.submit { dev.permalan.world.WorldSettingsApplier.apply(server, settings) }.join()
                 } catch (e: Exception) {
                     PermaLan.LOG.warn("Failed to apply world settings: {}", e.message)
@@ -431,6 +436,7 @@ object HostController {
                             currentP2pTransport = null
                             currentP2pStarting = false
                             priorityHosts = emptyList()
+                            ignoredMods = emptyList()
                         }
                         false
                     }
@@ -654,6 +660,7 @@ object HostController {
             currentProvider = null
             syncing = false
             priorityHosts = emptyList()
+            ignoredMods = emptyList()
             Triple(session, transports, p2p)
         }
         p2pToStop?.stop()

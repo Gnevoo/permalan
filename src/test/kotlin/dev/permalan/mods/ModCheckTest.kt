@@ -24,28 +24,83 @@ class ModCheckTest {
         (component.contents as TranslatableContents).args.filterIsInstance<String>().first()
 
     @Test
-    fun `normalize drops fabric sub-modules and platform ids but keeps fabric-api`() {
+    fun `platform, own mods, fabric modules and libraries are never compared`() {
         val input = listOf(
-            "java@17",
-            "minecraft@1.21.1",
-            "fabricloader@0.16.10",
-            "mixinextras@0.3.5",
-            "neoforge@21.1.0",
-            "fabric-rendering-v1@3.0.0",
-            "fabric-api-base@0.4.0",
-            "fabric-api@0.100.0+1.21.1",
-            "fabric-language-kotlin@1.11.0+kotlin.2.0.0",
+            "java@17", "minecraft@1.21.1", "fabricloader@0.16.10", "mixinextras@0.3.5",
+            "neoforge@21.1.0", "forge@47.4.32", "permalan@1.3.4", "hopline@1.1.1",
+            "fabric-rendering-v1@3.0.0", "fabric-api@0.100.0+1.21.1", "fabric_api@0.100.0",
+            "fabric-language-kotlin@1.11.0+kotlin.2.0.0", "kotlinforforge@5.0", "architectury@13.0", "geckolib@4.7",
             "toms_storage@1.21-2.4.2",
         )
-        val normalized = ModCheck.normalize(input)
-        assertEquals(
-            listOf(
-                "fabric-api@0.100.0+1.21.1",
-                "fabric-language-kotlin@1.11.0+kotlin.2.0.0",
-                "toms_storage@1.21-2.4.2",
-            ),
-            normalized,
-        )
+        assertEquals(listOf("toms_storage@1.21-2.4.2"), ModCheck.comparable(input))
+    }
+
+    @Test
+    fun `other versions of libraries and loader say nothing, for guests or hosts`() {
+        val cloud = listOf("create@6.0", "fabric-language-kotlin@1.11.0", "fabric-api@0.100", "forge@47.4.32", "permalan@1.3.3")
+        val local = listOf("create@6.0", "fabric-language-kotlin@1.13.2", "fabric-api@0.116", "forge@47.3.0", "permalan@1.3.5")
+        assertEquals(ModVerdict.Ok, ModCheck.forJoin(cloud, local))
+        assertEquals(ModVerdict.Ok, ModCheck.forHost(cloud, local))
+    }
+
+    @Test
+    fun `a missing or extra library never blocks nor warns`() {
+        val withLib = listOf("create@6.0", "architectury@13.0", "kotlinforforge@5.0")
+        val without = listOf("create@6.0")
+        assertEquals(ModVerdict.Ok, ModCheck.forJoin(withLib, without))
+        assertEquals(ModVerdict.Ok, ModCheck.forHost(withLib, without))
+        assertEquals(ModVerdict.Ok, ModCheck.forHost(without, withLib))
+    }
+
+    @Test
+    fun `libraries with content of their own are still compared`() {
+        val content = listOf("moonlight", "sophisticatedcore", "bclib", "ftblibrary", "lithostitched", "cobblecuisine", "patchouli")
+        assertTrue(content.none { it in dev.permalan.PermaLan.neverComparedModIds() })
+        assertIs<ModVerdict.Block>(ModCheck.forHost(listOf("cobblecuisine@1.0"), emptyList()))
+    }
+
+    @Test
+    fun `installed libraries are recorded so that other versions of PermaLAN ignore them too`() {
+        val before = dev.permalan.PermaLan.modListProvider
+        try {
+            dev.permalan.PermaLan.modListProvider = { listOf("create@6.0", "geckolib@4.7") }
+            val recorded = dev.permalan.PermaLan.detectedIgnorableModIds()
+            assertTrue("geckolib" in recorded)
+            assertFalse("create" in recorded)
+        } finally {
+            dev.permalan.PermaLan.modListProvider = before
+        }
+    }
+
+    @Test
+    fun `an accepted difference is not asked again, a new one is`() {
+        val accepted = AcceptedMods(tmp.resolve("sub").resolve("accepted-mods.json"))
+        fun differences(localVersion: String, vararg extra: String): Set<String> =
+            assertIs<ModVerdict.Warn>(
+                ModCheck.forHost(listOf("create@6.0.0"), listOf("create@$localVersion") + extra),
+            ).differences
+
+        val first = differences("6.0.4", "toms_storage@2")
+        assertFalse(accepted.covers("w", true, first))
+        accepted.add("w", true, first)
+        val reread = AcceptedMods(tmp.resolve("sub").resolve("accepted-mods.json"))
+        assertTrue(reread.covers("w", true, first))
+        assertTrue(reread.covers("w", true, differences("6.0.4")))
+        assertFalse(reread.covers("w", true, differences("6.0.5")))
+        assertFalse(reread.covers("w", true, differences("6.0.4", "waystones@1")))
+        assertFalse(reread.covers("w", false, first), "joining and hosting are separate decisions")
+        assertFalse(reread.covers("other", true, first))
+        assertFalse(reread.covers("w", true, emptySet()))
+    }
+
+    @Test
+    fun `an unreadable accepted-mods file asks again and is replaced`() {
+        val file = tmp.resolve("accepted-mods.json")
+        java.nio.file.Files.writeString(file, "not json")
+        val accepted = AcceptedMods(file)
+        assertFalse(accepted.covers("w", false, setOf("a@1>2")))
+        accepted.add("w", false, setOf("a@1>2"))
+        assertTrue(accepted.covers("w", false, setOf("a@1>2")))
     }
 
     @Test
@@ -167,6 +222,7 @@ class ModCheckTest {
                 "permalan.mods.warn.changed_hint",
                 "permalan.mods.warn.extra",
                 "permalan.mods.warn.extra_hint",
+                "permalan.mods.ignore_hint",
             ),
             warn.lines.map(::keyOf),
         )
@@ -226,6 +282,21 @@ class ModCheckTest {
     @Test
     fun `the built-in client-only list covers common minimaps (B56)`() {
         val ids = dev.permalan.PermaLan.clientOnlyModIds()
-        assertTrue(listOf("xaerominimap", "xaeroworldmap", "journeymap", "voxelmap", "sodium", "iris", "modmenu").all { it in ids })
+        assertTrue(listOf("xaerominimap", "xaeroworldmap", "journeymap", "voxelmap", "sodium", "iris", "modmenu", "xaerolib", "mousetweaks").all { it in ids })
+    }
+
+    @Test
+    fun `mods ignored in the world settings are read from the cloud, and nothing is ignored without them`() {
+        val backend = LocalFolderBackend(tmp, 10L shl 20)
+        assertEquals(emptySet(), ModCheck.ignoredByWorld(backend, "w"))
+        val settings = dev.permalan.world.WorldSettings(ignoredMods = listOf(" waystones ", "bad id!", "waystones", "create"))
+        dev.permalan.world.WorldSettingsStore.write(backend, "w", settings, null)
+        assertEquals(setOf("create", "waystones"), ModCheck.ignoredByWorld(backend, "w"))
+        // An ignored content mod neither blocks nor warns, whether it is missing, extra or another version.
+        val ignored = setOf("waystones")
+        assertEquals(ModVerdict.Ok, ModCheck.forJoin(listOf("waystones@1"), emptyList(), ignored))
+        assertEquals(ModVerdict.Ok, ModCheck.forHost(listOf("waystones@1"), emptyList(), ignored))
+        assertEquals(ModVerdict.Ok, ModCheck.forHost(emptyList(), listOf("waystones@1"), ignored))
+        assertEquals(ModVerdict.Ok, ModCheck.forHost(listOf("waystones@1"), listOf("waystones@2"), ignored))
     }
 }
