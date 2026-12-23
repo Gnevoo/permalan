@@ -627,7 +627,7 @@ object HandoffSuccessor {
         private fun tellNoRoom(cause: NoRoomException) {
             if (toldNoRoom == offer.cloudId) return
             toldNoRoom = offer.cloudId
-            val free = "%.1f".format(cause.free / GB)
+            val free = "%.1f".format(kotlin.math.floor(cause.free / GB * 10) / 10) // never "3.0, at least 3"
             val text = Component.translatable("permalan.handoff.no_room", free, (MIN_FREE_BYTES / GB).toInt())
             mc.execute { mc.chatMessage(Component.literal("[PermaLAN] ").append(text)) }
         }
