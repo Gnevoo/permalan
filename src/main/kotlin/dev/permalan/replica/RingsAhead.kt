@@ -13,12 +13,6 @@ import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStr
  * behind that work; the shadow world has done it already for the same seed and the same biomes.
  */
 object RingsAhead {
-    interface Rings {
-        fun `permalan$known`(rings: Map<String, List<ChunkPos>>)
-
-        fun `permalan$found`(): Map<String, List<ChunkPos>>
-    }
-
     /** By dimension and [name], while a world opens. */
     @Volatile
     private var next: Map<String, Map<String, List<ChunkPos>>> = emptyMap()
@@ -37,7 +31,7 @@ object RingsAhead {
 
     @JvmStatic
     fun fill(level: ServerLevel, state: ChunkGeneratorStructureState) {
-        next[level.dimension().toString()]?.let((state as Rings)::`permalan$known`)
+        next[level.dimension().toString()]?.let { (state as Rings).`permalan$known`(it) }
     }
 
     /** Everything the places depend on, besides the biomes of the world itself. */

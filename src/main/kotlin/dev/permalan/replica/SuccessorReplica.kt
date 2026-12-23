@@ -268,6 +268,7 @@ class SuccessorReplica(
                         it.stem.prepareRecipes()
                         dev.permalan.compat.KeptJei.compareAhead(it.stem)
                         dev.permalan.compat.RctAhead.prepare()
+                        WarmUp.run()
                     }
                     movedAt = System.nanoTime()
                     PermaLan.LOG.info("Replica: the world's data is loaded")

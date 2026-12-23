@@ -1,6 +1,8 @@
 package dev.permalan.handoff
 
 import dev.permalan.link.Link
+import dev.permalan.replica.ByteOut
+import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.server.level.ServerPlayer
 
@@ -21,10 +23,11 @@ object Alive {
     fun update(server: IntegratedServer) {
         guests = server.playerList.players.filter { !dev.hopline.compat.isOwner(server, it) }
         if (thread != null) return
+        val host = Minecraft.getInstance().user.profileId.toString()
         thread = Thread({
             while (thread === Thread.currentThread()) {
                 // The next host's copy is up to date: the game could go on there right now.
-                val message = LinkMessages.frame(LinkMessages.ALIVE, byteArrayOf(if (HandoffHost.ready) 1 else 0))
+                val message = ByteOut().u8(LinkMessages.ALIVE).u8(if (HandoffHost.ready) 1 else 0).utf(host).toByteArray()
                 for (g in guests) runCatching { Link.toGuest(g, message) }
                 Thread.sleep(PERIOD_MILLIS)
             }

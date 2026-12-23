@@ -125,4 +125,18 @@ class WorldSettleTest {
 
         assertEquals(WorldSettle.Fingerprint(0L, 0L), WorldSettle.scan(tmp.resolve("missing")))
     }
+
+    @Test
+    fun `waits for what is still going to be written, and only for that`() {
+        val chunk = java.util.concurrent.CompletableFuture<Void>()
+        kotlin.concurrent.thread { Thread.sleep(300); chunk.complete(null) }
+        assertTrue(WorldSettle.awaitWritten(listOf(chunk, java.util.concurrent.CompletableFuture.completedFuture(1)), { false }))
+        assertTrue(chunk.isDone)
+
+        assertEquals(false, WorldSettle.awaitWritten(emptyList(), { false }), "nothing to go by")
+        assertEquals(false, WorldSettle.awaitWritten(listOf(java.util.concurrent.CompletableFuture.failedFuture<Void>(java.io.IOException())), { false }))
+        val never = listOf(java.util.concurrent.CompletableFuture<Void>())
+        assertFailsWith<java.io.InterruptedIOException> { WorldSettle.awaitWritten(never, { true }) }
+        assertEquals(SlowDiskException.Stage.SETTLE, assertFailsWith<SlowDiskException> { WorldSettle.awaitWritten(never, { false }, maxMillis = 0) }.stage)
+    }
 }

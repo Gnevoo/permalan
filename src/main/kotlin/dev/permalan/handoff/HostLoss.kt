@@ -18,6 +18,7 @@ import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
 import dev.permalan.lease.Transport
+import dev.permalan.replica.ByteIn
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import net.minecraft.client.Minecraft
@@ -73,7 +74,11 @@ object HostLoss {
     fun register() {
         LinkRouter.onHost(LinkMessages.ALIVE) { body ->
             heardAt = System.nanoTime()
-            ready = body.firstOrNull()?.toInt() == 1
+            val input = ByteIn(body)
+            val was = ready
+            ready = input.u8() == 1
+            ActiveJoin.hostIs(input.utf())
+            if (ready != was) PermaLan.LOG.info("Handoff: the game could {} go on without this host", if (ready) "now" else "no longer")
             lost?.let { if (!isCutOff) back(it) }
         }
     }

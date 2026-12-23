@@ -3,6 +3,10 @@ package dev.permalan.sync
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * The world could not be saved or copied in time because the disk is slow (1.3.2). Not a cloud
@@ -72,8 +76,40 @@ class WorldSettle(
 
     companion object {
         const val DEFAULT_QUIET_MILLIS = 1_500L
+        const val WRITTEN_QUIET_MILLIS = 200L
         const val DEFAULT_MAX_MILLIS = 120_000L
         const val DEFAULT_POLL_MILLIS = 250L
+
+        /**
+         * Waits for [writes], what Minecraft was still going to write when the save ended. False when there is no way
+         * to know that: then only the files can tell.
+         */
+        fun awaitWritten(
+            writes: List<CompletableFuture<*>>,
+            cancelled: () -> Boolean,
+            maxMillis: Long = DEFAULT_MAX_MILLIS,
+        ): Boolean {
+            if (writes.isEmpty()) return false
+            val all = CompletableFuture.allOf(*writes.toTypedArray())
+            val start = System.nanoTime()
+            while (true) {
+                if (cancelled()) throw java.io.InterruptedIOException("Stopped waiting for the disk: the server is stopping")
+                try {
+                    all.get(DEFAULT_POLL_MILLIS, TimeUnit.MILLISECONDS)
+                    return true
+                } catch (_: TimeoutException) {
+                    val seconds = (System.nanoTime() - start) / 1_000_000_000
+                    if (seconds * 1000 >= maxMillis) {
+                        throw SlowDiskException(
+                            SlowDiskException.Stage.SETTLE, seconds,
+                            "Minecraft was still writing the world to disk after $seconds s (slow disk)",
+                        )
+                    }
+                } catch (_: ExecutionException) {
+                    return false
+                }
+            }
+        }
 
         /** Fingerprint of the region-style files (chunks, entities, POI) and level.dat under [world]. */
         fun scan(world: Path): Fingerprint {

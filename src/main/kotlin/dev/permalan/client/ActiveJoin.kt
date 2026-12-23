@@ -49,6 +49,14 @@ object ActiveJoin {
     @JvmStatic
     fun current(): Session? = session
 
+    /** Who came in without the invite's own way does not know it otherwise. */
+    fun hostIs(id: String) {
+        synchronized(lock) {
+            val cur = session ?: return
+            if (cur.role == ROLE_GUEST && cur.hostId != id) session = cur.copy(hostId = id)
+        }
+    }
+
     @JvmStatic
     fun markInWorld() {
         synchronized(lock) {

@@ -1,5 +1,6 @@
 package dev.permalan.mixin;
 
+import dev.permalan.replica.Rings;
 import dev.permalan.replica.RingsAhead;
 import java.util.HashMap;
 import java.util.List;
@@ -20,7 +21,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /** See {@link RingsAhead}. */
 @Mixin(ChunkGeneratorStructureState.class)
-public abstract class RingsMixin implements RingsAhead.Rings {
+public abstract class RingsMixin implements Rings {
     @Shadow
     @Final
     private Map<ConcentricRingsStructurePlacement, CompletableFuture<List<ChunkPos>>> ringPositions;
@@ -36,10 +37,8 @@ public abstract class RingsMixin implements RingsAhead.Rings {
     private Map<String, List<ChunkPos>> permalan$rings = Map.of();
 
     @Override
-    public void permalan$known(Map<String, ? extends List<? extends ChunkPos>> rings) {
-        Map<String, List<ChunkPos>> all = new HashMap<>();
-        rings.forEach((name, places) -> all.put(name, List.copyOf(places)));
-        permalan$rings = all;
+    public void permalan$known(Map<String, List<ChunkPos>> rings) {
+        permalan$rings = Map.copyOf(rings);
     }
 
     @Override

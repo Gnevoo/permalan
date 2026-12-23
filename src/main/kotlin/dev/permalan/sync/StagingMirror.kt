@@ -34,6 +34,9 @@ object StagingMirror {
         val verifyAll = !Files.exists(marker)
         val warnings = ArrayList<String>()
 
+        class Changed(val src: Path, val dst: Path, val rel: Path)
+
+        val changed = ArrayList<Changed>()
         val worldDirs = HashSet<Path>()
         val worldFiles = HashSet<Path>()
 
@@ -76,10 +79,19 @@ object StagingMirror {
                 if (same && !(verifyAll && ChunkPosCheck.kindOf(rel) != null)) {
                     unchanged++
                 } else {
-                    bytesCopied += copyStable(src, dst, rel, warnings)
-                    copied++
+                    changed.add(Changed(src, dst, rel))
                 }
             }
+        }
+
+        // Each region file is read again and looked through once it is copied: that is most of the time it takes.
+        Parallel.inOrder(changed, { file ->
+            val found = ArrayList<String>()
+            copyStable(file.src, file.dst, file.rel, found) to found
+        }) { _, (bytes, found) ->
+            bytesCopied += bytes
+            copied++
+            warnings.addAll(found)
         }
 
         val toDelete = Files.walk(staging).use { stream ->

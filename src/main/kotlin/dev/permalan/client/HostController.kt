@@ -837,11 +837,20 @@ object HostController {
                 resume
             },
             settle = {
+                // Stop waiting once the server stops: its own save keeps the files busy, and the
+                // final upload (which waits for this sync's lock) copies them afterwards.
+                val stopping = { helpers.let { it == null || it.server !== server || it.stopping } }
+                val chunks = dev.permalan.replica.RegionHooks.workers(worldDir).values.map { it.synchronize(false) }
+                //? if >=1.21.2 {
+                /*val data = server.allLevels.map { (it.dataStorage as dev.permalan.mixin.SavedDataWritesAccessor).`permalan$pending`() }
+                *///?} else
+                val data = emptyList<java.util.concurrent.CompletableFuture<*>>()
+                val written = chunks.isNotEmpty() && WorldSettle.awaitWritten(chunks + data, stopping)
                 WorldSettle(
                     lastWrite = { WorldSettle.scan(worldDir) },
-                    // Stop waiting once the server stops: its own save keeps the files busy, and the
-                    // final upload (which waits for this sync's lock) copies them afterwards.
-                    cancelled = { helpers.let { it == null || it.server !== server || it.stopping } },
+                    // Minecraft has said that it is done: a moment is enough to notice somebody else who writes there.
+                    quietMillis = if (written) WorldSettle.WRITTEN_QUIET_MILLIS else WorldSettle.DEFAULT_QUIET_MILLIS,
+                    cancelled = stopping,
                 ).await()
             },
         )

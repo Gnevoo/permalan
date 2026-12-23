@@ -23,6 +23,7 @@
     "ReloadInstanceMixin",
     "RingsLevelMixin",
     "RingsMixin",
+    "SavedDataWritesAccessor",
     "ServerLevelEntitiesAccessor",
     "ServerPlayerLeavingMixin",
     "ServerResourcesTagsAccessor",
