@@ -47,14 +47,34 @@ object CobblemonAhead {
         }
     }
 
+    /**
+     * The moves are forgotten first, and only come back after the script engine of the battles has gone through them,
+     * which takes seconds. The old ones stay until then: see `CobblemonMovesMixin`. True if [moves] is not to be
+     * cleared now.
+     */
+    @JvmStatic
+    fun keepsForNow(moves: MutableMap<*, *>): Boolean = current.get()?.later?.add(moves) == true
+
+    /** The new moves are ready to take the place of the old ones. */
+    @JvmStatic
+    fun replaceNow() {
+        val turn = current.get() ?: return
+        val old = turn.later.toList()
+        turn.later.clear()
+        if (old.isEmpty()) return
+        turn.begin()
+        old.forEach { it.clear() }
+    }
+
     private class Turn {
+        val later = ArrayList<MutableMap<*, *>>()
         private var release: CountDownLatch? = null
         private var since = 0L
         var what = ""
 
         fun begin() {
             val mc = Minecraft.getInstance()
-            if (release != null || mc.isSameThread || HARMLESS.any { it in what }) return
+            if (release != null || later.isNotEmpty() || mc.isSameThread || HARMLESS.any { it in what }) return
             val held = CountDownLatch(1)
             val go = CountDownLatch(1)
             release = go

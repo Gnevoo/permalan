@@ -37,7 +37,7 @@ class SuccessorReplica(
     }
 
     /** The finished world with its data already loaded: opening it takes a moment. */
-    class Ready(val server: ShadowServer, val stem: WorldStem, val tags: LoadedTags)
+    class Ready(val server: ShadowServer, val stem: WorldStem, val tags: LoadedTags, val rings: Map<String, Map<String, List<net.minecraft.world.level.ChunkPos>>>)
 
     private val link = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "PermaLAN-ReplicaLink").apply { isDaemon = true } }
     private val pipe = MessagePipe(transmit)
@@ -235,6 +235,7 @@ class SuccessorReplica(
             var leaving = false
             val openedAt = System.nanoTime()
             var comparedAt = openedAt - COMPARE_NANOS
+            var compareEvery = COMPARE_NANOS
             var movedAt = openedAt
             while (!stopped) {
                 ShadowServer.failure(minecraft)?.let { throw IllegalStateException("A chunk could not be generated", it) }
@@ -251,10 +252,12 @@ class SuccessorReplica(
                     rehearse = false
                     leaving = true
                 }
-                if (hasPoint && !leaving && !finish && System.nanoTime() - comparedAt > COMPARE_NANOS && work.isEmpty() && world.idle) {
-                    // Now and then, while there is a host to ask about what is different.
-                    world.verify(rehearsal = true)
+                if (hasPoint && !leaving && !finish && System.nanoTime() - comparedAt > compareEvery && work.isEmpty() && world.idle) {
+                    // Often, but not all the time, while there is a host to ask about what is different.
+                    val before = System.nanoTime()
+                    world.verify(rehearsal = true, quiet = true)
                     comparedAt = System.nanoTime()
+                    compareEvery = maxOf(COMPARE_NANOS, (comparedAt - before) * COMPARE_SHARE)
                 }
                 if (packsChanged) next = null
                 // In a big modpack this takes long. While they all still play nobody waits for it.
@@ -264,6 +267,7 @@ class SuccessorReplica(
                     next = server.load { stopped }.also {
                         it.stem.prepareRecipes()
                         dev.permalan.compat.KeptJei.compareAhead(it.stem)
+                        dev.permalan.compat.RctAhead.prepare()
                     }
                     movedAt = System.nanoTime()
                     PermaLan.LOG.info("Replica: the world's data is loaded")
@@ -278,13 +282,15 @@ class SuccessorReplica(
                 if (!progress) LockSupport.parkNanos(1_000_000)
             }
             if (stopped) return
+            // Other data packs may put them in other places.
+            val rings = if (packsChanged) emptyMap() else RingsAhead.of(minecraft)
             world.close()
             world = null
             val time = files.remove(HostRecorder.TIME)
             for ((path, value) in files) WorldFiles.apply(root, path, value)
             if (time != null) WorldFiles.putTime(root, time)
             val loaded = next ?: server.load { stopped }
-            val ready = Ready(server, loaded.refreshed(), loaded.tags)
+            val ready = Ready(server, loaded.refreshed(), loaded.tags, rings)
             next = null
             server = null
             events.verified(ready)
@@ -298,7 +304,10 @@ class SuccessorReplica(
                 PermaLan.LOG.warn("Replica: shadow world did not close cleanly", t)
             }
             root?.let(RegionHooks::remove)
-            next?.stem?.close()
+            next?.let {
+                it.stem.close()
+                dev.permalan.compat.RctAhead.forget()
+            }
             server?.close()
             link.shutdown()
             alive.remove(thread)
@@ -307,7 +316,8 @@ class SuccessorReplica(
 
     companion object {
         private const val STUCK_NANOS = 60_000_000_000L
-        private const val COMPARE_NANOS = 30_000_000_000L
+        private const val COMPARE_NANOS = 5_000_000_000L
+        private const val COMPARE_SHARE = 20L
         private const val EARLY_NANOS = 10_000_000_000L
         private val alive = java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
 

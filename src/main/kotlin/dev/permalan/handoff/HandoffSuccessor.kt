@@ -475,7 +475,7 @@ object HandoffSuccessor {
             HostController.prepared = routes
             opening = Opening(levelId, routes?.port ?: GamePort.free(), settings)
             PermaLanClient.requestAutoPublish(levelId)
-            Seamless.open(mc, leave = { JoinFlow.closeActiveP2p() }) {
+            val open = {
                 dev.permalan.compat.ModLeftovers.clear()
                 world.tags.bindAgain()
                 //? if >=26.1 {
@@ -485,6 +485,7 @@ object HandoffSuccessor {
                 //?} else
                 //mc.doWorldLoad(levelId, world.server.access, world.server.packs, world.stem, false)
             }
+            Seamless.open(mc, leave = { JoinFlow.closeActiveP2p() }) { dev.permalan.replica.RingsAhead.during(world.rings, open) }
             PermaLan.LOG.info("Handoff: world open after {} ms", (System.nanoTime() - t0) / 1_000_000)
         }
 

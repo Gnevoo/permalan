@@ -87,6 +87,15 @@ public abstract class SeamlessOpenMixin {
         if (Seamless.getHidesServer() && ((Minecraft) (Object) this).isSameThread()) cir.setReturnValue(null);
     }
 
+    /**
+     * What arrives from the new server is partly handled on its own thread. There it is the player's own: mods would
+     * otherwise put a copy of its settings, "from the host", in place of the ones it is using.
+     */
+    @Inject(method = {"isLocalServer", "hasSingleplayerServer"}, at = @At("HEAD"), cancellable = true)
+    private void permalan$ownServer(CallbackInfoReturnable<Boolean> cir) {
+        if (Seamless.getOpensOwn() && singleplayerServer != null && !((Minecraft) (Object) this).isSameThread()) cir.setReturnValue(true);
+    }
+
     //? if >=1.21.9 {
     /*private static final String permalan$LEAVE = "disconnect(Lnet/minecraft/client/gui/screens/Screen;ZZ)V";
     *///?} else if >=1.21.1 {

@@ -58,7 +58,12 @@ object Seamless {
     val hidesServer: Boolean get() = on && !ownWorld
 
     /** This client goes to the server of somebody else. */
+    @Volatile
     private var guest = false
+
+    /** The server this client is going to is its own. Any thread. */
+    @JvmStatic
+    val opensOwn: Boolean get() = on && !guest
 
     private var loading: Screen? = null
 
@@ -218,7 +223,8 @@ object Seamless {
         } else {
             val connection = (mc as MinecraftLoopAccessor).`permalan$pending`()
             if (connection != null && mc.level != null) connection.tick()
-            connection?.isConnected == true
+            // For a moment it is neither: its channel says that it is open on a thread of its own.
+            connection != null && (connection.isConnecting || connection.isConnected)
         }
         if (!on || going && (System.nanoTime() - joiningSince) / 1_000_000 < JOINING_MILLIS) return
         val reason = mc.currentScreen as? DisconnectedScreen

@@ -458,7 +458,7 @@ class ShadowWorld(
      * Returns how many are still different; 0 = this world is the host's world. A [rehearsal] corrects what is
      * different by now, so that little is left for the end, while the host goes on changing things.
      */
-    fun verify(rehearsal: Boolean = false): Int {
+    fun verify(rehearsal: Boolean = false, quiet: Boolean = false): Int {
         check(idle) { "Not everything has been applied yet" }
         save()
         for (w in RegionHooks.workers(root).values) w.synchronize(false).join()
@@ -494,7 +494,7 @@ class ShadowWorld(
             ask(out.toByteArray())
             answers.add(key)
         }
-        if (bad > 0) PermaLan.LOG.info("Replica: {} of {} chunks to correct", bad, store.columns.size)
+        if (bad > 0 && !quiet) PermaLan.LOG.info("Replica: {} of {} chunks to correct", bad, store.columns.size)
         if (different > 0) PermaLan.LOG.warn("Replica: {} of {} chunks could not be compared to the end", different, store.columns.size)
         return bad
     }
