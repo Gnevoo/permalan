@@ -28,6 +28,7 @@
     "ServerLevelEntitiesAccessor",
     "ServerPlayerLeavingMixin",
     "ServerResourcesTagsAccessor",
+    "ProtoChunkTicksMixin",
     "ShadowChunkMapMixin",
     "ShadowServerLevelMixin",
     "ReplicaC2meStorageMixin",

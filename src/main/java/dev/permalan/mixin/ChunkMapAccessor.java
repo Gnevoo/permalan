@@ -1,6 +1,7 @@
 package dev.permalan.mixin;
 
 import it.unimi.dsi.fastutil.longs.Long2ObjectLinkedOpenHashMap;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ChunkHolder;
 import net.minecraft.server.level.ChunkMap;
 import net.minecraft.world.level.chunk.ChunkAccess;
@@ -18,4 +19,8 @@ public interface ChunkMapAccessor {
 
     @Invoker("save")
     boolean permalan$save(ChunkAccess chunk);
+
+    /** To the current version, as when the chunk is loaded. */
+    @Invoker("upgradeChunkTag")
+    CompoundTag permalan$convert(CompoundTag chunk);
 }

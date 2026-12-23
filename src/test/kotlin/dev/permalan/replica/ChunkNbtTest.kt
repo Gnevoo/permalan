@@ -133,6 +133,26 @@ class ChunkNbtTest {
     }
 
     @Test
+    fun `changes in a chunk of an earlier version are kept although the host has never stored it`(@org.junit.jupiter.api.io.TempDir root: java.nio.file.Path) {
+        val key = ColumnKey("region", 1, 2)
+        val store = ShadowStore(root, version = 7)
+        store.convert = { folder, tag -> tag.copy().apply { putInt("DataVersion", 7); putString("converted", folder) } }
+        val base = chunk(section(0, list(stone), null)).apply { putInt("DataVersion", 6) }
+        val loaded = store.load("region", 1, 2, base)!!.copy().apply { putInt("DataVersion", 7) }
+        assertEquals(base, store.store("region", 1, 2, loaded)) // nothing new in it
+        assertEquals(base, store.store("region", 1, 2, loaded))
+
+        store.touched(key)
+        val own = loaded.copy().apply { put("sections", list(section(0, list(lever), null))) }
+        val changed = store.store("region", 1, 2, own)!!
+        assertEquals(own.get("sections"), changed.get("sections"))
+        assertEquals(base.get("block_entities"), changed.get("block_entities"))
+        assertEquals("region", changed.get("converted")?.let { (it as StringTag).toString().trim('"') })
+        assertEquals(7, ChunkNbt.version(changed))
+        assertEquals(changed, store.store("region", 1, 2, own)) // and converted only once
+    }
+
+    @Test
     fun `biomes changed by the host are merged in`() {
         val host = chunk(section(0, list(stone), null), section(1, list(stone), null))
         val changed = host.copy()

@@ -47,7 +47,21 @@ class ShadowStore(
     /** Where the host's changes have been written. */
     private val changed: MutableSet<ColumnKey> = ConcurrentHashMap.newKeySet()
 
+    /** Minecraft's own conversion of a chunk of an earlier version: dimension folder and chunk. */
+    @Volatile
+    var convert: (String, CompoundTag) -> CompoundTag = { folder, _ -> throw WireException("Nothing converts the chunks of $folder yet") }
+
     fun isOld(tag: CompoundTag): Boolean = ChunkNbt.version(tag) != version
+
+    /** What [loaded] has of [key], in the form of this version. */
+    private fun base(key: ColumnKey): CompoundTag? {
+        val tag = ChunkNbt.fromBytes(ReplicaLog.inflate(loaded[key] ?: return null))
+        if (!isOld(tag)) return tag
+        return convert(key.folder, tag).also {
+            if (isOld(it)) throw WireException("Chunk $key stays in version ${ChunkNbt.version(it)}")
+            loaded[key] = ReplicaLog.deflate(ChunkNbt.toBytes(it))
+        }
+    }
 
     fun install() = RegionHooks.install(root, this)
 
@@ -65,8 +79,9 @@ class ShadowStore(
         if (columns[key] == null) loaded[key]?.let {
             val before = ChunkNbt.fromBytes(ReplicaLog.inflate(it))
             // The host has not stored it: it stays as it was, also the light, which nobody would compare. One of an
-            // earlier version is converted when the host does it.
-            if (isOld(before) || key !in changed && stored[key] == null) return before
+            // earlier version is converted when the host does it, or here as soon as it has changes of the host: if
+            // the host is lost before it stores the chunk nobody else has them.
+            if (key !in changed && (stored[key] == null || isOld(before))) return before
         }
         return merged(key, tag).also { stored[key] = ChunkNbt.split(it).bare() }
     }
@@ -84,7 +99,7 @@ class ShadowStore(
 
     fun merged(key: ColumnKey, own: CompoundTag): CompoundTag {
         val rest = columns[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it.rest)) }
-            ?: loaded[key]?.let { ChunkNbt.strip(ChunkNbt.fromBytes(ReplicaLog.inflate(it))).second }?.takeIf { !isOld(it) }
+            ?: base(key)?.let { ChunkNbt.strip(it).second }
         val changed = biomes[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
         val light = lights[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
         val newer = blocks[key]?.mapValues { ChunkNbt.fromBytes(it.value) }
@@ -601,6 +616,7 @@ class ShadowWorld(
     }
 
     init {
+        store.convert = { folder, tag -> (levels.getValue(folder).chunkSource.chunkMap as ChunkMapAccessor).`permalan$convert`(tag) }
         PermaLan.LOG.info("Replica: shadow world open with {} dimensions", levels.size)
     }
 
