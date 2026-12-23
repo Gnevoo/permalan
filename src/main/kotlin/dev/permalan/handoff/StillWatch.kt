@@ -18,6 +18,8 @@ object StillWatch {
     /** What a mixin adds to a class of the game: its mod is in the name. */
     private val ADDED = Regex("""^[a-zA-Z]+\$[a-z0-9]+\$([a-z0-9_-]+)\$.*""")
 
+    private val DRAWING = net.minecraft.client.renderer.GameRenderer::class.java.name
+
     @Volatile private var frames = 0
     private var watching: Thread? = null
 
@@ -34,23 +36,39 @@ object StillWatch {
         var seen = frames
         var since = System.nanoTime()
         val who = HashMap<String, Int>()
+        val all = HashMap<String, Int>()
+        val first = frames
+        var told = false
         while (Curtain.isSettling && game.isAlive) {
             Thread.sleep(LOOK_MILLIS)
+            if (Curtain.isUp) {
+                all.merge(doing(game.stackTrace), 1, Int::plus)
+            } else if (!told && all.isNotEmpty()) {
+                told = true
+                PermaLan.LOG.info("Handoff: {} frames while the picture was up, the time went to {}", frames - first, most(all, 6))
+            }
             if (frames == seen) {
                 who.merge(blame(game.stackTrace), 1, Int::plus)
                 continue
             }
             val millis = (System.nanoTime() - since) / 1_000_000
             if (millis > STILL_MILLIS) {
-                val looks = who.values.sum()
-                val most = who.entries.sortedByDescending { it.value }.take(3).joinToString { "${it.key} ${it.value * 100 / looks} %" }
-                PermaLan.LOG.info("Handoff: nothing was drawn for {} ms: {}", millis, most)
+                PermaLan.LOG.info("Handoff: nothing was drawn for {} ms: {}", millis, most(who, 3))
             }
             seen = frames
             since = System.nanoTime()
             who.clear()
         }
     }
+
+    private fun most(who: Map<String, Int>, count: Int): String {
+        val looks = who.values.sum()
+        return who.entries.sortedByDescending { it.value }.take(count).joinToString { "${it.key} ${it.value * 100 / looks} %" }
+    }
+
+    /** Drawing the world is slow on its own on a weak graphics card, whichever mod is in it. */
+    private fun doing(stack: Array<StackTraceElement>): String =
+        if (stack.any { it.className == DRAWING }) "drawing" else blame(stack)
 
     internal fun blame(stack: Array<StackTraceElement>): String {
         for (e in stack) {
