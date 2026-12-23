@@ -374,7 +374,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         private const val QUIET_NANOS = 300_000_000L
 
         /** What Minecraft itself saves is in the copy, and goes on a little here until the world closes. */
-        private val USUAL = Regex("^(level\\.dat|playerdata/|players/|stats/|advancements/)|\\.mc[ac]$|(^|/)data/[^/]+\\.dat$")
+        private val USUAL = Regex("^(level\\.dat|playerdata/|players/|stats/|advancements/)|\\.mc[ac]$|(^|/)data/[^/]+\\.dat$|[._]old$")
 
         private const val COMING_NANOS = 10_000_000_000L
 
