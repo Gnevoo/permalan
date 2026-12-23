@@ -29,6 +29,9 @@ object KeptJei {
     @Volatile
     private var seen: WorldContents? = null
 
+    /** What there was when JEI began to start: its plugins may add recipes of their own while it does. */
+    private var starting: WorldContents? = null
+
     private class Compared(val seen: WorldContents, val same: Set<Any>)
 
     /** Recipes that are the same in the world this player opens next. */
@@ -50,7 +53,7 @@ object KeptJei {
             val t0 = System.nanoTime()
             val same = now.sameRecipes(next.dataPackResources().recipeManager.recipes, next.registries().compositeAccess())
             compared = Compared(now, same)
-            PermaLan.LOG.info("JEI: {} of {} recipes are the same in the next world ({} ms)", same.size, now.recipeCount, (System.nanoTime() - t0) / 1_000_000)
+            PermaLan.LOG.info("JEI: {} of {} recipes are the same in the next world ({} ms), not like {}", same.size, now.recipeCount, (System.nanoTime() - t0) / 1_000_000, now.without(same).take(4))
         } catch (t: Throwable) {
             PermaLan.LOG.warn("JEI: recipes not compared ahead: {}", t.toString())
         }
@@ -79,10 +82,15 @@ object KeptJei {
         val arrived = moving
         moving = false
         val before = seen
-        if (starter == null || before == null || !arrived) return false
+        starting = null
+        if (starter == null || before == null || !arrived) {
+            if (supported) starting = readOrNull()
+            return false
+        }
         val t0 = System.nanoTime()
         val difference = try {
             val now = read(Minecraft.getInstance()) ?: throw IllegalStateException("not in a world")
+            starting = now
             val known = compared?.takeIf { it.seen === before && Minecraft.getInstance().hasSingleplayerServer() }?.same ?: emptySet()
             before.difference(now, known) { OldRegistries.moveOn(before.registries, now.registries) }
                 .also { if (it == null) goOn(now) }
@@ -92,7 +100,8 @@ object KeptJei {
         val millis = (System.nanoTime() - t0) / 1_000_000
         if (difference == null) {
             starter = null
-            PermaLan.LOG.info("JEI: goes on as it was, the next host has the same {} recipes ({} ms)", seen?.recipeCount, millis)
+            starting = null
+            PermaLan.LOG.info("JEI: goes on as it was, the next host has the same {} recipes ({} ms), except {}", seen?.recipeCount, millis, before.exceptions)
             return true
         }
         PermaLan.LOG.info("JEI: starts again, the next host does not have the same: {} ({} ms)", difference, millis)
@@ -103,12 +112,15 @@ object KeptJei {
     /** JEI has started. */
     fun started() {
         if (!supported) return
-        seen = try {
-            read(Minecraft.getInstance())
-        } catch (t: Throwable) {
-            PermaLan.LOG.warn("JEI: it will start again with the next host: {}", t.toString())
-            null
-        }
+        seen = starting
+        starting = null
+    }
+
+    private fun readOrNull(): WorldContents? = try {
+        read(Minecraft.getInstance())
+    } catch (t: Throwable) {
+        PermaLan.LOG.warn("JEI: it will start again with the next host: {}", t.toString())
+        null
     }
 
     /** Client thread, every tick. */

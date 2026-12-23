@@ -42,6 +42,19 @@ public abstract class IntegratedServerMixin {
     }
     //?}
 
+    //? if <26.2 {
+    /**
+     * Minecraft does this on the client's thread. Mods that ask the server's thread who may use a command, like Open
+     * Parties and Claims, make the player wait for it once for each of them.
+     */
+    @com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation(method = "publishServer", require = 0, at = @At(value = "INVOKE", target = "Lnet/minecraft/commands/Commands;sendCommands(Lnet/minecraft/server/level/ServerPlayer;)V"))
+    private void permalan$sendThere(net.minecraft.commands.Commands commands, net.minecraft.server.level.ServerPlayer player,
+            com.llamalad7.mixinextras.injector.wrapoperation.Operation<Void> send) {
+        if (dev.permalan.handoff.Curtain.isUp()) ((IntegratedServer) (Object) this).execute(() -> send.call(commands, player));
+        else send.call(commands, player);
+    }
+    //?}
+
     /**
      * Vanilla LAN forces the published game mode on everyone who joins. In a permanent world the
      * host rotates, so players keep their own saved mode, as on a dedicated server; new players get

@@ -17,13 +17,14 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
  * will look at the result.
  */
 //? if >=1.20.5 {
-@Mixin(net.minecraft.client.renderer.SectionOcclusionGraph.class)
+@Mixin(value = net.minecraft.client.renderer.SectionOcclusionGraph.class, priority = 1500)
 //?} else
-//@Mixin(net.minecraft.client.renderer.LevelRenderer.class)
+//@Mixin(value = net.minecraft.client.renderer.LevelRenderer.class, priority = 1500)
 public abstract class SeamlessOcclusionMixin {
     @Unique private Skippable permalan$queued;
 
-    // Mods that draw the world their own way replace these methods, and with them the wait.
+    // Mods that draw the world their own way replace these methods, and with them the wait. Without the priority above
+    // theirs the game would not even start with them: Sodium on 1.20.1, for one.
     //? if >=1.21.2 {
     /*@ModifyArg(method = "scheduleFullUpdate", require = 0, at = @At(value = "INVOKE", target = "Ljava/util/concurrent/CompletableFuture;runAsync(Ljava/lang/Runnable;Ljava/util/concurrent/Executor;)Ljava/util/concurrent/CompletableFuture;"), index = 0)
     *///?} else if >=1.20.5 {

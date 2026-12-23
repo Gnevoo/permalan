@@ -67,6 +67,22 @@ public abstract class SeamlessOpenMixin {
         }
     }
 
+    //? if <1.21.9 {
+    /**
+     * Before that the game stands still until the server has got as far as its levels, which takes a second or two in a
+     * big modpack.
+     */
+    @WrapOperation(method = "doWorldLoad", at = @At(value = "INVOKE", target = "Ljava/lang/Thread;yield()V"))
+    private void permalan$goOnBefore(Operation<Void> wait) {
+        if (!Seamless.isOn()) {
+            wait.call();
+            return;
+        }
+        isLocalServer = false;
+        runTick(false);
+    }
+    //?}
+
     // ---- being a guest meanwhile
 
     @Inject(method = "runTick", at = @At("HEAD"))

@@ -55,6 +55,7 @@
     "RctDataMixin",
     "RctTextMixin",
     "ReiReloadMixin",
+    "ClientSortMixin",
     "RctTrainersMixin",
     "MinecraftClientTickMixin",
     "MinecraftLoopAccessor",
