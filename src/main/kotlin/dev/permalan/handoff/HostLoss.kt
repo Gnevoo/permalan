@@ -44,8 +44,12 @@ object HostLoss {
     private const val LONGEST_MILLIS = 75_000L
     private const val POLL_MILLIS = 1_000L
 
-    /** What the game says when a connection just ends. All else is something the host has decided. */
-    private val ACCIDENTS = setOf("disconnect.endOfStream", "disconnect.timeout", "disconnect.genericReason", "disconnect.lost")
+    /**
+     * What the game says when a connection just ends. All else is something the host has decided. The last one is for
+     * when it looks before the reason has been written down.
+     */
+    private val ACCIDENTS =
+        setOf("disconnect.endOfStream", "disconnect.timeout", "disconnect.genericReason", "disconnect.lost", "multiplayer.disconnect.generic")
 
     private class Loss(val active: ActiveJoin.Session, val broken: Boolean, var here: Boolean) {
         val since = System.nanoTime()
