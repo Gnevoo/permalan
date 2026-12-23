@@ -69,7 +69,10 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
             override fun load(folder: String, x: Int, z: Int, tag: CompoundTag) = tag
             override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?): CompoundTag? {
                 val key = ColumnKey(folder, x, z)
-                synchronized(lock) { columns[key] = tag }
+                synchronized(lock) {
+                    columns[key] = tag
+                    recorded.remove(key) // that was before
+                }
                 if (tag != null && probes.remove(key)) watching = true
                 coming.remove(key)
                 lastStored = System.nanoTime()

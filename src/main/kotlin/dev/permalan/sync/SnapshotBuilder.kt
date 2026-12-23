@@ -32,7 +32,11 @@ class FileStamps(val generation: Long, val files: Map<String, Stamp>) {
 data class SnapshotResult(val manifest: Manifest, val packs: List<Path>, val stats: SnapshotStats, val stamps: FileStamps)
 
 /** [oldPacks] has the packs of earlier copies, as far as this computer has them: see [SameChunk]. */
-class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20, private val oldPacks: Path? = null) {
+class SnapshotBuilder(
+    private val maxPackBytes: Long = 64L shl 20,
+    private val oldPacks: Path? = null,
+    private val tag: String = "",
+) {
 
     fun build(
         worldDir: Path,
@@ -51,7 +55,7 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20, private val o
             return same != null && same.files[rel] == stamp
         }
         val scan = WorldScanner.scan(worldDir)
-        val writer = PackWriter(generation, packOutDir, maxPackBytes)
+        val writer = PackWriter(generation, packOutDir, maxPackBytes, tag = tag)
         val warnings = ArrayList<String>()
         var filesChanged = 0
         var chunksTotal = 0

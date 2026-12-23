@@ -19,6 +19,7 @@ import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseState
+import dev.permalan.lease.LeaseStatus
 import dev.permalan.lease.Transport
 import dev.permalan.link.Link
 import dev.permalan.replica.ByteIn
@@ -78,7 +79,9 @@ object HandoffSuccessor {
         val active = ActiveJoin.current() ?: return
         if (active.role != ActiveJoin.ROLE_GUEST || active.cloudId != offer.cloudId) return
         run?.stop("replaced")
-        run = Run(Minecraft.getInstance(), offer, active).also { it.start() }
+        val next = Run(Minecraft.getInstance(), offer, active)
+        run = next
+        next.start()
     }
 
     fun cancel() {
@@ -352,12 +355,19 @@ object HandoffSuccessor {
         }
 
         fun hostIsBack(): Boolean {
-            if (synchronized(lock) { mayOpen }) return false
-            if (!alone) return true
+            synchronized(lock) {
+                if (mayOpen || claiming) return false
+                if (!alone) return true
+                hostIsBack = true
+            }
             Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(LinkMessages.HOST_IS_BACK).toByteArray())
             stop(LinkMessages.HOST_IS_BACK)
             return true
         }
+
+        /** The cloud is being told that the world is this player's. Until it has answered nobody knows whose it is. */
+        private var claiming = false
+        private var hostIsBack = false
 
         /** Makes sure that the host is gone and takes the world from it. Without the cloud there is no way to know. */
         private fun takeFrom(host: String) {
@@ -366,17 +376,29 @@ object HandoffSuccessor {
                 val manager = LeaseManager(backend ?: return, "worlds/${offer.cloudId}/lease.json", self)
                 val until = t0 + LEASE_MILLIS * 1_000_000
                 var asked = false
+                var claimed = false
                 while (System.nanoTime() < until && !isStopped()) {
-                    val lease = try {
-                        HostLoss.leaseOf(manager.status())
+                    val status = try {
+                        manager.status()
                     } catch (e: Exception) {
                         PermaLan.LOG.warn("Handoff: lease not reachable: {}", e.message)
                         Thread.sleep(500)
                         continue
                     }
-                    if (lease == null || lease.holder?.id == self.id) return // the ordinary way was faster
-                    if (lease.holder?.id != host) return stop("${lease.holder?.name} has the world")
-                    if (lease.state == LeaseState.IDLE) return stop("the host has closed the world")
+                    val lease = HostLoss.leaseOf(status) ?: return stop("the cloud does not know the world")
+                    if (lease.holder?.id == self.id) {
+                        // Either the ordinary way was faster, or it is ours and only the answer was lost on the way.
+                        if (!claimed) return
+                    } else {
+                        synchronized(lock) { claiming = false }
+                        if (lease.holder?.id != host) return stop("${lease.holder?.name} has the world")
+                        if (lease.state == LeaseState.IDLE) return stop("the host has closed the world")
+                        // It is there and saves the world in the cloud, only not playing any more.
+                        if (status is LeaseStatus.Alive && lease.startPhase == LeaseManager.PHASE_CLOSING) {
+                            Thread.sleep(500)
+                            continue
+                        }
+                    }
                     if (!asked) {
                         if (HostLoss.answers(active, lease.transports) { isStopped() }) return stop("the host still answers")
                         PermaLan.LOG.info("Handoff: the host does not answer in any way, {} ms", (System.nanoTime() - t0) / 1_000_000)
@@ -387,6 +409,11 @@ object HandoffSuccessor {
                         Thread.sleep(20)
                         continue
                     }
+                    synchronized(lock) {
+                        if (stopped || hostIsBack) return
+                        claiming = true
+                    }
+                    claimed = true
                     val result = try {
                         manager.takeOver(host, routes!!.transports(), PermaLan.modsHash(), mcVersionName())
                     } catch (e: Exception) {

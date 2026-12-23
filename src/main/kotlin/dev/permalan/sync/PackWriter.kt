@@ -6,7 +6,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Writes blobs into pack files named "${generation}-${seq}.pack" inside [outputDir].
+ * Writes blobs into pack files named "${generation}-${seq}${tag}.pack" inside [outputDir].
+ * [tag]: two computers that both take themselves for the host never write over each other's packs in the cloud.
  * Rolls over to a new pack when the current pack would exceed [maxPackBytes];
  * a single blob larger than the limit gets its own pack.
  */
@@ -15,6 +16,7 @@ class PackWriter(
     private val outputDir: Path,
     private val maxPackBytes: Long = 64L shl 20,
     firstSeq: Int = 0,
+    private val tag: String = "",
 ) {
     private var seq = firstSeq
     private var currentPackName: String? = null
@@ -22,9 +24,10 @@ class PackWriter(
     private var currentSize: Long = 0L
     private val packs = ArrayList<Path>()
 
+    private fun nextName() = "$generation-${seq++}$tag.pack"
+
     private fun openPack() {
-        val name = "$generation-$seq.pack"
-        seq++
+        val name = nextName()
         Files.createDirectories(outputDir)
         val path = outputDir.resolve(name)
         val out = BufferedOutputStream(Files.newOutputStream(path), 1 shl 16)
@@ -44,7 +47,7 @@ class PackWriter(
     fun add(bytes: ByteArray, hash: String): ItemRef {
         if (bytes.isEmpty()) {
             // Zero-length blob: no bytes need to be written; still return a valid ref.
-            val packName = currentPackName ?: "$generation-$seq.pack".also { seq++ }
+            val packName = currentPackName ?: nextName()
             return ItemRef(packName, currentSize, 0, hash)
         }
         if (currentStream != null && currentSize > 0 && currentSize + bytes.size > maxPackBytes) {

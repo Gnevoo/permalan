@@ -122,13 +122,31 @@ object Seamless {
 
     private fun hangUp(mc: Minecraft) {
         dev.permalan.compat.KeptJei.leaving()
-        //? if neoforge
-        //net.neoforged.neoforge.client.ClientHooks.firePlayerLogout(mc.gameMode, mc.player)
+        // Not from which connection: NeoForge would forget the server's settings, and the old world still needs them.
+        //? if neoforge {
+        /*net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+            net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut(mc.gameMode, mc.player, null),
+        )
+        *///?}
         //? if >=1.21.9 {
         /*mc.level?.disconnect(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE)
         *///?} else
         mc.level?.disconnect()
         Thread.sleep(TELL_MILLIS)
+    }
+
+    /** The last one that could not do without its server. */
+    private var broken: net.minecraft.world.entity.Entity? = null
+
+    /** Client thread: a creature of the old world. */
+    @JvmStatic
+    fun <T : net.minecraft.world.entity.Entity> tickOld(tick: java.util.function.Consumer<T>, entity: T) {
+        try {
+            tick.accept(entity)
+        } catch (t: Throwable) {
+            if (broken?.type != entity.type) PermaLan.LOG.warn("Handoff: {} stands still in the old world", entity.type, t)
+            broken = entity
+        }
     }
 
     private fun leaveNow(mc: Minecraft, leave: () -> Unit) {

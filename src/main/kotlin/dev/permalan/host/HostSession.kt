@@ -93,9 +93,12 @@ class HostSession(
     private val lease = LeaseManager(backend, leasePath, self, clock = clock)
 
     private val syncLock = ReentrantLock()
-    // Guarded by syncLock. Remote pack path -> size of the packs the cloud already holds from an
+    // Guarded by syncLock. Remote pack path -> content of the packs the cloud already holds from an
     // attempt of [uploadedGeneration] that uploaded and verified them but did not finish the commit.
-    private val uploadedPacks = HashMap<String, Long>()
+    private val uploadedPacks = HashMap<String, String>()
+
+    /** In the names of this session's packs: a host that comes back after another one has taken over writes no pack of that one. */
+    private val packTag = "-" + java.lang.Long.toString(java.security.SecureRandom().nextLong() and 0xFFFFFFFFL, 36)
     private var uploadedGeneration: Long? = null
     private val stopLock = Any()
     private val leaseLostEmitted = AtomicBoolean(false)
@@ -503,7 +506,7 @@ class HostSession(
                 steps.done("checking")
                 uploadedGeneration = generation
                 for (i in allPacks.indices) {
-                    uploadedPacks["$root/packs/${allPacks[i].fileName}"] = packSizes[i]
+                    uploadedPacks["$root/packs/${allPacks[i].fileName}"] = contentOf(allPacks[i])
                 }
 
                 val manifestPath = "$root/manifests/$generation.json"
@@ -566,7 +569,7 @@ class HostSession(
     private fun buildSnapshot(prev: Manifest?, generation: Long): SnapshotResult {
         clearDirectory(outgoingDir)
 
-        return SnapshotBuilder(maxPackBytes = backend.maxBlobBytes, oldPacks = packsDir)
+        return SnapshotBuilder(maxPackBytes = backend.maxBlobBytes, oldPacks = packsDir, tag = packTag)
             .build(stagingDir, prev, generation, outgoingDir, known = stamps)
     }
 
@@ -587,7 +590,7 @@ class HostSession(
         if (plan != null && plan.packs.isNotEmpty()) {
             var compactionWriter: PackWriter? = null
             try {
-                val writer = PackWriter(generation, outgoingDir, backend.maxBlobBytes, firstSeq = 1000)
+                val writer = PackWriter(generation, outgoingDir, backend.maxBlobBytes, firstSeq = 1000, tag = packTag)
                 compactionWriter = writer
                 val compacted = PackCompactor.apply(result.manifest, plan, LocalPackStore(packsDir), writer)
                 val compactionPacks = writer.close()
@@ -696,6 +699,11 @@ class HostSession(
             is CasResult.Conflict -> {
                 deleteFiles(allPacks)
                 minNextGeneration = generation + 1L
+                // Somebody else writes copies of this world. Perhaps it is theirs by now.
+                if (!lease.heartbeat(transports.get())) {
+                    handleLeaseLost()
+                    return HostEvent.LeaseLost
+                }
                 if (attempt < 3) {
                     PermaLan.LOG.warn("Manifest {} already exists; retrying with a newer generation", generation)
                     return syncNowAttempt(freshSave = false, runGc = runGc, attempt = attempt + 1, closingProgress = closingProgress)
@@ -706,6 +714,12 @@ class HostSession(
             }
         }
         return null
+    }
+
+    private fun contentOf(pack: Path): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        Files.newInputStream(pack).use { it.transferTo(java.security.DigestOutputStream(java.io.OutputStream.nullOutputStream(), digest)) }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** After the head commit: records the new head locally, moves the uploaded packs to the cache and prunes it. */
@@ -1081,7 +1095,7 @@ class HostSession(
                 val pack = packs[i]
                 val size = packSizes[i]
                 val remotePath = "$root/packs/${pack.fileName}"
-                if (uploadedPacks[remotePath] == size) {
+                if (uploadedPacks[remotePath].let { it != null && it == contentOf(pack) }) {
                     // Verified in the cloud by an earlier attempt of this generation: no new upload.
                     markFinished(i, size)
                     continue

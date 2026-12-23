@@ -35,8 +35,8 @@ import net.minecraft.world.item.ItemStack
 
 /**
  * Minecraft stores players, chests and creatures every few seconds or minutes. The next host can only go on from the
- * very moment this computer disappears when it has them all the time. So once a second everything between which something
- * can have moved is taken in one go ([point]): the players, all containers and machines that have changed, the creatures
+ * very moment this computer disappears when it has them all the time. So a few times a second, or less often where that
+ * takes long, everything between which something can have moved is taken in one go ([point]): the players, all containers and machines that have changed, the creatures
  * and items around them. The other creatures follow bit by bit ([tick]), in a small part of the server's time.
  *
  * All this only goes to the next host: the files of this world stay Minecraft's business, and may be being copied for
@@ -66,7 +66,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     /** The files are being copied for the cloud. */
     private val copying: Boolean get() = server.allLevels.any { it.noSave }
 
-    // ---- once a second
+    // ---- a few times a second
 
     private var pointAt = 0L
     private var storesAt = 0L
@@ -74,7 +74,14 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     /** Where each player was at the last point: what they took there may have come a long way since. */
     private val before = HashMap<UUID, Pair<ServerLevel, Long>>()
 
-    fun pointDue(now: Long = System.nanoTime()): Boolean = now >= pointAt
+    /** How many there have been, and the server's time they took. */
+    var points = 0
+        private set
+    var cost = 0L
+        private set
+
+    /** [free]: the last one has already left this computer. */
+    fun pointDue(free: Boolean): Boolean = System.nanoTime().let { it >= pointAt && (free || it - pointAt > SELDOM_NANOS) }
 
     fun point(): Point {
         val t0 = System.nanoTime()
@@ -93,9 +100,15 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
         for ((level, columns) in around) for (c in columns) creatures(level, c)
         val online = server.playerList.players.mapTo(HashSet()) { it.uuid }
         before.keys.retainAll(online)
+        val time = time()
         val took = System.nanoTime() - t0
-        pointAt = t0 + maxOf(POINT_NANOS, took * POINT_SHARE)
-        return Point(players, blocks, time(), stores(t0))
+        val stores = stores()
+        // Together with the stores as long as that is not too seldom: something may go from a player into one of them.
+        val all = System.nanoTime() - t0
+        pointAt = t0 + maxOf(POINT_NANOS, took * POINT_SHARE, minOf(all * POINT_SHARE, SELDOM_NANOS))
+        points++
+        cost += all
+        return Point(players, blocks, time, stores)
     }
 
     /** What has changed since the last time, and in [around] also where it is: a hopper may just have taken an item there. */
@@ -138,9 +151,9 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     }
 
     /** Backpacks and the like, whose contents are not in the item. Only what has changed is written. */
-    private fun stores(now: Long): Boolean {
-        if (now < storesAt || copying) return false
+    private fun stores(): Boolean {
         val t0 = System.nanoTime()
+        if (t0 < storesAt || copying) return false
         guarded {
             for (level in server.allLevels) {
                 //? if >=1.21.2 {
@@ -150,7 +163,8 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
             }
         }
         CobblemonStores.save(server)
-        storesAt = now + maxOf(POINT_NANOS, (System.nanoTime() - t0) * POINT_SHARE)
+        val took = (System.nanoTime() - t0) * POINT_SHARE
+        storesAt = if (took < SELDOM_NANOS) 0L else t0 + took
         return true
     }
 
@@ -252,7 +266,8 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     companion object {
         /** What is taken in one go may take this part of the time between two of them: 1/40. */
         private const val POINT_SHARE = 40L
-        private const val POINT_NANOS = 950_000_000L
+        private const val POINT_NANOS = 240_000_000L
+        private const val SELDOM_NANOS = 950_000_000L
         private const val TICK_NANOS = 800_000L
 
         private const val BLOCKS_NANOS = 12_000_000L

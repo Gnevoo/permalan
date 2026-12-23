@@ -22,11 +22,7 @@ object AtomicFiles {
         val tmp = tempFor(target)
         try {
             write(tmp)
-            try {
-                Files.move(tmp, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (_: AtomicMoveNotSupportedException) {
-                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
-            }
+            replace(tmp, target)
         } catch (t: Throwable) {
             try {
                 Files.deleteIfExists(tmp)
@@ -42,6 +38,27 @@ object AtomicFiles {
     /** Writes [text] as UTF-8. */
     fun writeAtomic(target: Path, text: String) =
         writeAtomic(target) { tmp -> Files.writeString(tmp, text, StandardCharsets.UTF_8) }
+
+    /** Puts a finished file into its place. On Windows another program that reads one of them can be in the way for a moment. */
+    fun replace(source: Path, target: Path, patienceMillis: Long = 3_000) {
+        val end = System.nanoTime() + patienceMillis * 1_000_000
+        while (true) {
+            try {
+                try {
+                    Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(source, target, StandardCopyOption.REPLACE_EXISTING)
+                }
+                return
+            } catch (e: java.nio.file.AccessDeniedException) {
+                // A folder in its place, or no permission at all, does not go away by waiting.
+                if (System.nanoTime() > end || !WINDOWS || Files.isDirectory(target)) throw e
+                Thread.sleep(20)
+            }
+        }
+    }
+
+    private val WINDOWS = java.io.File.separatorChar == '\\'
 
     /**
      * Moves a folder. On Windows that fails for as long as any program looks into it, and an antivirus does with files

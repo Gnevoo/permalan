@@ -50,7 +50,33 @@ object HandoffHost {
 
         /** What has not left this computer yet. */
         @Volatile var queued = 0L
+        @Volatile var pointGone = true
         var told = false
+
+        private var tellAt = System.nanoTime() + 60_000_000_000L
+        private var toldAt = 0L
+        private var toldBytes = 0L
+        private var toldPoints = 0
+        private var toldCost = 0L
+
+        /** Server thread. Now and then, what all this costs. */
+        fun tell(s: LiveSaves) {
+            val now = System.nanoTime()
+            if (now < tellAt) return
+            val points = s.points - toldPoints
+            if (toldAt != 0L && points > 0) {
+                val millis = (now - toldAt) / 1_000_000
+                PermaLan.LOG.info(
+                    "Handoff: {} gets {} KB/s, everything that belongs together each {} ms, which takes {} ms",
+                    name, (pipe.sentBytes - toldBytes) * 1000 / 1024 / millis, millis / points, (s.cost - toldCost) / 100_000 / points / 10.0,
+                )
+            }
+            tellAt = now + if (toldAt == 0L) 20_000_000_000L else 600_000_000_000L
+            toldAt = now
+            toldBytes = pipe.sentBytes
+            toldPoints = s.points
+            toldCost = s.cost
+        }
 
         /** Where the others will find the world. Null until it is ready to take over. */
         @Volatile var next: NextHost? = null
@@ -140,7 +166,15 @@ object HandoffHost {
         LiveSaves.watching = true
         if (p.queued > MAX_QUEUED) return // a slow connection
         if (s.tick()) r.saved()
-        if (s.pointDue()) r.point(s.point(), s.stores)
+        if (s.pointDue(p.pointGone && p.queued < FEW_BYTES)) {
+            p.pointGone = false
+            r.point(s.point(), s.stores)
+            r.post {
+                p.queued = p.pipe.queuedBytes
+                p.pointGone = true
+            }
+        }
+        p.tell(s)
     }
 
     /** Server thread, once a second while hosting, after [SuccessorService.serverTick]. */
@@ -522,4 +556,5 @@ object HandoffHost {
     /** Items of work. More than this cannot be done while the player waits. */
     private const val MAX_BEHIND = 2_000
     private const val MAX_QUEUED = 1L shl 20
+    private const val FEW_BYTES = 32L shl 10
 }

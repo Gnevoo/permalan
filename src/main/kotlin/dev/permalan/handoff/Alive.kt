@@ -22,16 +22,19 @@ object Alive {
     /** Server thread, once a second. */
     fun update(server: IntegratedServer) {
         guests = server.playerList.players.filter { !dev.hopline.compat.isOwner(server, it) }
-        if (thread != null) return
+        if (thread?.isAlive == true) return
         val host = Minecraft.getInstance().user.profileId.toString()
-        thread = Thread({
+        // Known before it starts, or it would find that it is not the one and end.
+        val own = Thread({
             while (thread === Thread.currentThread()) {
                 // The next host's copy is up to date: the game could go on there right now.
                 val message = ByteOut().u8(LinkMessages.ALIVE).u8(if (HandoffHost.ready) 1 else 0).utf(host).toByteArray()
                 for (g in guests) runCatching { Link.toGuest(g, message) }
                 Thread.sleep(PERIOD_MILLIS)
             }
-        }, "PermaLAN-Alive").apply { isDaemon = true; priority = Thread.MAX_PRIORITY }.also { it.start() }
+        }, "PermaLAN-Alive").apply { isDaemon = true; priority = Thread.MAX_PRIORITY }
+        thread = own
+        own.start()
     }
 
     fun stop() {

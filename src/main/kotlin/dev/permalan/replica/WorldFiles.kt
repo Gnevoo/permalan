@@ -8,7 +8,6 @@ import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -110,7 +109,7 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
             Files.createDirectories(target.parent)
             val temp = target.resolveSibling(target.fileName.toString() + ".tmp")
             Files.write(temp, unpack(value))
-            Files.move(temp, target, StandardCopyOption.REPLACE_EXISTING)
+            dev.permalan.util.AtomicFiles.replace(temp, target)
         }
     }
 }

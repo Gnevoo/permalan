@@ -26,6 +26,19 @@ class MoveFolderTest {
     }
 
     @Test
+    fun `a file that somebody reads only delays its replacement`() {
+        val target = Files.writeString(dir.resolve("level.dat"), "old")
+        val new = Files.writeString(dir.resolve("level.dat.tmp"), "new")
+        // As above: java.io does not share the right to delete, like many programs on Windows.
+        val open = java.io.FileInputStream(target.toFile())
+        val closer = thread { Thread.sleep(400); open.close() }
+        AtomicFiles.replace(new, target)
+        closer.join()
+        assertEquals("new", Files.readString(target))
+        assertEquals(false, Files.exists(new))
+    }
+
+    @Test
     fun `an existing target fails at once`() {
         val from = Files.createDirectories(dir.resolve("from"))
         Files.createDirectories(dir.resolve("to/full"))

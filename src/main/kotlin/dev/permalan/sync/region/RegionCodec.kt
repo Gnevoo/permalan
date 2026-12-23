@@ -2,10 +2,8 @@ package dev.permalan.sync.region
 
 import dev.hopline.util.toHex
 import java.io.IOException
-import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 
 /** Header size of an Anvil region file: 4096 bytes of locations + 4096 bytes of timestamps. */
@@ -179,13 +177,7 @@ object RegionCodec {
         val temp = Files.createTempFile(parent ?: path.toAbsolutePath().parent, "region-", ".tmp")
         try {
             Files.write(temp, bytes)
-            try {
-                Files.move(temp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-            } catch (e: AtomicMoveNotSupportedException) {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING)
-            } catch (e: IOException) {
-                Files.move(temp, path, StandardCopyOption.REPLACE_EXISTING)
-            }
+            dev.permalan.util.AtomicFiles.replace(temp, path)
         } catch (e: Throwable) {
             try {
                 Files.deleteIfExists(temp)
