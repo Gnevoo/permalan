@@ -137,9 +137,16 @@ object HostLoss {
         if (stays) {
             PermaLan.LOG.info("Handoff: the connection to the host has ended ({})", reason.string)
             isCutOff = true
-            HandoffSuccessor.cutOff()
+            lost?.let(::cutOff)
         }
         return stays
+    }
+
+    private fun cutOff(l: Loss) {
+        if (!HandoffSuccessor.cutOff(l.active.hostId!!) || l.here) return
+        // The host had answered, and [watch] was waiting for it to say so here too.
+        l.over = true
+        lost = Loss(l.active, broken = true, here = true)
     }
 
     private fun begin(broken: Boolean): Boolean {

@@ -44,6 +44,9 @@ object LinkMessages {
     /** Host -> everybody, twice a second: it is there. 1 if the next host could go on right now, and its id. */
     const val ALIVE = 13
 
+    /** Reason of a [GIVE_UP]: a copy of the world does not fit on its disk. */
+    const val NO_ROOM = "no room"
+
     /** Reason of a [GIVE_UP] after which it may get a new copy at once. */
     const val HOST_IS_BACK = "the host is back"
 

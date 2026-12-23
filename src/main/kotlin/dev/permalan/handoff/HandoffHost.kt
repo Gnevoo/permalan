@@ -196,7 +196,7 @@ object HandoffHost {
                 p.gone != null -> {
                     if (p.gone != LinkMessages.HOST_IS_BACK) {
                         retryAt[p.id] = now + RETRY_MILLIS
-                        HandoffNews.failed(p.id, p.name)
+                        HandoffNews.failed(p.id, p.name, p.gone)
                     }
                     drop(p, p.gone!!)
                 }

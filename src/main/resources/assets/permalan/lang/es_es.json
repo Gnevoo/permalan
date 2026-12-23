@@ -785,6 +785,8 @@
   "permalan.handoff.not_next.moonrise": "%s no puede ser el siguiente anfitrión: Moonrise no permite mantener una copia del mundo. Si te vas, el mundo pasa por la nube.",
   "permalan.handoff.host_moonrise": "Moonrise no permite pasar la partida directamente a otro jugador. Cuando salgas, el mundo se guardará en la nube y el siguiente anfitrión lo abrirá desde ahí.",
   "permalan.handoff.not_next.cloud": "%s no puede ser el siguiente anfitrión: no tiene acceso a la nube del mundo. Si te vas, el mundo pasa por la nube.",
+  "permalan.handoff.not_next.disk": "%s no puede ser el siguiente anfitrión: a su ordenador le queda poco espacio en disco. Si te vas, el mundo pasa por la nube.",
+  "permalan.handoff.no_room": "A tu ordenador solo le quedan %1$s GB libres en el disco. Libera espacio (al menos %2$s GB) y la partida podrá seguir desde aquí si el anfitrión se va.",
   "permalan.handoff.not_next.memory": "%s no puede ser el siguiente anfitrión: a su Minecraft le queda poca memoria. Si te vas, el mundo pasa por la nube.",
   "permalan.handoff.not_next.missing": "%1$s no puede ser el siguiente anfitrión: le faltan estos mods: %2$s. Si te vas, el mundo pasa por la nube.",
   "permalan.handoff.not_next.extra": "%1$s no puede ser el siguiente anfitrión: tiene mods que tú no tienes: %2$s. Si te vas, el mundo pasa por la nube."

@@ -1,5 +1,6 @@
 package dev.permalan.handoff
 
+import dev.hopline.compat.chatMessage
 import dev.hopline.compat.mcVersionName
 import dev.hopline.compat.show
 import dev.hopline.p2p.P2pHost
@@ -36,6 +37,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import net.minecraft.client.Minecraft
@@ -57,6 +59,16 @@ object HandoffSuccessor {
 
     /** A second copy of the world has to fit. */
     private const val MIN_FREE_BYTES = 3L shl 30
+    private const val GB = (1L shl 30).toDouble()
+
+    private class NoRoomException(val free: Long) : IOException("only ${free shr 20} MB of disk left")
+
+    /** The world whose player knows already that a copy of it does not fit here. */
+    @Volatile
+    private var toldNoRoom: String? = null
+
+    /** Complete copies that nobody plays on, until they are closed. */
+    private val closing: MutableSet<CountDownLatch> = ConcurrentHashMap.newKeySet()
 
     @Volatile
     private var run: Run? = null
@@ -79,14 +91,14 @@ object HandoffSuccessor {
     private fun onOffer(offer: Offer) {
         val active = ActiveJoin.current() ?: return
         if (active.role != ActiveJoin.ROLE_GUEST || active.cloudId != offer.cloudId) return
-        run?.stop("replaced")
+        if (run?.dropForHost("replaced") == false) return
         val next = Run(Minecraft.getInstance(), offer, active)
         run = next
         next.start()
     }
 
     fun cancel() {
-        run?.stop("the host does not need it any more")
+        run?.dropForHost("the host does not need it any more")
     }
 
     /** The connection to the host has ended and in a moment the world may open here. */
@@ -104,10 +116,8 @@ object HandoffSuccessor {
      */
     fun hostLost(host: String, broken: Boolean): Boolean = run?.hostLost(host, broken) ?: false
 
-    /** The connection to a host that was only quiet so far has ended. */
-    fun cutOff() {
-        run?.cutOff()
-    }
+    /** Client thread: the connection to a [host] that was only quiet so far has ended. False as for [hostLost]. */
+    fun cutOff(host: String): Boolean = run?.cutOff(host) ?: false
 
     /** False when it is too late for the host. */
     fun hostIsBack(): Boolean = run?.hostIsBack() ?: true
@@ -210,11 +220,13 @@ object HandoffSuccessor {
         private fun download() {
             val backend = backend ?: throw IOException("no account for this world")
             // It may get the folder of the one before, which writes to it until it is closed.
-            if (!SuccessorReplica.awaitDropped(DROPPED_MILLIS)) throw IOException("the copy before is still open")
+            if (!SuccessorReplica.awaitDropped(DROPPED_MILLIS) || closing.any { !it.await(DROPPED_MILLIS, TimeUnit.MILLISECONDS) }) {
+                throw IOException("the copy before is still open")
+            }
             if (isStopped()) return
             deleteLeftovers(mc)
             val free = Files.getFileStore(mc.levelSource.baseDir).usableSpace
-            if (free < MIN_FREE_BYTES) throw IOException("only ${free shr 20} MB of disk left")
+            if (free < MIN_FREE_BYTES) throw NoRoomException(free)
             AtomicFiles.writeAtomic(marker, levelId)
             settings = readSettings(backend)
             val t0 = System.nanoTime()
@@ -257,7 +269,7 @@ object HandoffSuccessor {
 
             override fun message(type: Int, input: ByteIn) {
                 when (type) {
-                    Msg.PREPARE -> background("PermaLAN-HandoffRoutes", ::prepare)
+                    Msg.PREPARE -> background("PermaLAN-HandoffRoutes") { prepare() }
                     Msg.FINAL -> {
                         head = input.utf()
                         replica?.finish()
@@ -266,29 +278,36 @@ object HandoffSuccessor {
             }
 
             override fun verified(world: SuccessorReplica.Ready) {
-                val late = synchronized(lock) {
-                    if (!stopped) ready = world
-                    stopped
-                }
-                if (late) return world.server.close()
-                if (alone) {
+                val lonely = synchronized(lock) {
+                    if (stopped) return@synchronized null
+                    ready = world
+                    alone
+                } ?: return world.server.close()
+                if (lonely) {
                     PermaLan.LOG.info("Handoff: the copy is the host's world at its last moment")
                     return openIfReady()
                 }
-                send(Msg.VERIFIED)
-                PermaLan.LOG.info("Handoff: the copy is the host's world")
-                background("PermaLAN-HandoffLease", ::takeLease)
-                openIfReady()
+                background("PermaLAN-HandoffLease", ::agree)
             }
 
             override fun failed(cause: Throwable) = giveUp(cause)
         }
 
-        /** The host is leaving: a port and a way in for the others, and the world's data loaded ahead. */
-        private fun prepare() {
+        /** The copy is complete, and the host waits to hear that before it leaves. */
+        private fun agree() {
+            send(Msg.VERIFIED)
+            PermaLan.LOG.info("Handoff: the copy is the host's world")
+            openIfReady()
+            takeLease()
+        }
+
+        /**
+         * The host is leaving: a port and a way in for the others, and the world's data loaded ahead. With [away] it has
+         * disappeared, and that is the [absence] it is for.
+         */
+        private fun prepare(away: Int? = null) {
             val backend = backend ?: return
-            val lonely = alone
-            val away = synchronized(lock) { absence }
+            val lonely = away != null
             if (!lonely) replica?.prepare()
             settings = readSettings(backend)
             val port = GamePort.free()
@@ -309,16 +328,15 @@ object HandoffSuccessor {
                 leaseSettled.await(LEASE_MILLIS, TimeUnit.MILLISECONDS)
             }
             r.start()
-            val late = synchronized(lock) {
-                val late = stopped || lonely && absence != away
-                if (!late) {
-                    routes = r
-                    lonelyRoutes = lonely
-                }
-                late
+            val unused = synchronized(lock) {
+                val before = routes
+                if (stopped || opened || lonely && absence != away || before != null && (lonely || claiming || mayOpen)) return@synchronized r
+                routes = r
+                lonelyRoutes = lonely
+                before
             }
-            if (late) return r.stop()
-            if (lonely) return
+            unused?.stop()
+            if (lonely || unused === r) return
             while (!offered.isDone && !isStopped()) Thread.sleep(20)
             val until = System.nanoTime() + PRELOAD_MILLIS * 1_000_000
             while ((alone || replica?.prepared == false && System.nanoTime() < until) && !isStopped()) Thread.sleep(20)
@@ -370,20 +388,25 @@ object HandoffSuccessor {
 
         fun hostLost(host: String, broken: Boolean): Boolean {
             val r = replica ?: return false
-            synchronized(lock) {
+            val away = synchronized(lock) {
                 if (stopped || opened) return false
                 if (alone) return true
                 if (ready == null && !r.hasPoint) return false
                 alone = true
                 if (broken || ready != null) finishAlone() else r.hurry(true)
+                absence
             }
-            if (routes == null) background("PermaLAN-HandoffRoutes", ::prepare)
-            background("PermaLAN-HandoffTakeOver") { takeFrom(host) }
+            if (routes == null) background("PermaLAN-HandoffRoutes") { prepare(away) }
+            background("PermaLAN-HandoffTakeOver") { takeFrom(host, away) }
             return true
         }
 
-        fun cutOff() = synchronized(lock) {
-            if (alone && !stopped) finishAlone()
+        fun cutOff(host: String): Boolean {
+            val held = synchronized(lock) {
+                (alone && !stopped).also { if (it) finishAlone() }
+            }
+            // It had answered in the meantime, and the copy went on.
+            return held || hostLost(host, broken = true)
         }
 
         /** Holds the lock. */
@@ -418,6 +441,7 @@ object HandoffSuccessor {
                 background("PermaLAN-HandoffCleanup") { unused.stop() }
             }
             PermaLan.LOG.info("Handoff: the copy of the world goes on")
+            if (ready != null) background("PermaLAN-HandoffLease", ::agree)
             return true
         }
 
@@ -426,8 +450,7 @@ object HandoffSuccessor {
         private var hostIsBack = false
 
         /** Makes sure that the host is gone and takes the world from it. Without the cloud there is no way to know. */
-        private fun takeFrom(host: String) {
-            val away = synchronized(lock) { absence }
+        private fun takeFrom(host: String, away: Int) {
             val over = { synchronized(lock) { stopped || opened || absence != away } }
             try {
                 val t0 = System.nanoTime()
@@ -443,12 +466,16 @@ object HandoffSuccessor {
                         Thread.sleep(500)
                         continue
                     }
+                    if (over()) return
                     val lease = HostLoss.leaseOf(status) ?: return stop("the cloud does not know the world")
                     if (lease.holder?.id == self.id) {
                         // Either the ordinary way was faster, or it is ours and only the answer was lost on the way.
                         if (!claimed) return
                     } else {
-                        synchronized(lock) { claiming = false }
+                        synchronized(lock) {
+                            if (absence != away) return
+                            claiming = false
+                        }
                         if (lease.holder?.id != host) return stop("${lease.holder?.name} has the world")
                         if (lease.state == LeaseState.IDLE) return stop("the host has closed the world")
                         // It is there and saves the world in the cloud, only not playing any more.
@@ -592,25 +619,48 @@ object HandoffSuccessor {
         private fun giveUp(cause: Throwable) {
             if (isStopped()) return
             PermaLan.LOG.warn("Handoff: this computer cannot keep a copy of the world: {}", cause.toString())
-            Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(cause.javaClass.simpleName).toByteArray())
-            stop("it failed")
+            Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(if (cause is NoRoomException) LinkMessages.NO_ROOM else cause.javaClass.simpleName).toByteArray())
+            if (cause is NoRoomException) tellNoRoom(cause)
+            drop("it failed", byHost = false, tell = false)
+        }
+
+        private fun tellNoRoom(cause: NoRoomException) {
+            if (toldNoRoom == offer.cloudId) return
+            toldNoRoom = offer.cloudId
+            val free = "%.1f".format(cause.free / GB)
+            val text = Component.translatable("permalan.handoff.no_room", free, (MIN_FREE_BYTES / GB).toInt())
+            mc.execute { mc.chatMessage(Component.literal("[PermaLAN] ").append(text)) }
         }
 
         fun stop(reason: String) {
+            drop(reason, byHost = false)
+        }
+
+        /** False when the host comes too late: the world is this player's, or the cloud is being told so. */
+        fun dropForHost(reason: String): Boolean = drop(reason, byHost = true)
+
+        private fun drop(reason: String, byHost: Boolean, tell: Boolean = !byHost): Boolean {
+            val closed = CountDownLatch(1)
             val world = synchronized(lock) {
+                if (stopped) return true
                 // Once the world is this player's there is no way back.
-                if (stopped || opened || mayOpen) return
+                if (opened || mayOpen || byHost && claiming) return false
                 stopped = true
-                ready
+                ready?.also { closing.add(closed) }
             }
             PermaLan.LOG.info("Handoff: copy of the world dropped: {}", reason)
             // Perhaps it is still there after all, and must not count on this copy.
-            if (alone) Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(LinkMessages.HOST_IS_BACK).toByteArray())
+            if (tell && (alone || absence > 0)) Link.toHost(ByteOut().u8(LinkMessages.GIVE_UP).u8(offer.session).utf(LinkMessages.HOST_IS_BACK).toByteArray())
             if (run === this) run = null
             replica?.stop()
             background("PermaLAN-HandoffCleanup") {
+                try {
+                    world?.server?.close()
+                } finally {
+                    closing.remove(closed)
+                    closed.countDown()
+                }
                 routes?.stop()
-                world?.server?.close()
                 downloadEnded.await(5, TimeUnit.MINUTES)
                 replica?.awaitEnd(DROPPED_MILLIS)
                 // The shadow server needs a moment to let go of its files.
@@ -625,6 +675,7 @@ object HandoffSuccessor {
                 }
                 PermaLan.LOG.warn("Handoff: the copy will be deleted at the next start")
             }
+            return true
         }
 
         private fun isStopped() = synchronized(lock) { stopped || opened }

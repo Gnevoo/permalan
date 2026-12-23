@@ -55,9 +55,10 @@ internal object HandoffNews {
     }
 
     /** The copy on this guest's computer is gone or never came to be. It is tried again later. */
-    fun failed(id: UUID, name: String) {
+    fun failed(id: UUID, name: String, reason: String? = null) {
         told.remove(id to "ready")
-        if (told.add(id to "failed")) say(Component.translatable("permalan.handoff.next_failed", name))
+        val key = if (reason == LinkMessages.NO_ROOM) "permalan.handoff.not_next.disk" else "permalan.handoff.next_failed"
+        if (told.add(id to "failed")) say(Component.translatable(key, name))
     }
 
     fun reset() = told.clear()

@@ -785,6 +785,8 @@
   "permalan.handoff.not_next.moonrise": "%s cannot be the next host: Moonrise does not allow keeping a copy of the world. If you leave, the world goes through the cloud.",
   "permalan.handoff.host_moonrise": "Moonrise does not allow passing the game straight to another player. When you leave, the world is saved to the cloud and the next host opens it from there.",
   "permalan.handoff.not_next.cloud": "%s cannot be the next host: they have no access to the world's cloud. If you leave, the world goes through the cloud.",
+  "permalan.handoff.not_next.disk": "%s cannot be the next host: their computer is low on disk space. If you leave, the world goes through the cloud.",
+  "permalan.handoff.no_room": "Your computer has only %1$s GB of free disk space. Free up some space (at least %2$s GB) and the game can go on from here if the host leaves.",
   "permalan.handoff.not_next.memory": "%s cannot be the next host: their Minecraft is low on memory. If you leave, the world goes through the cloud.",
   "permalan.handoff.not_next.missing": "%1$s cannot be the next host: they are missing these mods: %2$s. If you leave, the world goes through the cloud.",
   "permalan.handoff.not_next.extra": "%1$s cannot be the next host: they have mods you do not have: %2$s. If you leave, the world goes through the cloud."

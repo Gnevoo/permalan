@@ -32,6 +32,8 @@ public abstract class EmiTabsMixin {
         permalan$oneByOne = Thread.currentThread();
         try {
             return CompletableFuture.completedFuture(tabs.get());
+        } catch (Throwable t) {
+            return CompletableFuture.failedFuture(t);
         } finally {
             permalan$oneByOne = null;
         }
