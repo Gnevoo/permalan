@@ -56,7 +56,9 @@ public abstract class RingsMixin implements Rings {
     @Inject(method = "generateRingPositions", at = @At("HEAD"), cancellable = true)
     private void permalan$places(Holder<StructureSet> set, ConcentricRingsStructurePlacement rings, CallbackInfoReturnable<CompletableFuture<List<ChunkPos>>> cir) {
         if (permalan$rings.isEmpty()) return;
-        List<ChunkPos> known = permalan$rings.get(RingsAhead.name(set, rings, concentricRingsSeed));
-        if (known != null) cir.setReturnValue(CompletableFuture.completedFuture(known));
+        String name = RingsAhead.name(set, rings, concentricRingsSeed);
+        List<ChunkPos> known = permalan$rings.get(name);
+        if (known == null) RingsAhead.missing(name, permalan$rings.keySet());
+        else cir.setReturnValue(CompletableFuture.completedFuture(known));
     }
 }

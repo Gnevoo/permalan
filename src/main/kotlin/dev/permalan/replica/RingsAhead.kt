@@ -1,9 +1,11 @@
 package dev.permalan.replica
 
+import dev.permalan.PermaLan
 import net.minecraft.core.Holder
 import net.minecraft.server.MinecraftServer
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.ChunkPos
+import net.minecraft.world.level.chunk.ChunkGenerator
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState
 import net.minecraft.world.level.levelgen.structure.StructureSet
 import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement
@@ -21,6 +23,7 @@ object RingsAhead {
         server.allLevels.associate { it.dimension().toString() to (it.chunkSource.generatorState as Rings).`permalan$found`() }
 
     fun <T> during(rings: Map<String, Map<String, List<ChunkPos>>>, open: () -> T): T {
+        PermaLan.LOG.info("Handoff: the places of {} kinds of strongholds are known", rings.values.sumOf { it.size })
         next = rings
         try {
             return open()
@@ -30,8 +33,19 @@ object RingsAhead {
     }
 
     @JvmStatic
-    fun fill(level: ServerLevel, state: ChunkGeneratorStructureState) {
-        next[level.dimension().toString()]?.let { (state as Rings).`permalan$known`(it) }
+    fun fill(level: ServerLevel, generator: ChunkGenerator, state: ChunkGeneratorStructureState) {
+        val known = next[level.dimension().toString()] ?: sameLand(level, generator) ?: return
+        (state as Rings).`permalan$known`(known)
+    }
+
+    /** Moonlight, for one, makes itself a dimension where nothing is ever generated, with the generator of the overworld. */
+    private fun sameLand(level: ServerLevel, generator: ChunkGenerator): Map<String, List<ChunkPos>>? =
+        level.server.allLevels.firstOrNull { it !== level && it.chunkSource.generator === generator }
+            ?.let { (it.chunkSource.generatorState as Rings).`permalan$found`() }
+
+    @JvmStatic
+    fun missing(name: String, known: Set<String>) {
+        PermaLan.LOG.info("Handoff: the places of {} are searched for again, only known: {}", name.take(400), known.joinToString { it.take(400) })
     }
 
     /** Everything the places depend on, besides the biomes of the world itself. */

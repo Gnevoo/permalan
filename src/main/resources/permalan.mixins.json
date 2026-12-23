@@ -76,6 +76,7 @@
     "KeptSyncedConfigsMixin",
     "ServerTickMixin",
     "SeamlessJoinMixin",
+    "SeamlessOcclusionMixin",
     "SeamlessOpenMixin",
     "SeamlessRegistriesMixin",
     "SeamlessSpawnMixin",

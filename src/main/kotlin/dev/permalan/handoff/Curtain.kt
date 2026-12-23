@@ -28,7 +28,7 @@ object Curtain {
     private const val DRAWN_TICKS = 2
 
     /** The game itself shows a world as soon as it has drawn what is around the player; a little more is there by then. */
-    private const val NEAR_MILLIS = 200L
+    private const val NEAR_MILLIS = 100L
     private const val NOTICE_MILLIS = 700L
     private const val TEXT = 0xFFFFFFFF.toInt()
     private const val PANEL = 0xB0101010.toInt()
@@ -46,6 +46,7 @@ object Curtain {
     private var arrivedAt = 0L
     private var drawnTicks = 0
     private var nearAt = 0L
+    private var groundAt = 0L
 
     /** While the game waits for its own world it does not go on as long as something covers the screen. */
     private var opening = false
@@ -117,6 +118,7 @@ object Curtain {
         arrivedAt = 0
         drawnTicks = 0
         nearAt = 0
+        groundAt = 0
     }
 
     /** Client thread, every tick. */
@@ -133,10 +135,14 @@ object Curtain {
         if (mc.level == null || mc.player == null || screen != null) return
         if (arrivedAt == 0L) arrivedAt = System.nanoTime()
         drawnTicks = if (drawn(mc)) drawnTicks + 1 else 0
+        if (groundAt == 0L && ground(mc)) groundAt = System.nanoTime()
         if (nearAt == 0L && nearDrawn(mc)) nearAt = System.nanoTime()
         val enough = nearAt != 0L && millisSince(nearAt) > NEAR_MILLIS
         if (enough || drawnTicks >= DRAWN_TICKS || millisSince(arrivedAt) > DRAWING_MILLIS) {
-            PermaLan.LOG.info("Handoff: the game was at a standstill for {} ms", millisSince(since))
+            PermaLan.LOG.info(
+                "Handoff: the game was at a standstill for {} ms: in the world after {}, its chunk there after {}, drawn after {}, everything drawn {}",
+                millisSince(since), after(arrivedAt), after(groundAt), after(nearAt), drawnTicks > 0,
+            )
             drop()
         }
     }
@@ -178,6 +184,13 @@ object Curtain {
         mc.levelRenderer.hasRenderedAllSections()
         //?} else
         //mc.levelRenderer.hasRenderedAllChunks()
+
+    private fun after(at: Long): String = if (at == 0L) "-" else ((at - since) / 1_000_000).toString()
+
+    private fun ground(mc: Minecraft): Boolean {
+        val at = mc.player!!.blockPosition()
+        return mc.level!!.chunkSource.hasChunk(at.x shr 4, at.z shr 4)
+    }
 
     private fun nearDrawn(mc: Minecraft): Boolean {
         val eyes = net.minecraft.core.BlockPos.containing(mc.player!!.eyePosition)
