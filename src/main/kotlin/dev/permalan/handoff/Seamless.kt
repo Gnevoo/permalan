@@ -29,13 +29,7 @@ object Seamless {
     /** Fabric tells the mods on the thread of the network. */
     private const val TELL_MILLIS = 50L
 
-    //? if forge {
-    /*private const val FORGE = true
-    *///?} else
-    private const val FORGE = false
-
-    /** Forge 1.20.1 has none of the means for it. */
-    private val possible = !FORGE && System.getProperty("permalan.seamless", "true").toBoolean()
+    private val possible = System.getProperty("permalan.seamless", "true").toBoolean()
 
     fun fits(mc: Minecraft): Boolean = possible && mc.level != null && !mc.isLocalServer && dev.permalan.compat.HostIds.canStay
 
@@ -128,6 +122,8 @@ object Seamless {
             net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut(mc.gameMode, mc.player, null),
         )
         *///?}
+        //? if forge
+        //net.minecraftforge.client.ForgeHooksClient.firePlayerLogout(mc.gameMode, mc.player)
         //? if >=1.21.9 {
         /*mc.level?.disconnect(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE)
         *///?} else

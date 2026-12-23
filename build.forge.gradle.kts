@@ -51,6 +51,12 @@ dependencies {
     // that the `mixin` extension below wires into compilation and the jar.
     annotationProcessor("org.spongepowered:mixin:0.8.5:processor")
 
+    // Forge 1.20.1 does not come with it, as Fabric and NeoForge do. Forge loads the newest that any mod brings.
+    annotationProcessor("io.github.llamalad7:mixinextras-common:0.4.1")
+    compileOnly("io.github.llamalad7:mixinextras-common:0.4.1")
+    implementation("io.github.llamalad7:mixinextras-forge:0.4.1")
+    jarJar("io.github.llamalad7:mixinextras-forge:0.4.1")
+
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.launcher)

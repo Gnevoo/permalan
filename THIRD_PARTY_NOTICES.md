@@ -54,3 +54,9 @@ under CC0 1.0 (or, at your option, Apache-2.0 or Apache-2.0 with LLVM exceptions
 The relay-backed design (start over a relay, move to a direct path when hole punching works, show
 direct/relay and latency) was inspired by P2PC, https://github.com/Tyuanfang/P2PClient (MIT). No
 P2PC code is included.
+
+## MixinExtras — LlamaLad7
+
+The Forge 1.20.1 jar contains MixinExtras 0.4.1 (`META-INF/jarjar/mixinextras-forge-0.4.1.jar`), unchanged. Fabric and
+NeoForge bring it themselves. Source: https://github.com/LlamaLad7/MixinExtras (MIT License, Copyright (c) 2022-present
+LlamaLad7).

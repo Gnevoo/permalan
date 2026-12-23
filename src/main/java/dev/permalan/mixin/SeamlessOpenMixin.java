@@ -2,7 +2,6 @@ package dev.permalan.mixin;
 
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
-//? if !forge {
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Share;
@@ -15,12 +14,10 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
-//?}
 
 /** See {@link dev.permalan.handoff.Seamless}. */
 @Mixin(Minecraft.class)
 public abstract class SeamlessOpenMixin {
-    //? if !forge {
     @Shadow
     private IntegratedServer singleplayerServer;
 
@@ -129,10 +126,15 @@ public abstract class SeamlessOpenMixin {
         if (!Seamless.getChanging()) tell.call(mode, player);
     }
     *///?}
+    //? if forge {
+    /*@WrapOperation(method = permalan$LEAVE, at = @At(value = "INVOKE", target = "Lnet/minecraftforge/client/ForgeHooksClient;firePlayerLogout(Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;Lnet/minecraft/client/player/LocalPlayer;)V", remap = false))
+    private void permalan$told(net.minecraft.client.multiplayer.MultiPlayerGameMode mode, net.minecraft.client.player.LocalPlayer player, Operation<Void> tell) {
+        if (!Seamless.getChanging()) tell.call(mode, player);
+    }
+    *///?}
 
     @Inject(method = permalan$LEAVE, at = @At("RETURN"))
     private void permalan$kept(CallbackInfo ci, @Share("server") LocalRef<IntegratedServer> kept) {
         if (kept.get() != null) singleplayerServer = kept.get();
     }
-    //?}
 }
