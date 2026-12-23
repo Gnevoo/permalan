@@ -25,6 +25,7 @@ internal object HandoffNews {
         val why = when (obstacle) {
             Obstacle.NO_REPORT, Obstacle.PROTOCOL -> Component.translatable("permalan.handoff.not_next.version", c.name)
             Obstacle.CLOUD -> Component.translatable("permalan.handoff.not_next.cloud", c.name)
+            Obstacle.CHUNKS -> Component.translatable("permalan.handoff.not_next.moonrise", c.name)
             Obstacle.MEMORY -> Component.translatable("permalan.handoff.not_next.memory", c.name)
             Obstacle.MODS -> when {
                 mods == null -> Component.translatable("permalan.handoff.not_next.version", c.name)
@@ -33,6 +34,13 @@ internal object HandoffNews {
             }
         }
         say(why)
+    }
+
+    /** This game itself cannot pass the world on to anybody. [host] is its player. */
+    fun foreignChunks(host: UUID) {
+        if (!told.add(host to Obstacle.CHUNKS.name)) return
+        PermaLan.LOG.info("Handoff: Moonrise does not allow for a copy of the world, it goes through the cloud")
+        say(Component.translatable("permalan.handoff.host_moonrise"))
     }
 
     /** The copy of the world on this guest's computer is up to date for the first time. */

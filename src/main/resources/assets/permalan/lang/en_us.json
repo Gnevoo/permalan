@@ -782,6 +782,8 @@
   "permalan.handoff.next_failed": "The copy of the world on %s's computer has failed. If you leave now, the world is saved to the cloud. It will be tried again in a few minutes.",
   "permalan.handoff.next_versions": "%1$s has another version of these mods (yours → theirs): %2$s. It usually works, but something from those mods could fail or get lost.",
   "permalan.handoff.not_next.version": "%s cannot be the next host: they need the same PermaLAN version as you. If you leave, the world goes through the cloud.",
+  "permalan.handoff.not_next.moonrise": "%s cannot be the next host: Moonrise does not allow keeping a copy of the world. If you leave, the world goes through the cloud.",
+  "permalan.handoff.host_moonrise": "Moonrise does not allow passing the game straight to another player. When you leave, the world is saved to the cloud and the next host opens it from there.",
   "permalan.handoff.not_next.cloud": "%s cannot be the next host: they have no access to the world's cloud. If you leave, the world goes through the cloud.",
   "permalan.handoff.not_next.memory": "%s cannot be the next host: their Minecraft is low on memory. If you leave, the world goes through the cloud.",
   "permalan.handoff.not_next.missing": "%1$s cannot be the next host: they are missing these mods: %2$s. If you leave, the world goes through the cloud.",

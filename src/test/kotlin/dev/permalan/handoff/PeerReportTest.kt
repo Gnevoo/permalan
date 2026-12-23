@@ -15,6 +15,7 @@ class PeerReportTest {
         freeHeapMb = 4096,
         cores = 8,
         direct = true,
+        foreignChunks = true,
     )
 
     @Test

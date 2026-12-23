@@ -5,6 +5,7 @@ import dev.permalan.PermaLan
 import dev.permalan.client.HostController
 import dev.permalan.client.PermaLanClient
 import dev.permalan.link.Link
+import dev.permalan.replica.ForeignChunks
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.server.MinecraftServer
@@ -87,16 +88,19 @@ object SuccessorService {
                 pickerModsHash = modsHash
             }
 
-        val choice = activePicker.update(now, candidates, HostController.priorityHosts)
+        // With such a mod nothing can be passed on from here, whoever is there.
+        val choice = if (ForeignChunks.present) null else activePicker.update(now, candidates, HostController.priorityHosts)
         current = choice
-        if (choice == null) {
+        if (ForeignChunks.present) {
+            if (guests.isNotEmpty()) players.firstOrNull { isOwner(server, it) }?.let { HandoffNews.foreignChunks(it.uuid) }
+        } else if (choice == null) {
             for (guest in guests) {
                 val c = candidates.firstOrNull { it.name == guest.gameProfile.name } ?: continue
                 SuccessorPicker.obstacle(c, modsHash)?.let { HandoffNews.obstacle(guest.uuid, c, it) }
             }
         }
         recommended = candidates
-            .filter { SuccessorPicker.eligible(it, modsHash) }
+            .filter { !ForeignChunks.present && SuccessorPicker.eligible(it, modsHash) }
             .maxWithOrNull(
                 compareBy<Candidate>({ SuccessorPicker.score(it) }, { it.connectedMs })
                     .thenByDescending { it.name.trim().lowercase() },

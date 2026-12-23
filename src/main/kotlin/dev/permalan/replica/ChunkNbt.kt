@@ -28,6 +28,9 @@ object ChunkNbt {
     private val VISIBLE = STATUS + setOf("DataVersion", "xPos", "yPos", "zPos", "structures", "blending_data", "LastUpdate", "InhabitedTime", "isLightOn",
         "starlight.light_version") // without it Starlight computes all the light again
 
+    /** What Minecraft still has to do with a chunk it has converted. */
+    private val PENDING = setOf("retrogen", "below_zero_retrogen", "UpgradeData")
+
     /**
      * [sections]: section height -> hash of its blocks. [biomes]: hash of all the biomes of the chunk.
      * [lights]: section height -> hash of its light, for those that have any.
@@ -75,6 +78,29 @@ object ChunkNbt {
             if (key !in OWN) rest.put(key, chunk.get(key)!!)
         }
         return visible to rest
+    }
+
+    /**
+     * What a chunk of an earlier version had, from [converted], for [merge] with [own], the same chunk after Minecraft
+     * has done all that the conversion had left for later. How far it has come is therefore what [own] says.
+     */
+    fun restOfConverted(converted: CompoundTag, own: CompoundTag): CompoundTag {
+        val rest = CompoundTag()
+        for (key in keys(converted)) if (key !in OWN && key !in VISIBLE && key !in PENDING) rest.put(key, converted.get(key)!!)
+        for (key in keys(own)) if (key in VISIBLE) rest.put(key, own.get(key)!!)
+        return rest
+    }
+
+    /** Takes out of [chunk] the block entities whose block is gone: Minecraft complains about each of them. */
+    fun dropInAir(chunk: CompoundTag) {
+        val all = chunk.get(BLOCK_ENTITIES) as? ListTag ?: return
+        val sections = HashMap<Int, Pair<List<String>, IntArray>?>()
+        all.removeIf { tag ->
+            val (x, y, z) = (tag as? CompoundTag)?.let(::position)?.split(',')?.map(String::toInt) ?: return@removeIf false
+            val (names, indexes) = sections.getOrPut(y shr 4) { blocks(chunk, y shr 4) } ?: return@removeIf false
+            val index = (y and 15 shl 8) or (z and 15 shl 4) or (x and 15)
+            names.getOrNull(if (names.size == 1) 0 else indexes[index]) == "minecraft:air"
+        }
     }
 
     /** Text of the states in a section and which one each of its 4096 blocks has; null when it has no blocks. */

@@ -14,6 +14,8 @@ data class PeerReport(
     val freeHeapMb: Int,
     val cores: Int,
     val direct: Boolean,
+    /** A mod there stores the chunks in a way that does not allow for a copy: see ForeignChunks. */
+    val foreignChunks: Boolean = false,
 ) {
     fun encode(): ByteArray {
         val bytes = ByteArrayOutputStream()
@@ -25,6 +27,7 @@ data class PeerReport(
             out.writeInt(freeHeapMb)
             out.writeInt(cores)
             out.writeBoolean(direct)
+            out.writeBoolean(foreignChunks)
         }
         return bytes.toByteArray()
     }
@@ -47,6 +50,7 @@ data class PeerReport(
                         freeHeapMb = input.readInt(),
                         cores = input.readInt(),
                         direct = input.readBoolean(),
+                        foreignChunks = input.readBoolean(),
                     )
                     if (report.protocol < 0 ||
                         report.modsHash.length > MAX_MODS_HASH_CHARS ||

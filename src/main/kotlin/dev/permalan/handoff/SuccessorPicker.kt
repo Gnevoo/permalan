@@ -13,7 +13,7 @@ data class Choice(val name: String, val reason: Reason, val score: Int)
 enum class Reason { PRIORITY, BEST }
 
 /** Why a guest cannot be the next host. */
-enum class Obstacle { NO_REPORT, PROTOCOL, CLOUD, MODS, MEMORY }
+enum class Obstacle { NO_REPORT, PROTOCOL, CLOUD, CHUNKS, MODS, MEMORY }
 
 /** Chooses which connected player becomes the next host. Pure logic, single-threaded. */
 class SuccessorPicker(
@@ -97,6 +97,7 @@ class SuccessorPicker(
             return when {
                 report.protocol != PeerReport.PROTOCOL -> Obstacle.PROTOCOL
                 !report.cloudAccess -> Obstacle.CLOUD
+                report.foreignChunks -> Obstacle.CHUNKS
                 !sameMods && c.mods?.fits != true -> Obstacle.MODS
                 report.freeHeapMb < minFreeHeapMb -> Obstacle.MEMORY
                 else -> null

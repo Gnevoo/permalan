@@ -34,6 +34,7 @@ import dev.permalan.cloud.CloudPlayerDataStore
 import dev.permalan.world.toSkinSettings
 import dev.permalan.sync.StagingMirror
 import dev.permalan.sync.WorldSettle
+import dev.permalan.replica.ForeignChunks
 import dev.hopline.transport.HostTransports
 import net.minecraft.ChatFormatting
 import net.minecraft.SharedConstants
@@ -842,7 +843,11 @@ object HostController {
                 // Stop waiting once the server stops: its own save keeps the files busy, and the
                 // final upload (which waits for this sync's lock) copies them afterwards.
                 val stopping = { helpers.let { it == null || it.server !== server || it.stopping } }
-                val chunks = dev.permalan.replica.RegionHooks.workers(worldDir).values.map { it.synchronize(false) }
+                val chunks = if (ForeignChunks.present) {
+                    listOf(ForeignChunks.written(server))
+                } else {
+                    dev.permalan.replica.RegionHooks.workers(worldDir).values.map { it.synchronize(false) }
+                }
                 val data = listOfNotNull(dev.permalan.replica.BackgroundSaves.pending(server))
                 val written = chunks.isNotEmpty() && WorldSettle.awaitWritten(chunks + data, stopping)
                 WorldSettle(

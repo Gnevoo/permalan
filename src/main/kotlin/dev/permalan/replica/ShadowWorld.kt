@@ -53,14 +53,17 @@ class ShadowStore(
 
     fun isOld(tag: CompoundTag): Boolean = ChunkNbt.version(tag) != version
 
-    /** What [loaded] has of [key], in the form of this version. */
-    private fun base(key: ColumnKey): CompoundTag? {
+    /** Of the chunks in [loaded] that were of an earlier version and have changes: all but what this world does itself. */
+    private val converted = ConcurrentHashMap<ColumnKey, ByteArray>()
+
+    /** What [loaded] has of [key] besides what [own] has, in the form of this version. */
+    private fun restOfLoaded(key: ColumnKey, own: CompoundTag): CompoundTag? {
+        converted[key]?.let { return ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
         val tag = ChunkNbt.fromBytes(ReplicaLog.inflate(loaded[key] ?: return null))
-        if (!isOld(tag)) return tag
-        return convert(key.folder, tag).also {
-            if (isOld(it)) throw WireException("Chunk $key stays in version ${ChunkNbt.version(it)}")
-            loaded[key] = ReplicaLog.deflate(ChunkNbt.toBytes(it))
-        }
+        if (!isOld(tag)) return ChunkNbt.strip(tag).second
+        val now = convert(key.folder, tag)
+        if (isOld(now)) throw WireException("Chunk $key stays in version ${ChunkNbt.version(now)}")
+        return ChunkNbt.restOfConverted(now, own).also { converted[key] = ReplicaLog.deflate(ChunkNbt.toBytes(it)) }
     }
 
     fun install() = RegionHooks.install(root, this)
@@ -99,14 +102,14 @@ class ShadowStore(
 
     fun merged(key: ColumnKey, own: CompoundTag): CompoundTag {
         val rest = columns[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it.rest)) }
-            ?: base(key)?.let { ChunkNbt.strip(it).second }
+            ?: restOfLoaded(key, own)
         val changed = biomes[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
         val light = lights[key]?.let { ChunkNbt.fromBytes(ReplicaLog.inflate(it)) }
         val newer = blocks[key]?.mapValues { ChunkNbt.fromBytes(it.value) }
         if (rest == null && changed == null && light == null && newer == null) return own
         val all = rest ?: ChunkNbt.strip(own).second
         if (newer != null) ChunkNbt.putBlockEntities(all, newer)
-        return ChunkNbt.merge(own, all, changed, light)
+        return ChunkNbt.merge(own, all, changed, light).also(ChunkNbt::dropInAir)
     }
 }
 

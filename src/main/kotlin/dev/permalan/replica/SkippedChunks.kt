@@ -72,6 +72,7 @@ object SkippedChunks {
      * those it has stored less than 10 s ago (up to 1.21.1), and Smooth Chunk Save all of them.
      */
     fun saveFinished(server: MinecraftServer) {
+        if (ForeignChunks.present) return // it leaves nothing out
         for (level in server.allLevels) {
             val map = level.chunkSource.chunkMap as ChunkMapAccessor
             for (holder in ArrayList(map.`permalan$chunks`().values)) {
@@ -84,6 +85,7 @@ object SkippedChunks {
 
     /** On the server's thread, with decoration paused; [still] when nothing at all is being generated. Does not wait for the disk. */
     fun save(server: MinecraftServer, still: Boolean = false) {
+        if (ForeignChunks.present) return
         for (level in server.allLevels) {
             val map = level.chunkSource.chunkMap as ChunkMapAccessor
             for (holder in holders(map)) {

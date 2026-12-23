@@ -136,7 +136,15 @@ class ChunkNbtTest {
     fun `changes in a chunk of an earlier version are kept although the host has never stored it`(@org.junit.jupiter.api.io.TempDir root: java.nio.file.Path) {
         val key = ColumnKey("region", 1, 2)
         val store = ShadowStore(root, version = 7)
-        store.convert = { folder, tag -> tag.copy().apply { putInt("DataVersion", 7); putString("converted", folder) } }
+        // 26.4 converts a finished chunk to one whose biomes are still to be done.
+        store.convert = { folder, tag ->
+            tag.copy().apply {
+                putInt("DataVersion", 7)
+                putString("converted", folder)
+                putString("Status", "minecraft:noise_biomes")
+                put("retrogen", CompoundTag().apply { putString("target_status", "minecraft:full") })
+            }
+        }
         val base = chunk(section(0, list(stone), null)).apply { putInt("DataVersion", 6) }
         val loaded = store.load("region", 1, 2, base)!!.copy().apply { putInt("DataVersion", 7) }
         assertEquals(base, store.store("region", 1, 2, loaded)) // nothing new in it
@@ -149,7 +157,20 @@ class ChunkNbtTest {
         assertEquals(base.get("block_entities"), changed.get("block_entities"))
         assertEquals("region", changed.get("converted")?.let { (it as StringTag).toString().trim('"') })
         assertEquals(7, ChunkNbt.version(changed))
+        assertTrue(ChunkNbt.isFull(changed)) // this world has done them
+        assertNull(changed.get("retrogen"))
         assertEquals(changed, store.store("region", 1, 2, own)) // and converted only once
+    }
+
+    @Test
+    fun `a chest that is no longer there leaves nothing behind`() {
+        fun at(x: Int, y: Int, z: Int) = CompoundTag().apply { putInt("x", x); putInt("y", y); putInt("z", z) }
+        val air = state("minecraft:air")
+        val data = IntArray(4096).also { it[(2 shl 8) or (3 shl 4) or 4] = 1 } // one lever at 4 2 3
+        val c = chunk(section(0, list(air, lever), data), section(1, list(air), null))
+        c.put("block_entities", list(at(-12, 2, 19), at(-11, 2, 19), at(4, 20, 3), at(4, 400, 3)))
+        ChunkNbt.dropInAir(c)
+        assertEquals(list(at(-12, 2, 19), at(4, 400, 3)), c.get("block_entities"))
     }
 
     @Test

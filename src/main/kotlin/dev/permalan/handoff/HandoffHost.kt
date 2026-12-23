@@ -317,13 +317,33 @@ object HandoffHost {
 
     // ---- hooks of the hosting session
 
-    /** Server thread: [save] writes the world for the next copy in the cloud. */
+    /**
+     * Server thread: [save] writes the world for the next copy in the cloud. That copy matters more than the one for the
+     * next host: whatever goes wrong here with the second one must not keep the first from being made.
+     */
     fun save(save: () -> Unit) {
         val r = recorder
         if (r == null || leaving?.frozen == true) return save()
         val id = ++marks
-        r.mark(id, save)
-        savedMark = id
+        var saved = false
+        var ofTheSave: Throwable? = null
+        try {
+            r.mark(id) {
+                saved = true
+                try {
+                    save()
+                } catch (t: Throwable) {
+                    ofTheSave = t
+                    throw t
+                }
+            }
+            savedMark = id
+        } catch (e: Exception) {
+            if (ofTheSave != null) throw e
+            PermaLan.LOG.error("Handoff: the recording failed while the world was being saved", e)
+            r.failed?.invoke()
+            if (!saved) save()
+        }
     }
 
     /** Server thread, after any save. */
