@@ -197,12 +197,14 @@ class HostSessionFaultTest {
                 local.upload(path, file, onProgress)
             }
         }
-        val session = newSession(slow, tmp.resolve("cache-e"), worldDir, LinkedBlockingQueue())
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(slow, tmp.resolve("cache-e"), worldDir, events)
         try {
             assertTrue(session.start())
             session.syncNow()
             mutateLevel(worldDir, 6)
-            assertIs<HostEvent.LeaseLost>(session.syncNow())
+            session.syncNow() // or the session's own upload, if that one comes first
+            assertTrue(events.any { it is HostEvent.LeaseLost }, "$events")
             assertEquals("worlds/$cloudId/manifests/2.json", leaseHead(local))
             assertEquals(1, local.list("worlds/$cloudId/manifests/").count { it.path.endsWith("/2.json") })
         } finally {
