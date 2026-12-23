@@ -28,7 +28,7 @@
         "fabricloader": ">=0.16.0",
         "fabric-api": "*",
         "fabric-language-kotlin": "*",
-        "hopline": ">=1.0.0",
+        "hopline": ">=1.1.2",
         "minecraft": "${minecraft_version}",
         "java": ">=${java_version}"
     }

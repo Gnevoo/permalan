@@ -38,6 +38,7 @@ side = "BOTH"
 [[dependencies.${mod_id}]]
 modId = "hopline"
 type="required"
-versionRange = "[1.0.0,2)"
+# 1.1.2: voice chat works when its port is taken (Sable)
+versionRange = "[1.1.2,2)"
 ordering = "AFTER"
 side = "BOTH"
