@@ -820,6 +820,7 @@ object HostController {
             },
             pauseSaving = {
                 dev.permalan.replica.SkippedChunks.saveFinished(server)
+                dev.permalan.compat.ModStores.save(server, all = true)
                 val previous = IdentityHashMap<ServerLevel, Boolean>()
                 for (level in server.allLevels) {
                     previous[level] = level.noSave

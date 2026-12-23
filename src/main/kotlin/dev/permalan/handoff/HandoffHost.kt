@@ -405,6 +405,7 @@ object HandoffHost {
             if (l.quit) {
                 if (done) {
                     mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
+                    tellTooLate(r)
                     PermaLanClient.allowStopNow()
                 } else {
                     QuietExit.unhide(mc)
@@ -412,6 +413,7 @@ object HandoffHost {
                 mc.stop()
             } else if (done) {
                 mc.leaveWorld(next)
+                tellTooLate(r)
                 if (mc.currentScreen !== next) mc.show(next)
             } else {
                 mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
@@ -419,6 +421,13 @@ object HandoffHost {
             }
             leaving = null
         }
+    }
+
+    /** A mod that writes only when the server stops has to be asked before, see [dev.permalan.compat.ModStores]. */
+    private fun tellTooLate(r: HostRecorder) {
+        val late = runCatching { r.writtenTooLate() }.getOrElse { return PermaLan.LOG.warn("Handoff: files not compared: {}", it.toString()) }
+        if (late.isEmpty()) return
+        PermaLan.LOG.warn("Handoff: {} files were only written when the world closed, the next host does not have that: {}", late.size, late.take(12))
     }
 
     /** True when the other player has the world. */

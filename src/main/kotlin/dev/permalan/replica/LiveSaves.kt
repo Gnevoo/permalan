@@ -2,6 +2,7 @@ package dev.permalan.replica
 
 import dev.permalan.PermaLan
 import dev.permalan.compat.CobblemonStores
+import dev.permalan.compat.ModStores
 import dev.permalan.mixin.EntitySectionsAccessor
 import dev.permalan.mixin.EntityStorageAccessor
 import dev.permalan.mixin.MinecraftServerAccessor
@@ -170,7 +171,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
                 level.dataStorage.save()
             }
         }
-        CobblemonStores.save(server)
+        ModStores.save(server, all = false)
         val took = (System.nanoTime() - t0) * STORES_SHARE
         storesAt = if (took < SELDOM_NANOS) 0L else t0 + took
         return true

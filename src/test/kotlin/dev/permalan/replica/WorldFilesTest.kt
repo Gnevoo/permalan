@@ -41,6 +41,23 @@ class WorldFilesTest {
     }
 
     @Test
+    fun `what is written after the last look is found, but not the same again`() {
+        val root = java.nio.file.Files.createTempDirectory("late")
+        val data = java.nio.file.Files.createDirectories(root.resolve("data"))
+        java.nio.file.Files.writeString(data.resolve("claims"), "one")
+        java.nio.file.Files.writeString(data.resolve("same"), "same")
+        val files = WorldFiles(root) { emptySet() }
+        files.changes()
+        assertEquals(emptyList(), files.writtenSince())
+        java.nio.file.Files.writeString(data.resolve("claims"), "two")
+        java.nio.file.Files.writeString(data.resolve("same"), "same")
+        java.nio.file.Files.setLastModifiedTime(data.resolve("claims"), java.nio.file.attribute.FileTime.fromMillis(1))
+        java.nio.file.Files.setLastModifiedTime(data.resolve("same"), java.nio.file.attribute.FileTime.fromMillis(1))
+        java.nio.file.Files.writeString(data.resolve("new"), "new")
+        assertEquals(setOf("data/claims", "data/new"), files.writtenSince().toSet())
+    }
+
+    @Test
     fun `a missing folder is no change`() {
         write("level.dat", "a")
         val files = WorldFiles(root) { emptySet() }

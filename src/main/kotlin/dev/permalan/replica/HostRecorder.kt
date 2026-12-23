@@ -249,12 +249,16 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         }
     }
 
+    /** After the world has been passed on and closed: files that only now have what the next host should have had. */
+    fun writtenTooLate(): List<String> = files.writtenSince().filterNot(USUAL::containsMatchIn)
+
     /** Server thread: saves and hands over everything as it is now, then [then] on the replica thread. */
     fun last(then: () -> Unit) {
         Light.settle(server, 1_000)
         GenHooks.paused(server) {
             flush() // What is stored from here on has all of these changes.
             server.saveEverything(true, false, true)
+            dev.permalan.compat.ModStores.save(server, all = true)
             SkippedChunks.save(server)
             probe()
         }
@@ -368,6 +372,10 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         /** Not a file of its own: these go into level.dat. */
         const val TIME = "level.dat#time"
         private const val QUIET_NANOS = 300_000_000L
+
+        /** What Minecraft itself saves is in the copy, and goes on a little here until the world closes. */
+        private val USUAL = Regex("^(level\\.dat|playerdata/|players/|stats/|advancements/)|\\.mc[ac]$|(^|/)data/[^/]+\\.dat$")
+
         private const val COMING_NANOS = 10_000_000_000L
 
         /** From the headers of the region files: 4 KB of each one. */

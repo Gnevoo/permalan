@@ -21,6 +21,9 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
 
     private var known: Map<String, Stamp> = emptyMap()
 
+    /** Of the contents that have been sent. */
+    private val sent = HashMap<String, Int>()
+
     /** Takes the files as they are now for already sent. */
     fun baseline() {
         known = list()
@@ -35,7 +38,7 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
         for ((path, stamp) in now) {
             if (known[path] == stamp) continue
             try {
-                out[path] = pack(Files.readAllBytes(root.resolve(path)))
+                out[path] = pack(Files.readAllBytes(root.resolve(path))).also { sent[path] = it.contentHashCode() }
             } catch (_: NoSuchFileException) {
                 seen.remove(path)
             } catch (_: IOException) {
@@ -46,6 +49,14 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
         known = seen
         return out
     }
+
+    /** The files that have other contents than at the last [changes]. */
+    fun writtenSince(): List<String> = list().filter { (path, stamp) ->
+        val before = known[path]
+        if (before == stamp) return@filter false
+        val hash = sent[path] ?: return@filter before?.size != stamp.size
+        runCatching { pack(Files.readAllBytes(root.resolve(path))).contentHashCode() }.getOrNull() != hash
+    }.keys.toList()
 
     private fun list(from: Path = root): Map<String, Stamp> {
         val skip = regionFolders().mapTo(HashSet()) { root.resolve(it).normalize() }
