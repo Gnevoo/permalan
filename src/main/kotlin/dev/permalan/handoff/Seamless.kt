@@ -129,10 +129,11 @@ object Seamless {
      * so when its player leaves, and nobody has come in yet.
      */
     fun abandon(mc: Minecraft) {
-        val server = (mc as MinecraftLoopAccessor).`permalan$server`() ?: return
-        (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$running`(false)
+        val server = (mc as MinecraftLoopAccessor).`permalan$server`()
+        (server as dev.permalan.mixin.MinecraftServerAccessor?)?.`permalan$running`(false)
         // In a world, the old one here, the game waits for the server itself.
-        leave(mc)
+        if (server != null || mc.level != null) leave(mc)
+        if (server == null) return
         val since = System.nanoTime()
         while (!server.isShutdown && (System.nanoTime() - since) / 1_000_000 < STOPPING_MILLIS) Thread.sleep(TELL_MILLIS)
     }
@@ -194,9 +195,8 @@ object Seamless {
         try {
             action()
             return false
-        } catch (e: VirtualMachineError) {
-            throw e
         } catch (t: Throwable) {
+            if (t is VirtualMachineError && t !is StackOverflowError) throw t
             if (told.add("$what ${t.javaClass.name} ${t.stackTrace.firstOrNull()}")) PermaLan.LOG.warn("Handoff: a mod cannot {} the old world any more", what, t)
             return true
         }

@@ -120,8 +120,8 @@ object HostLoss {
             lost?.over = true
             lost = null
             following = false
-            // The host may have gone at the very moment this player came in.
-            isCutOff = world != null && mc.connection?.connection?.isConnected == false
+            // Unless it was the connection to this one: then the host has gone at the very moment this player came in.
+            isCutOff = isCutOff && world != null && mc.connection?.connection?.isConnected == false
             heardAt = 0L
             ready = false
         }
