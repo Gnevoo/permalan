@@ -575,7 +575,7 @@
   "permalan.backups.unkeep": "No conservar",
   "permalan.backups.delete": "Borrar",
   "permalan.backups.retention": "Borrado automático: %s",
-  "permalan.backups.days": "%d días",
+  "permalan.backups.days": "%s días",
   "permalan.backups.never": "nunca",
   "permalan.backups.open_folder": "Abrir carpeta",
   "permalan.backups.delete_confirm.title": "¿Borrar esta copia?",

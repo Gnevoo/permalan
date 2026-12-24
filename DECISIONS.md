@@ -172,3 +172,22 @@ The same sources again, on Java 8 this time. All versions before 1.20.1 now buil
 
 On every Forge version up to 1.20.1 the password is asked inside the world, so a wrong one looked like a lost connection:
 the guest was sent back in and asked again without a word. The disconnect screen now stays, with its reason.
+
+## Minecraft 1.12.2 (1.3.9)
+
+Forge only, with the same cloud format and the same invites. MixinBooter is required, as for Hopline.
+
+- **Nested build** (`forge-1.12/`) with RetroFuturaGradle, like Hopline's: `:1.12.2-forge` generates the sources,
+  `mapNames` puts the old names in them (`names.txt`) and they compile next to `forge-1.12/src`. What the game lacks comes
+  from `dev.hopline.mc` (Hopline's 1.12.2 names, now part of its public API) and from `dev.permalan.mc`, which has the
+  widgets, lists and tooltips the screens are written with. The language files become `.lang` files, with the few game
+  texts 1.12.2 does not have.
+- **Chunks are written late**: the game hands them to its file thread, which rests between one and the next. Reading the
+  region files right after a save would miss some, so an upload waits for that thread (`finishChunkWrites`). The last save
+  of a closing world also queues the chunks the game had left for later.
+- **Chunks over 1 MB** stay in the region file, with 255 in the size byte and the real length in the chunk (a Forge
+  extension). `RegionCodec` reads and writes them that way; newer versions move them to `.mcc` files.
+- **Players**: `level.dat` holds a copy of the host's player and the game prefers it over `playerdata`. It is ignored in
+  permanent worlds, or the next host would become the previous one.
+- **Closing a world blocks the screen** until it is saved, so the notice about a slow save cannot be drawn there.
+- **No file dialog library**: the world icon is chosen with Java's own dialog.

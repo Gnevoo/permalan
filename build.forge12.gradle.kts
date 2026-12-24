@@ -17,7 +17,6 @@ fun nested(name: String, vararg nestedTasks: String) = tasks.register<GradleBuil
     setTasks(nestedTasks.toList())
     startParameter.projectProperties = mapOf(
         "permalan.sources" to layout.buildDirectory.dir("generated/stonecutter").get().asFile.path,
-        "permalan.build" to layout.buildDirectory.dir("forge").get().asFile.path,
         "permalan.mod_version" to sc.properties["mod.version"].toString(),
         "permalan.mixinbooter" to sc.properties["deps.mixinbooter"].toString(),
         "permalan.res.mod_id" to sc.properties["mod.id"].toString(),
@@ -46,8 +45,9 @@ tasks {
 
     val copyJar = register<Copy>("copyJar") {
         dependsOn(forgeJar)
-        from(layout.buildDirectory.file("forge/libs/permalan-forge-1.12.2-${sc.properties["mod.version"]}.jar"))
+        from(rootProject.file("forge-1.12/build/libs/permalan-forge-1.12.2-${sc.properties["mod.version"]}.jar"))
         into(layout.buildDirectory.dir("libs"))
+        doLast { check(!outputs.files.asFileTree.isEmpty) { "The nested build left no jar" } }
     }
     assemble { dependsOn(copyJar) }
     check { dependsOn(forgeTest) }

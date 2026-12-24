@@ -575,7 +575,7 @@
   "permalan.backups.unkeep": "Don't keep",
   "permalan.backups.delete": "Delete",
   "permalan.backups.retention": "Auto-delete: %s",
-  "permalan.backups.days": "%d days",
+  "permalan.backups.days": "%s days",
   "permalan.backups.never": "never",
   "permalan.backups.open_folder": "Open folder",
   "permalan.backups.delete_confirm.title": "Delete this backup?",

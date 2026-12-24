@@ -2,7 +2,7 @@
 
 # PermaLAN
 
-[![Minecraft 1.16.5 – 26.4.1](https://img.shields.io/badge/Minecraft-1.16.5%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge | Forge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge%20%7C%20Forge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05) [![Discord](https://img.shields.io/badge/Discord-lex05-5865F2?logo=discord&logoColor=white)](https://discord.com/users/461604931489628164)
+[![Minecraft 1.12.2 – 26.4.1](https://img.shields.io/badge/Minecraft-1.12.2%20%E2%80%93%2026.4.1-62B47A)](https://github.com/Gnevoo/permalan/releases) [![Fabric | NeoForge | Forge](https://img.shields.io/badge/loader-Fabric%20%7C%20NeoForge%20%7C%20Forge-DBD0B4)](https://github.com/Gnevoo/permalan/releases) [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/lxgnzlz05) [![Discord](https://img.shields.io/badge/Discord-lex05-5865F2?logo=discord&logoColor=white)](https://discord.com/users/461604931489628164)
 
 > A singleplayer world that stays online with your friends: hosted by whoever is playing, saved in your own cloud.
 
@@ -95,10 +95,10 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 
 ## Requirements
 
-- **Minecraft Java Edition** 1.16.5, 1.18.2, 1.19.2 or 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
-- **Fabric** (Fabric API, Fabric Language Kotlin and Hopline, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge and Hopline) or **Forge** (Hopline; on 1.20.1 also Kotlin for Forge 4.13 or newer)
-- **Java 8** for 1.16.5, **Java 17** for 1.18.2, 1.19.2 and 1.20.1, **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
-- Hopline 1.2.1 or newer on 1.16.5, 1.18.2 and 1.19.2
+- **Minecraft Java Edition** 1.12.2 (Forge), 1.16.5, 1.18.2, 1.19.2 or 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
+- **Fabric** (Fabric API, Fabric Language Kotlin and Hopline, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge and Hopline) or **Forge** (Hopline; on 1.20.1 also Kotlin for Forge 4.13 or newer; on 1.12.2 also [MixinBooter](https://modrinth.com/mod/mixinbooter) 10.7 or newer)
+- **Java 8** for 1.12.2 and 1.16.5, **Java 17** for 1.18.2, 1.19.2 and 1.20.1, **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
+- Hopline 1.2.1 or newer on 1.12.2, 1.16.5, 1.18.2 and 1.19.2
 - Every player needs the mod and the same Minecraft version: a world is only opened with the version it was saved with
 - A Google Drive account (one click; an Apps Script bridge is also available), a Dropbox account or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
 

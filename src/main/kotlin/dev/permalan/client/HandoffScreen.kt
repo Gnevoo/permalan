@@ -164,6 +164,9 @@ class HandoffScreen(
 
         val self = Holder(mc.user.profileId.toString(), activeJoin.selfName)
 
+        // Made here: Minecraft 1.12.2 can only create it on the client thread.
+        val afterwards = TitleScreen()
+
         val thread = Thread({
             var hostFailureReported = false
             try {
@@ -223,7 +226,7 @@ class HandoffScreen(
                             cloudId = activeJoin.cloudId,
                             worldName = activeJoin.worldName,
                             head = head,
-                            fallbackScreen = TitleScreen(),
+                            fallbackScreen = afterwards,
                             isCancelled = { isCancelled(myAttempt) },
                             onStatus = { comp -> setStatusOnClient(mc, myAttempt, comp) },
                             onBeforeOpen = {
@@ -247,7 +250,7 @@ class HandoffScreen(
                             worldName = activeJoin.worldName,
                             hostId = newHostId,
                             decision = decision,
-                            parentScreen = TitleScreen(),
+                            parentScreen = afterwards,
                             isCancelled = { isCancelled(myAttempt) },
                             onStatus = { comp -> setStatusOnClient(mc, myAttempt, comp) },
                             onP2pClient = { client -> connectingP2pClient = client },

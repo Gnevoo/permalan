@@ -107,10 +107,18 @@ val mapNames = tasks.register("mapNames") {
 }
 
 /** 1.12.2 reads its texts from key=value files. */
+/** Texts that newer versions of the game bring and this one does not. */
+val newerTexts = mapOf(
+    "en_us" to mapOf("options.generic_value" to "%s: %s", "menu.savingLevel" to "Saving world"),
+    "es_es" to mapOf("options.generic_value" to "%s: %s", "menu.savingLevel" to "Guardando mundo"),
+)
+
 val oldLanguages = tasks.register("oldLanguages") {
     val from = generated.resolve("main/resources/assets/permalan/lang")
     val out = layout.buildDirectory.dir("languages")
+    val added = newerTexts
     inputs.dir(from)
+    inputs.property("added", added.toString())
     outputs.dir(out)
     doLast {
         for (file in from.listFiles().orEmpty().filter { it.extension == "json" }) {
@@ -118,7 +126,7 @@ val oldLanguages = tasks.register("oldLanguages") {
             out.get().file("assets/permalan/lang/${file.nameWithoutExtension}.lang").asFile.apply { parentFile.mkdirs() }
                 .writeText(
                     // Forge reads the file as Java properties then, which can have line breaks
-                    texts.entries.joinToString("\n", "#PARSE_ESCAPES\n", "\n") { (key, text) ->
+                    (added[file.nameWithoutExtension].orEmpty() + texts).entries.joinToString("\n", "#PARSE_ESCAPES\n", "\n") { (key, text) ->
                         "$key=" + text.toString().replace("\\", "\\\\").replace("\n", "\\n")
                     },
                 )

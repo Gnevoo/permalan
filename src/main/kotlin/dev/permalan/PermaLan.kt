@@ -64,6 +64,9 @@ object PermaLan {
         "faster-random", "lmft", "logbegone", "memorysettings", "mixintrace", "neruina", "netherportalfix",
         "nochatreports", "noisium", "notenoughcrashes", "packanalytics", "scalablelux", "smoothchunk", "spark",
         "stackdeobfuscator",
+        // Minecraft 1.12.2
+        "mixinbooter", "configanytime", "fermiumbooter", "forgelin", "forgelin_continuous", "foamfix", "foamfixcore",
+        "loliasm", "phosphor-lighting", "universaltweaks", "vintagefix",
     )
 
     @JvmField

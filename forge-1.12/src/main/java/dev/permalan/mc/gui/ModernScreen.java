@@ -133,8 +133,13 @@ public abstract class ModernScreen extends GuiScreen {
     // --- widgets
 
     protected <T extends GuiButton> T addRenderableWidget(T widget) {
-        if (widget instanceof GuiEventListener) children.add((GuiEventListener) widget);
         return addButton(widget);
+    }
+
+    @Override
+    protected <T extends GuiButton> T addButton(T widget) {
+        if (widget instanceof GuiEventListener) children.add((GuiEventListener) widget);
+        return super.addButton(widget);
     }
 
     protected <T extends ContainerObjectSelectionList<?>> T addRenderableWidget(T list) {
