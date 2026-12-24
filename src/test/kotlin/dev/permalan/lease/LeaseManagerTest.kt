@@ -63,7 +63,7 @@ class LeaseManagerTest {
         val epoch = storedLease().epoch
 
         assertIs<AcquireResult.HeldBy>(acquire(manager(b)))
-        val r = manager(b).takeOver(a.id, transports, "mods-hash", "1.21.1")
+        val r = manager(b).takeOver(storedLease(), transports, "mods-hash", "1.21.1")
         assertIs<AcquireResult.Acquired>(r)
         assertEquals("manifests/7.json", r.lease.head)
         assertEquals(epoch + 1, storedLease().epoch)
@@ -76,10 +76,79 @@ class LeaseManagerTest {
 
     @Test
     fun `takeOver does not take the lease from anybody else`() {
-        assertIs<AcquireResult.Acquired>(acquire(manager(c)))
-        val r = manager(b).takeOver(a.id, transports, "mods-hash", "1.21.1")
-        assertIs<AcquireResult.HeldBy>(r)
+        assertIs<AcquireResult.Acquired>(acquire(manager(a)))
+        val seen = storedLease()
+        assertIs<AcquireResult.Acquired>(manager(c).takeOver(seen, transports, "mods-hash", "1.21.1"))
+        assertIs<AcquireResult.HeldBy>(manager(b).takeOver(seen, transports, "mods-hash", "1.21.1"))
         assertEquals(c.id, storedLease().holder?.id)
+    }
+
+    @Test
+    fun `takeOver leaves the world to a host that has come back to it`() {
+        val host = manager(a)
+        acquire(host)
+        val seen = storedLease()
+
+        // It is saving the world in the cloud, and then it has.
+        assertTrue(host.setStartPhase(LeaseManager.PHASE_CLOSING, 10))
+        assertIs<AcquireResult.HeldBy>(manager(b).takeOver(seen, transports, "mods-hash", "1.21.1"))
+        assertTrue(host.commitHead("manifests/8.json"))
+        assertTrue(host.release())
+        assertIs<AcquireResult.HeldBy>(manager(b).takeOver(seen, transports, "mods-hash", "1.21.1"))
+
+        // It has started the game again.
+        assertIs<AcquireResult.Acquired>(claimForStart(manager(a)))
+        assertIs<AcquireResult.HeldBy>(manager(b).takeOver(seen, transports, "mods-hash", "1.21.1"))
+        assertIs<AcquireResult.HeldBy>(manager(b).reserve(seen, "mods-hash", "1.21.1"))
+        assertEquals(a.id, storedLease().holder?.id)
+    }
+
+    @Test
+    fun `takeOver goes on when the host has vanished while it was saving`() {
+        val host = manager(a)
+        acquire(host)
+        assertTrue(host.setStartPhase(LeaseManager.PHASE_CLOSING, 10))
+        val seen = storedLease()
+        now += ttl + 1
+        assertIs<AcquireResult.Acquired>(manager(b).takeOver(seen, transports, "mods-hash", "1.21.1"))
+    }
+
+    @Test
+    fun `reserve keeps the world for the next host until it can open it`() {
+        val host = manager(a)
+        acquire(host)
+        assertTrue(host.commitHead("manifests/7.json"))
+        val seen = storedLease()
+        val next = manager(b)
+
+        assertIs<AcquireResult.Acquired>(next.reserve(seen, "mods-hash", "1.21.1"))
+        assertEquals(LeaseState.STARTING, storedLease().state)
+        assertEquals(LeaseManager.PHASE_OPENING, storedLease().startPhase)
+        assertTrue(storedLease().transports.isEmpty())
+        assertFalse(host.heartbeat())
+        // The host's own lease would have expired by now.
+        repeat(4) {
+            now += ttl - 1
+            assertIs<AcquireResult.HeldBy>(acquire(manager(c)))
+            assertIs<AcquireResult.Acquired>(next.reserve(seen, "mods-hash", "1.21.1"))
+        }
+
+        val r = next.takeOver(seen, transports, "mods-hash", "1.21.1")
+        assertIs<AcquireResult.Acquired>(r)
+        assertEquals("manifests/7.json", r.lease.head)
+        assertEquals(LeaseState.HOSTING, r.lease.state)
+        assertEquals(transports, r.lease.transports)
+        assertNull(r.lease.startPhase)
+    }
+
+    @Test
+    fun `a reserved world that does not open is there for the others at once`() {
+        acquire(manager(a))
+        val next = manager(b)
+        assertIs<AcquireResult.Acquired>(next.reserve(storedLease(), "mods-hash", "1.21.1"))
+        assertTrue(next.release())
+        assertIs<LeaseStatus.Idle>(manager(c).status())
+        assertIs<AcquireResult.Acquired>(acquire(manager(c)))
     }
 
     @Test

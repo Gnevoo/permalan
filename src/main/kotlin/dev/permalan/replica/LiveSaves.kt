@@ -81,8 +81,10 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     var cost = 0L
         private set
 
-    /** [free]: the last one has already left this computer. */
-    fun pointDue(free: Boolean): Boolean = System.nanoTime().let { it >= pointAt && (free || it - pointAt > SELDOM_NANOS) }
+    /** [free]: the last one has already left this computer. [opening]: nobody works on them yet, and they pile up there. */
+    fun pointDue(free: Boolean, opening: Boolean): Boolean = System.nanoTime().let {
+        it >= pointAt + (if (opening) OPENING_NANOS else 0L) && (free || it - pointAt > SELDOM_NANOS)
+    }
 
     fun point(): Point {
         val t0 = System.nanoTime()
@@ -280,6 +282,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
         private const val STORES_SHARE = 20L
         private const val POINT_NANOS = 240_000_000L
         private const val SELDOM_NANOS = 950_000_000L
+        private const val OPENING_NANOS = 1_500_000_000L
         private const val TICK_NANOS = 800_000L
 
         private const val BLOCKS_NANOS = 12_000_000L

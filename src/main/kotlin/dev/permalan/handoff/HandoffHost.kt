@@ -48,6 +48,12 @@ object HandoffHost {
         @Volatile var live = false
         @Volatile var behind = Int.MAX_VALUE
 
+        /** Until then what it gets waits there. In a big modpack that is minutes. */
+        val opened: Boolean get() = behind != Int.MAX_VALUE
+
+        /** Everything up to some moment is on its way there. */
+        @Volatile var pointed = false
+
         /** What has not left this computer yet. */
         @Volatile var queued = 0L
         @Volatile var pointGone = true
@@ -112,6 +118,12 @@ object HandoffHost {
     /** Whether the next host could take over right now. */
     val ready: Boolean get() = peer.let { it != null && it.live && it.gone == null && it.behind <= MAX_BEHIND }
 
+    /**
+     * If this computer vanished now, the next host would have what is needed to go on. When its copy is still opening, or
+     * has a lot to catch up with, that takes a while, but all else would be an older world and take as long.
+     */
+    val covered: Boolean get() = peer.let { it != null && it.pointed && it.gone == null }
+
     /** True while changes are being recorded: the copy for the cloud must then be saved through [save]. */
     val recording: Boolean get() = recorder != null
 
@@ -166,12 +178,13 @@ object HandoffHost {
         LiveSaves.watching = true
         if (p.queued > MAX_QUEUED) return // a slow connection
         if (s.tick()) r.saved()
-        if (s.pointDue(p.pointGone && p.queued < FEW_BYTES)) {
+        if (s.pointDue(p.pointGone && p.queued < FEW_BYTES, !p.opened)) {
             p.pointGone = false
             r.point(s.point(), s.stores)
             r.post {
                 p.queued = p.pipe.queuedBytes
                 p.pointGone = true
+                p.pointed = true
             }
         }
         p.tell(s)
@@ -201,7 +214,7 @@ object HandoffHost {
                     drop(p, p.gone!!)
                 }
                 choice?.name != p.name -> drop(p, "another successor was chosen")
-                !p.live && now - p.since > BASE_TIMEOUT_MILLIS -> {
+                !p.opened && now - p.since > BASE_TIMEOUT_MILLIS -> {
                     retryAt[p.id] = now + RETRY_MILLIS
                     HandoffNews.failed(p.id, p.name)
                     drop(p, "no copy of the world after ${BASE_TIMEOUT_MILLIS / 60_000} min")

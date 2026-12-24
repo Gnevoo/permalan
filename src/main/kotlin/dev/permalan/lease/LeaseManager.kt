@@ -44,17 +44,26 @@ class LeaseManager(
     fun claimForStart(modsHash: String, mcVersion: String): AcquireResult =
         acquire(emptyList(), LeaseState.STARTING, modsHash, mcVersion)
 
-    /** At once and not only when the lease expires, for when it is known that [vanished] will not come back to it. */
+    /**
+     * At once and not only when the lease expires, for when it is known that the host of [vanished] will not come back
+     * to it. Only as long as it is that same lease: a host that has started again meanwhile keeps its world.
+     */
     @Synchronized
-    fun takeOver(vanished: String, transports: List<Transport>, modsHash: String, mcVersion: String): AcquireResult =
+    fun takeOver(vanished: Lease, transports: List<Transport>, modsHash: String, mcVersion: String): AcquireResult =
         acquire(transports, LeaseState.HOSTING, modsHash, mcVersion, vanished)
+
+    /** Keeps the world for this player, who cannot open it yet, until [takeOver]. Again now and then, or it expires. */
+    @Synchronized
+    fun reserve(vanished: Lease, modsHash: String, mcVersion: String): AcquireResult =
+        acquire(emptyList(), LeaseState.STARTING, modsHash, mcVersion, vanished, PHASE_OPENING)
 
     private fun acquire(
         transports: List<Transport>,
         state: LeaseState,
         modsHash: String,
         mcVersion: String,
-        vanished: String? = null,
+        vanished: Lease? = null,
+        startPhase: String? = null,
     ): AcquireResult {
         val now = clock()
         val v = backend.readSmall(leasePath)
@@ -70,7 +79,7 @@ class LeaseManager(
                 modsHash = modsHash,
                 mcVersion = mcVersion,
                 hostingSinceMillis = if (state == LeaseState.HOSTING) now else null,
-                startPhase = null,
+                startPhase = startPhase,
                 startProgress = null,
             )
             return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(lease), null)) {
@@ -83,12 +92,14 @@ class LeaseManager(
             }
         }
         val current = LeaseJson.fromJson(v.bytes)
-        val allowed = when (classify(current)) {
-            is LeaseStatus.Idle -> true
-            is LeaseStatus.Expired -> true
-            is LeaseStatus.Handoff -> current.handoffTo?.id == self.id
-            else -> false
-        } || current.holder?.id == self.id || vanished != null && current.holder?.id == vanished
+        val status = classify(current)
+        val allowed = current.holder?.id == self.id || when {
+            vanished != null ->
+                current.epoch == vanished.epoch && current.holder?.id == vanished.holder?.id && status !is LeaseStatus.Idle &&
+                    !(status is LeaseStatus.Alive && current.startPhase == PHASE_CLOSING)
+            status is LeaseStatus.Handoff -> current.handoffTo?.id == self.id
+            else -> status is LeaseStatus.Idle || status is LeaseStatus.Expired
+        }
         if (!allowed) return AcquireResult.HeldBy(current)
 
         val next = current.copy(
@@ -102,7 +113,7 @@ class LeaseManager(
             modsHash = modsHash,
             mcVersion = mcVersion,
             hostingSinceMillis = if (state == LeaseState.HOSTING) now else current.hostingSinceMillis,
-            startPhase = null,
+            startPhase = startPhase,
             startProgress = null,
         )
         return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(next), v.etag)) {
@@ -229,5 +240,8 @@ class LeaseManager(
          * releasing; startProgress = upload percent.
          */
         const val PHASE_CLOSING = "closing"
+
+        /** startPhase of a STARTING lease whose holder has the world and is opening it. */
+        const val PHASE_OPENING = "opening"
     }
 }

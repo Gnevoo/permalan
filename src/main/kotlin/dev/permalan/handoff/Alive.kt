@@ -27,8 +27,8 @@ object Alive {
         // Known before it starts, or it would find that it is not the one and end.
         val own = Thread({
             while (thread === Thread.currentThread()) {
-                // The next host's copy is up to date: the game could go on there right now.
-                val message = ByteOut().u8(LinkMessages.ALIVE).u8(if (HandoffHost.ready) 1 else 0).utf(host).toByteArray()
+                // The next host has what it needs: the game could go on there.
+                val message = ByteOut().u8(LinkMessages.ALIVE).u8(if (HandoffHost.covered) 1 else 0).utf(host).toByteArray()
                 for (g in guests) runCatching { Link.toGuest(g, message) }
                 Thread.sleep(PERIOD_MILLIS)
             }

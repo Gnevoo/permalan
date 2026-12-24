@@ -42,6 +42,9 @@ object HostLoss {
     /** How long the lost host has to answer when asked in every other way. */
     const val ANSWER_MILLIS = 4_000L
     private const val LONGEST_MILLIS = 75_000L
+
+    /** Any longer than this is not "in a moment". */
+    private const val LONG_MILLIS = 12_000L
     private const val POLL_MILLIS = 1_000L
 
     /**
@@ -52,10 +55,16 @@ object HostLoss {
         setOf("disconnect.endOfStream", "disconnect.timeout", "disconnect.genericReason", "disconnect.lost", "multiplayer.disconnect.generic")
 
     private class Loss(val active: ActiveJoin.Session, val broken: Boolean, var here: Boolean) {
+        val host: String = PeerReporter.status?.host ?: active.worldName
         val since = System.nanoTime()
 
         @Volatile var over = false
+
+        /** When somebody was last seen opening the world, or when the host was lost. */
+        @Volatile var hopeAt = since
+        var told = false
         val elapsed: Long get() = (System.nanoTime() - since) / 1_000_000
+        val hopeless: Boolean get() = (System.nanoTime() - hopeAt) / 1_000_000 > LONGEST_MILLIS
     }
 
     private var lost: Loss? = null
@@ -95,6 +104,9 @@ object HostLoss {
         Between.end()
     }
 
+    /** Client thread: waiting for somebody to go on with the world. This always comes to an end by itself. */
+    val isWaiting: Boolean get() = lost != null
+
     /** Any thread: it has been quiet for too long, or the connection has ended. */
     val isSure: Boolean get() = isCutOff || (System.nanoTime() - heardAt) / 1_000_000 > SURE_MILLIS
 
@@ -119,7 +131,11 @@ object HostLoss {
                 l.here = false
                 follow(l)
             }
-            if (l.elapsed > LONGEST_MILLIS && !l.here) giveUp(mc)
+            if (!l.told && l.elapsed > LONG_MILLIS) {
+                l.told = true
+                Between.begin(Component.translatable("permalan.handoff.lost_long", l.host))
+            }
+            if (l.hopeless && !l.here) giveUp(mc)
             return
         }
         if (FastRejoin.moving || HandoffSuccessor.undecided) return
@@ -158,7 +174,7 @@ object HostLoss {
         )
         val l = Loss(active, broken, here)
         lost = l
-        Between.begin(Component.translatable("permalan.handoff.lost", PeerReporter.status?.host ?: active.worldName))
+        Between.begin(Component.translatable("permalan.handoff.lost", l.host))
         if (!here) follow(l)
         return true
     }
@@ -176,21 +192,23 @@ object HostLoss {
     private fun watch(l: Loss) {
         val mc = Minecraft.getInstance()
         val account = PermaLanClient.store.account(l.active.accountId) ?: throw IllegalStateException("no account for this world")
-        val manager = LeaseManager(
-            Backends.forWorld(account, l.active.cloudId), "worlds/${l.active.cloudId}/lease.json",
-            Holder(mc.user.profileId.toString(), l.active.selfName),
-        )
+        val self = Holder(mc.user.profileId.toString(), l.active.selfName)
+        val manager = LeaseManager(Backends.forWorld(account, l.active.cloudId), "worlds/${l.active.cloudId}/lease.json", self)
         while (!l.over) {
-            val lease = try {
-                leaseOf(manager.status())
+            val status = try {
+                manager.status()
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Handoff: lease not reachable: {}", e.message)
                 null
             }
+            val lease = status?.let(::leaseOf)
             val holder = lease?.holder
             when {
                 lease == null || holder == null -> Unit
                 lease.state == LeaseState.IDLE -> return onClient(l) { giveUp(it) }
+                // The next one has the world and needs a while to open it, in a big modpack more than a minute.
+                lease.state == LeaseState.STARTING && status is LeaseStatus.Alive && holder.id != l.active.hostId && holder.id != self.id ->
+                    l.hopeAt = System.nanoTime()
                 lease.state != LeaseState.HOSTING -> Unit
                 holder.id != l.active.hostId -> return onClient(l) { goTo(l, NextHost(holder, lease.transports)) }
                 // Perhaps it was only this player's own connection.

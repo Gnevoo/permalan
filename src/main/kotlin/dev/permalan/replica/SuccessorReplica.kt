@@ -64,6 +64,10 @@ class SuccessorReplica(
     @Volatile
     private var alone = false
 
+    /** Somebody is waiting for this copy. */
+    @Volatile
+    private var hurried = false
+
     @Volatile
     private var shadow: ShadowWorld? = null
 
@@ -189,6 +193,7 @@ class SuccessorReplica(
     /** The host is about to leave and will say when to compare ([Msg.REHEARSE]). */
     fun prepare() {
         direct = true
+        hurried = true
         shadow?.hurry = true
         onLink(::pass)
         thread.priority = Thread.NORM_PRIORITY // somebody is waiting now
@@ -196,8 +201,9 @@ class SuccessorReplica(
 
     /** The host has gone quiet. It may be back at any moment, so nothing is given up yet, only done faster. */
     fun hurry(on: Boolean) {
-        thread.priority = if (on || direct) Thread.NORM_PRIORITY else Thread.MIN_PRIORITY
-        shadow?.hurry = on || direct
+        hurried = on || direct
+        thread.priority = if (hurried) Thread.NORM_PRIORITY else Thread.MIN_PRIORITY
+        shadow?.hurry = hurried
     }
 
     /** The host is gone without a word: goes on from the last moment that is complete here. */
@@ -240,6 +246,9 @@ class SuccessorReplica(
             world = ShadowWorld(minecraft, root, store, ::send)
             world.open()
             shadow = world
+            // The host may have gone while this was opening.
+            if (hurried) world.hurry = true
+            if (alone) world.alone()
             PermaLan.LOG.info("Replica: open after {} ms", (System.nanoTime() - t0) / 1_000_000)
             events.opened()
             var leaving = false

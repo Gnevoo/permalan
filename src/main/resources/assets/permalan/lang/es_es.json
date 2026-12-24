@@ -792,6 +792,7 @@
   "permalan.handoff.use_cloud": "Guardar en la nube y salir",
   "permalan.handoff.between": "El mundo cambia de anfitrión: sigue en un momento",
   "permalan.handoff.lost": "%s se ha ido: la partida sigue en un momento",
+  "permalan.handoff.lost_long": "%s se ha ido: el siguiente anfitrión aún está abriendo el mundo, con muchos mods puede tardar unos minutos",
   "permalan.handoff.moving": "La partida sigue con %s",
   "permalan.handoff.moving.status": "Entrando en cuanto abra el mundo…",
   "permalan.handoff.opening": "Abriendo el mundo: ahora eres el anfitrión…",

@@ -18,6 +18,7 @@ import dev.permalan.cloud.StorageSignalStore
 import dev.permalan.join.WorldDownloader
 import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
+import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
@@ -51,6 +52,9 @@ import net.minecraft.network.chat.Component
 object HandoffSuccessor {
     private const val MARKER = "replica-level"
     private const val LEASE_MILLIS = 60_000L
+
+    /** How often the next host looks at the lease while its copy is not ready. */
+    private const val LOOK_MILLIS = 2_000L
     private const val PRELOAD_MILLIS = 12_000L
     private const val DROPPED_MILLIS = 120_000L
 
@@ -245,6 +249,8 @@ object HandoffSuccessor {
                 replica = r
                 r.start()
             }
+            // Not only when it is open: whatever happens to the host until then, what has been played is here.
+            send(Msg.BASE_READY) { utf(offer.head) }
         }
 
         private fun readSettings(backend: StorageBackend): WorldSettings = try {
@@ -257,7 +263,6 @@ object HandoffSuccessor {
 
         private val events = object : SuccessorReplica.Events {
             override fun opened() {
-                send(Msg.BASE_READY) { utf(offer.head) }
                 background("PermaLAN-ReplicaProgress") {
                     while (!isStopped()) {
                         val r = replica ?: break
@@ -452,13 +457,17 @@ object HandoffSuccessor {
         /** Makes sure that the host is gone and takes the world from it. Without the cloud there is no way to know. */
         private fun takeFrom(host: String, away: Int) {
             val over = { synchronized(lock) { stopped || opened || absence != away } }
+            val canOpen = { synchronized(lock) { ready != null } && routes != null && HostLoss.isSure }
+            val manager = LeaseManager(backend ?: return, "worlds/${offer.cloudId}/lease.json", self)
             try {
-                val t0 = System.nanoTime()
-                val manager = LeaseManager(backend ?: return, "worlds/${offer.cloudId}/lease.json", self)
-                val until = t0 + LEASE_MILLIS * 1_000_000
+                val wait = TakeOverWait()
+                val mustReserve = { HostLoss.isSure && wait.shouldReserve }
                 var asked = false
                 var claimed = false
-                while (System.nanoTime() < until && !over()) {
+                var last: Lease? = null
+                while (!over()) {
+                    if (wait.isCloudSilent) return stop("the cloud did not answer")
+                    if (wait.isTooLong) return stop("the copy was not ready in time")
                     val status = try {
                         manager.status()
                     } catch (e: Exception) {
@@ -466,6 +475,7 @@ object HandoffSuccessor {
                         Thread.sleep(500)
                         continue
                     }
+                    wait.cloudAnswered()
                     if (over()) return
                     val lease = HostLoss.leaseOf(status) ?: return stop("the cloud does not know the world")
                     if (lease.holder?.id == self.id) {
@@ -480,9 +490,15 @@ object HandoffSuccessor {
                         if (lease.state == LeaseState.IDLE) return stop("the host has closed the world")
                         // It is there and saves the world in the cloud, only not playing any more.
                         if (status is LeaseStatus.Alive && lease.startPhase == LeaseManager.PHASE_CLOSING) {
+                            if (wait.elapsed > TakeOverWait.CLOUD_MILLIS) return stop("the host is saving the world")
                             Thread.sleep(500)
                             continue
                         }
+                        if (last != null && last.epoch != lease.epoch) {
+                            if (lease.state != LeaseState.HOSTING) return stop("the host is opening the world again")
+                            asked = false
+                        }
+                        last = lease
                     }
                     if (!asked) {
                         if (HostLoss.answers(active, lease.transports, over)) {
@@ -493,41 +509,49 @@ object HandoffSuccessor {
                             if (absence != away) return
                             finishAlone()
                         }
-                        PermaLan.LOG.info("Handoff: the host does not answer in any way, {} ms", (System.nanoTime() - t0) / 1_000_000)
+                        PermaLan.LOG.info("Handoff: the host does not answer in any way, {} ms", wait.elapsed)
                         asked = true
                     }
+                    val until = System.nanoTime() + LOOK_MILLIS * 1_000_000
+                    while (!canOpen() && !mustReserve() && !over() && System.nanoTime() < until) Thread.sleep(20)
                     // The others look for the world as soon as the lease says that it is here.
-                    if (synchronized(lock) { ready == null } || routes == null || !HostLoss.isSure) {
-                        Thread.sleep(20)
-                        continue
-                    }
+                    val open = canOpen()
+                    if (!open && !mustReserve()) continue
                     synchronized(lock) {
                         if (stopped || hostIsBack || absence != away) return
                         claiming = true
                     }
                     claimed = true
                     val result = try {
-                        manager.takeOver(host, routes!!.transports(), PermaLan.modsHash(), mcVersionName())
+                        if (open) manager.takeOver(last!!, routes!!.transports(), PermaLan.modsHash(), mcVersionName())
+                        else manager.reserve(last!!, PermaLan.modsHash(), mcVersionName())
                     } catch (e: Exception) {
                         PermaLan.LOG.warn("Handoff: lease not reachable: {}", e.message)
                         Thread.sleep(500)
                         continue
                     }
                     if (result !is AcquireResult.Acquired) continue
+                    if (!open) {
+                        if (wait.reserved()) PermaLan.LOG.info("Handoff: the copy is not ready yet, the world is kept for this player, {} ms", wait.elapsed)
+                        continue
+                    }
                     result.lease.head?.let { head = it }
-                    val late = synchronized(lock) {
-                        mayOpen = !stopped
-                        stopped
+                    synchronized(lock) {
+                        if (stopped) return
+                        mayOpen = true
                     }
-                    if (late) {
-                        manager.release()
-                        return
-                    }
-                    PermaLan.LOG.info("Handoff: this player owns the world now, {} ms after losing the host", (System.nanoTime() - t0) / 1_000_000)
+                    PermaLan.LOG.info("Handoff: this player owns the world now, {} ms after losing the host", wait.elapsed)
                     return openIfReady()
                 }
-                if (synchronized(lock) { absence == away }) stop("the cloud did not answer")
             } finally {
+                // Nobody should wait for a world that does not come.
+                if (manager.currentLease != null && synchronized(lock) { stopped }) {
+                    try {
+                        manager.release()
+                    } catch (e: Exception) {
+                        PermaLan.LOG.warn("Handoff: the world could not be given back: {}", e.message)
+                    }
+                }
                 if (synchronized(lock) { absence == away }) leaseSettled.countDown()
             }
         }

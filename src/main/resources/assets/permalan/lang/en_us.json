@@ -792,6 +792,7 @@
   "permalan.handoff.use_cloud": "Save to the cloud and leave",
   "permalan.handoff.between": "The world is changing hosts: it goes on in a moment",
   "permalan.handoff.lost": "%s is gone: the game goes on in a moment",
+  "permalan.handoff.lost_long": "%s is gone: the next host is still opening the world, with many mods it can take a few minutes",
   "permalan.handoff.moving": "The game goes on with %s",
   "permalan.handoff.moving.status": "Joining as soon as the world is open…",
   "permalan.handoff.opening": "Opening the world: you are the host now…",

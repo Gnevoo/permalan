@@ -7,6 +7,7 @@ import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseJson
 import dev.permalan.lease.LeaseManager
+import dev.permalan.lease.LeaseStatus
 import dev.permalan.sync.StagingMirror
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
@@ -188,7 +189,7 @@ class HostSessionFaultTest {
                     val head = assertNotNull(leaseHead(local))
                     WorldDownloader(local, cloudId, tmp.resolve("cache-bob")).download(head, bobsWorld) { _, _ -> }
                     val lease = LeaseManager(local, "worlds/$cloudId/lease.json", bob, clock = { 1_000_000L })
-                    assertIs<AcquireResult.Acquired>(lease.takeOver(alice.id, emptyList(), "mods-hash", "1.21.1"))
+                    assertIs<AcquireResult.Acquired>(lease.takeOver((lease.status() as LeaseStatus.Alive).lease, emptyList(), "mods-hash", "1.21.1"))
                     mutateLevel(bobsWorld, 7)
                     val session = newSession(local, tmp.resolve("cache-bob"), bobsWorld, bobsEvents, bob).also { bobs = it }
                     assertTrue(session.start())
