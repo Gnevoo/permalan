@@ -320,11 +320,11 @@ class WorldSettingsScreen(
     private fun buildAccessTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val onlineBtn = cycleBuilder<Boolean>({ allowNonPremium ->
+        val onlineBtn = choiceBuilder<Boolean>({ allowNonPremium ->
             Component.translatable(
                 if (allowNonPremium) "permalan.settings.online_mode.allow" else "permalan.settings.online_mode.disallow"
             )
-        }, !draft.onlineMode).withValues(listOf(true, false))
+        }, !draft.onlineMode, listOf(true, false))
             .create(
                 0,
                 0,
@@ -410,9 +410,9 @@ class WorldSettingsScreen(
     private fun buildGameTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val difficultyBtn = cycleBuilder<String>({ diff ->
+        val difficultyBtn = choiceBuilder<String>({ diff ->
             Component.translatable("permalan.settings.difficulty.$diff")
-        }, draft.difficulty).withValues(WorldSettingsStore.VALID_DIFFICULTIES)
+        }, draft.difficulty, WorldSettingsStore.VALID_DIFFICULTIES)
             .create(
                 0,
                 0,
@@ -426,9 +426,9 @@ class WorldSettingsScreen(
         difficultyBtn.active = canEdit
         rows.add(listOf(Cell(difficultyBtn, 1)))
 
-        val gameModeBtn = cycleBuilder<String>({ mode ->
+        val gameModeBtn = choiceBuilder<String>({ mode ->
             Component.translatable("permalan.settings.gamemode.$mode")
-        }, draft.defaultGameMode).withValues(WorldSettingsStore.VALID_GAME_MODES)
+        }, draft.defaultGameMode, WorldSettingsStore.VALID_GAME_MODES)
             .create(
                 0,
                 0,
@@ -537,9 +537,9 @@ class WorldSettingsScreen(
     private fun buildCloudTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val intervalBtn = cycleBuilder<Int>({ minutes ->
+        val intervalBtn = choiceBuilder<Int>({ minutes ->
             Component.translatable("permalan.settings.upload_interval.value", minutes)
-        }, draft.uploadIntervalMinutes).withValues(WorldSettingsStore.VALID_UPLOAD_INTERVALS)
+        }, draft.uploadIntervalMinutes, WorldSettingsStore.VALID_UPLOAD_INTERVALS)
             .create(
                 0,
                 0,
@@ -794,10 +794,22 @@ class WorldSettingsScreen(
         return SettingsTab("permalan.settings.tab.appearance", columns, rows, topOffset)
     }
 
+    /**
+     * A button that goes through [values]. Before Minecraft 1.21.11 the builder looks up where [initial] is only
+     * in the values it already has: set the other way round, the first click starts from the first value and
+     * can leave the button as it was.
+     */
+    private fun <T : Any> choiceBuilder(label: (T) -> Component, initial: T, values: List<T>): CycleButton.Builder<T> {
+        val builder = cycleBuilder(label, initial).withValues(values)
+        //? if <1.21.11
+        builder.withInitialValue(initial)
+        return builder
+    }
+
     private fun yesNoBuilder(initial: Boolean): CycleButton.Builder<Boolean> =
-        cycleBuilder<Boolean>({ value ->
+        choiceBuilder<Boolean>({ value ->
             Component.translatable(if (value) "permalan.settings.yes" else "permalan.settings.no")
-        }, initial).withValues(listOf(true, false))
+        }, initial, listOf(true, false))
 
     private fun motdCounterWidget(width: Int, text: () -> String): DrawWidget =
         DrawWidget(width, BUTTON_HEIGHT) { g, x, y, w, _ ->
