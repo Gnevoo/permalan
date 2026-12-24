@@ -105,6 +105,12 @@ class ReplicaLog(private val maxBlocks: Int = 4_000_000, private val keepGenBloc
     /** Something newer has it. */
     fun forget(key: String) = epochs.forEach { it.blobs.remove(key) }
 
+    /** Like [blob], for something newer than what has just come: whoever gets both must get it last. */
+    fun again(key: String, value: ByteArray) {
+        forget(key)
+        blob(key, value)
+    }
+
     fun mark(id: Long) {
         epochs.add(Epoch(id, null))
     }
@@ -137,21 +143,21 @@ class ReplicaLog(private val maxBlocks: Int = 4_000_000, private val keepGenBloc
         return out
     }
 
-    /** The chunk of [key] has been stored, at some point of the current [round]. */
-    fun stored(key: ColumnKey) {
+    /** The chunk of [key] has been stored as it was [at] some moment, in the order of [nextRound]. */
+    fun stored(key: ColumnKey, at: Long = round) {
         val sections = unstoredIn.remove(key) ?: return
         val left = sections.filterTo(HashSet()) { section ->
             val batches = unstored[section] ?: return@filterTo false
-            batches.removeIf { it.first < round }
+            batches.removeIf { it.first < at }
             if (batches.isEmpty()) unstored.remove(section)
             batches.isNotEmpty()
         }
         if (left.isNotEmpty()) unstoredIn[key] = left
     }
 
-    /** What was changed and stored from now on belongs together. */
-    fun nextRound() {
-        round++
+    /** What is handed over from now on has happened until [at]. */
+    fun nextRound(at: Long = round + 1) {
+        round = at
     }
 
     fun find(dimension: String, x: Int, z: Int): GenRecord? {

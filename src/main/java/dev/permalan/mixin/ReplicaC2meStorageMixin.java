@@ -39,7 +39,7 @@ public abstract class ReplicaC2meStorageMixin {
             cir.setReturnValue(CompletableFuture.completedFuture(null));
             return;
         }
-        CompoundTag out = sink.store(folder, permalan$x(pos), permalan$z(pos), tag);
+        CompoundTag out = sink.store(folder, permalan$x(pos), permalan$z(pos), tag, sink.moment());
         if (out != tag) cir.setReturnValue(RegionHooks.direct(() -> permalan$worker().store(pos, out)));
     }
 
@@ -60,7 +60,8 @@ public abstract class ReplicaC2meStorageMixin {
             cir.setReturnValue(CompletableFuture.completedFuture(null));
             return;
         }
-        Supplier<CompoundTag> seen = () -> sink.store(folder, permalan$x(pos), permalan$z(pos), data.get());
+        long moment = sink.moment();
+        Supplier<CompoundTag> seen = () -> sink.store(folder, permalan$x(pos), permalan$z(pos), data.get(), moment);
         cir.setReturnValue(RegionHooks.direct(() -> permalan$worker().store(pos, seen)));
     }
     *///?}
@@ -79,7 +80,7 @@ public abstract class ReplicaC2meStorageMixin {
             return;
         }
         CompoundTag tag = ChunkNbt.INSTANCE.fromBytes(data);
-        CompoundTag out = sink.store(folder, permalan$x(pos), permalan$z(pos), tag);
+        CompoundTag out = sink.store(folder, permalan$x(pos), permalan$z(pos), tag, sink.moment());
         if (out != tag) cir.setReturnValue(RegionHooks.direct(() -> permalan$worker().store(pos, out)));
     }
 

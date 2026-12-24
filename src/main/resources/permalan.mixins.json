@@ -36,6 +36,7 @@
     "ShadowServerLevelMixin",
     "ReplicaC2meStorageMixin",
     "ReplicaC2meUnloadMixin",
+    "ReplicaChunkSaveMixin",
     "ReplicaIoWorkerMixin",
     "ReplicaLevelChunkMixin"
   ],

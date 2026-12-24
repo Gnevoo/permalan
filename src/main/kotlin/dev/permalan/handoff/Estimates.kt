@@ -20,8 +20,44 @@ class MemoryUse(private val read: () -> Long) {
         current = minOf(current, read())
     }
 
-    private companion object {
-        const val WINDOW_MS = 30_000L
+    companion object {
+        private const val WINDOW_MS = 30_000L
+
+        /** After this time [used] says nothing about before any more. */
+        const val SETTLED_MS = 2 * WINDOW_MS
+    }
+}
+
+/**
+ * Whether [bytes] more fit in a game that uses [used], has got [total] from the computer and may get [max], and in the
+ * computer, which has [free] and needs some for itself.
+ */
+fun fitsInMemory(bytes: Long, used: Long, total: Long, max: Long, free: () -> Long): Boolean {
+    if (max - used < bytes) return false
+    val more = bytes - (total - used)
+    return more <= 0 || free() > more + COMPUTER_SPARE_BYTES
+}
+
+private const val COMPUTER_SPARE_BYTES = 512L shl 20
+
+/**
+ * How much free memory it takes to load the world's data ahead of time. The copy has loaded the same data once to open,
+ * so it is less than what the game has grown by since [before]: 0.14 of 0.6 GB in Cobbleverse, 0.3 of 0.5 in All the
+ * Mods 11. What is thrown away while loading needs some room as well.
+ */
+class EarlyLoad(private val before: Long) {
+    /** With [now] in use, [openMs] after the copy was opened. Without a number to rely on, what is enough for any modpack. */
+    fun needed(now: Long, openMs: Long): Long {
+        val copy = now - before
+        return if (openMs < MemoryUse.SETTLED_MS || copy !in LEAST_BYTES..MOST_BYTES) MOST_BYTES else minOf(copy + ROOM_BYTES, MOST_BYTES)
+    }
+
+    companion object {
+        const val MOST_BYTES = 1_536L shl 20
+        const val ROOM_BYTES = 512L shl 20
+
+        /** Not even without mods it takes less: something else has been collected in the meantime. */
+        const val LEAST_BYTES = 64L shl 20
     }
 }
 

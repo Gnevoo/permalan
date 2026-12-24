@@ -11,8 +11,6 @@ import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
-import java.util.concurrent.TimeUnit
-import java.util.function.Consumer
 import net.minecraft.nbt.CompoundTag
 import net.minecraft.resources.ResourceKey
 import net.minecraft.server.MinecraftServer
@@ -35,10 +33,18 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     private val files = WorldFiles(root) { RegionHooks.workers(root).keys }
     private var replica: HostReplica? = null
 
+    /** A column as it was [at] some moment. */
+    private class Taken(val tag: CompoundTag?, val at: Long)
+
     private val lock = Any()
     private var changed = IdentityHashMap<LevelChunk, Int2ObjectOpenHashMap<BlockState>>()
-    private var columns = LinkedHashMap<ColumnKey, CompoundTag?>()
-    private var recorded = LinkedHashMap<ColumnKey, CompoundTag?>()
+    private var columns = LinkedHashMap<ColumnKey, Taken>()
+    private var recorded = LinkedHashMap<ColumnKey, Taken>()
+
+    /** Under the lock, like the rest. */
+    private val departures = Departures<ColumnKey>()
+
+    private fun moment(): Long = synchronized(lock) { departures.now() }
 
     /** Replica thread: the columns of entities and the like that have something stored, by folder. */
     private val present = HashMap<String, LongOpenHashSet>()
@@ -67,11 +73,14 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         RegionHooks.install(root, object : RegionHooks.Sink {
             override fun accepts(folder: String) = true
             override fun load(folder: String, x: Int, z: Int, tag: CompoundTag) = tag
-            override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?): CompoundTag? {
+            override fun moment() = this@HostRecorder.moment()
+            override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?, moment: Long): CompoundTag? {
                 val key = ColumnKey(folder, x, z)
                 synchronized(lock) {
-                    columns[key] = tag
-                    recorded.remove(key) // that was before
+                    // Unfinished chunks are not told when they leave.
+                    val at = if (tag != null && isChunks(folder) && !ChunkNbt.isFull(tag)) moment else departures.arrives(key, moment)
+                    if ((columns[key]?.at ?: 0L) < at) columns[key] = Taken(tag, at)
+                    recorded[key]?.let { if (it.at < at) recorded.remove(key) }
                 }
                 if (tag != null && probes.remove(key)) watching = true
                 coming.remove(key)
@@ -79,10 +88,21 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
                 return tag
             }
         })
-        RegionHooks.departures = Consumer { chunk ->
-            val level = chunk.level
-            if (level is ServerLevel && level.server === server) {
-                coming.add(ColumnKey(folder(level), chunk.pos.minBlockX shr 4, chunk.pos.minBlockZ shr 4))
+        RegionHooks.saves = object : RegionHooks.Saves {
+            override fun begin(chunk: LevelChunk, byAMod: Boolean) {
+                val key = key(chunk) ?: return
+                if (byAMod) coming.add(key)
+                synchronized(lock) { departures.leaves(key) }
+            }
+
+            override fun nothing(chunk: LevelChunk) {
+                val key = key(chunk) ?: return
+                synchronized(lock) { departures.stays(key) }
+            }
+
+            private fun key(chunk: LevelChunk): ColumnKey? {
+                val level = chunk.level as? ServerLevel ?: return null
+                return if (level.server === server) ColumnKey(folder(level), chunk.pos.minBlockX shr 4, chunk.pos.minBlockZ shr 4) else null
             }
         }
         // After the hook: whatever was on its way to the disk before it is waited for, the rest comes through it.
@@ -113,9 +133,11 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     /** Hands over what has been collected. Once a second, and on the server thread before [mark] and at the end. */
     fun flush() {
         val blocks: Map<LevelChunk, Int2ObjectOpenHashMap<BlockState>>
-        val stored: Map<ColumnKey, CompoundTag?>
-        val taken: Map<ColumnKey, CompoundTag?>
+        val stored: Map<ColumnKey, Taken>
+        val taken: Map<ColumnKey, Taken>
+        val now: Long
         synchronized(lock) {
+            now = departures.now()
             blocks = changed
             stored = columns
             taken = recorded
@@ -125,22 +147,23 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         }
         if (blocks.isEmpty() && stored.isEmpty() && taken.isEmpty()) return
         post {
-            log.nextRound()
+            log.nextRound(now)
             val sections = sections(blocks)
             log.ops(sections)
             replica?.ops(sections)
             // After the blocks: a stored chunk may already contain them, and its hash is checked against ours.
-            for ((key, tag) in stored) column(key, tag)
-            for ((key, tag) in taken) column(key, tag)
+            for ((key, column) in stored) column(key, column)
+            for ((key, column) in taken) column(key, column)
         }
     }
 
     /** Server thread: like [flush], with everything that belongs together at this moment. */
     fun point(at: LiveSaves.Point, stores: List<String>) {
         flush()
+        val now = moment()
         val written = if (at.stores) BackgroundSaves.pending(server) else null
         post {
-            for ((key, all) in at.blocks) for (tag in all) block(key, tag)
+            for ((key, all) in at.blocks) for (tag in all) block(key, tag, now)
             file(TIME, WorldFiles.plain(ChunkNbt.toBytes(at.time)))
             for ((path, tag) in at.players) file(path, WorldFiles.plain(ChunkNbt.toBytes(tag)))
             written?.join()
@@ -151,19 +174,21 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
 
     /** Server thread: a column as it is now, which is not being stored. */
     fun record(key: ColumnKey, tag: CompoundTag?) {
-        synchronized(lock) { recorded[key] = tag }
+        synchronized(lock) { recorded[key] = Taken(tag, departures.now()) }
     }
 
     /** Server thread: what [action] would store. */
     fun recordOnly(action: () -> Unit) = RegionHooks.record({ folder, x, z, tag -> record(ColumnKey(folder, x, z), tag) }, action)
 
-    /** Replica thread: names of the [BLOCK] blobs that are newer than the stored chunk. */
-    private val blocks = HashMap<ColumnKey, HashSet<String>>()
+    private class Newer(val at: Long, val value: ByteArray)
 
-    private fun block(key: ColumnKey, tag: CompoundTag) {
+    /** Replica thread: the [BLOCK] blobs that are newer than the stored chunk. */
+    private val blocks = HashMap<ColumnKey, HashMap<String, Newer>>()
+
+    private fun block(key: ColumnKey, tag: CompoundTag, at: Long) {
         val name = "$BLOCK${ChunkNbt.position(tag) ?: return}|$key"
-        blocks.getOrPut(key) { HashSet() }.add(name)
         val value = ChunkNbt.toBytes(tag)
+        blocks.getOrPut(key) { HashMap() }[name] = Newer(at, value)
         log.blob(name, value)
         replica?.blob(name, value)
     }
@@ -200,7 +225,14 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         }
     }
 
-    private fun column(key: ColumnKey, tag: CompoundTag?) {
+    /** Replica thread: from when the last known state of each column is. */
+    private val newest = HashMap<ColumnKey, Long>()
+
+    private fun column(key: ColumnKey, taken: Taken) {
+        // Taken before, and only stored after something newer has been recorded.
+        if ((newest[key] ?: 0L) > taken.at) return
+        newest[key] = taken.at
+        val tag = taken.tag
         val at = (key.x.toLong() shl 32) or (key.z.toLong() and 0xFFFFFFFFL)
         if (tag == null) {
             // Minecraft says so of every chunk without entities; only news when there was something before.
@@ -210,6 +242,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
             return
         }
         if (!isChunks(key.folder)) present[key.folder]?.add(at)
+        var replaces = false
         val value = if (isChunks(key.folder)) {
             // Unfinished chunks are the successor's own business: nobody has seen them yet.
             if (!ChunkNbt.isFull(tag)) {
@@ -217,17 +250,29 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
                 if (ChunkNbt.status(tag) == null) throw WireException("Chunk data in an unknown form: ${ChunkNbt.keys(tag)}")
                 return
             }
-            log.stored(key)
-            blocks.remove(key)?.forEach { name ->
-                log.forget(name)
-                replica?.forget(name)
+            log.stored(key, taken.at)
+            blocks[key]?.let { all ->
+                for (name in all.filterValues { it.at < taken.at }.keys) {
+                    replaces = true
+                    all.remove(name)
+                    log.forget(name)
+                    replica?.forget(name)
+                }
+                if (all.isEmpty()) blocks.remove(key)
             }
             HostReplica.columnBlob(ChunkNbt.split(tag))
         } else {
             ChunkNbt.toBytes(tag)
         }
         log.blob(key.toString(), value)
-        replica?.blob(key.toString(), value)
+        // Sent already as the answer to a question, it has got older ones on top of it there.
+        if (replica?.blob(key.toString(), value) == false && replaces) replica?.again(key.toString(), value)
+        // They have changed between the moment this was taken and now, and would be back in the state of then.
+        blocks[key]?.forEach { (name, newer) ->
+            log.again(name, newer.value)
+            replica?.again(name, newer.value)
+        }
+        if (isChunks(key.folder)) asked.remove(key)?.invoke(tag)
     }
 
     /** After Minecraft has written its files (each save). */
@@ -315,6 +360,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     fun attach(send: (ByteArray) -> Unit, use: (HostReplica, String?) -> Unit) = post {
         val r = HostReplica(log, world, send)
         replica = r
+        asked.clear()
         val head = log.head
         if (head != null) r.begin(head)
         use(r, head)
@@ -322,6 +368,7 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
 
     fun detach() = post {
         replica = null
+        asked.clear()
         log.pinned = null
         log.prune()
     }
@@ -347,19 +394,33 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
     @Volatile
     var failed: (() -> Unit)? = null
 
+    /** Replica thread: what the successor waits for. One that is stored in the meantime is the answer, being newer. */
+    private val asked = HashMap<ColumnKey, (CompoundTag) -> Unit>()
+
     private val world = object : HostWorld {
-        override fun readColumn(key: ColumnKey): CompoundTag? {
-            val worker = RegionHooks.workers(root)[key.folder] ?: return null
-            return RegionHooks.direct { worker.loadAsync(ChunkPos(key.x, key.z)) }.get(10, TimeUnit.SECONDS).orElse(null)
+        override fun readColumn(key: ColumnKey, then: (CompoundTag) -> Unit) {
+            val worker = RegionHooks.workers(root)[key.folder] ?: return
+            asked[key] = then
+            // Not waited for: on a slow disk everything else would be late, and be missing if this computer goes away.
+            RegionHooks.direct { worker.loadAsync(ChunkPos(key.x, key.z)) }.whenComplete { stored, failure ->
+                post {
+                    if (asked[key] === then) {
+                        asked.remove(key)
+                        if (failure != null) throw failure
+                        stored.orElse(null)?.let(then)
+                    }
+                }
+            }
         }
 
         override fun section(chunk: CompoundTag, y: Int) = BlockNames.section(chunk, y)
+        override fun newer(key: ColumnKey) = blocks[key]?.mapValues { it.value.value }.orEmpty()
     }
 
     override fun close() {
         closed = true
         BlockHook.listener = null
-        RegionHooks.departures = null
+        RegionHooks.saves = null
         GenHooks.remove(server)
         RegionHooks.remove(root)
         thread.shutdown()

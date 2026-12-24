@@ -6,11 +6,14 @@ import net.minecraft.nbt.CompoundTag
 
 /** What the host can look up in its own world for a successor that asks. Called on the replica thread. */
 interface HostWorld {
-    /** The column as it is stored now, null when it is not. */
-    fun readColumn(key: ColumnKey): CompoundTag?
+    /** Calls [then] with the column as it is stored, on the replica thread and as soon as it is known. Never when it is not stored. */
+    fun readColumn(key: ColumnKey, then: (CompoundTag) -> Unit)
 
     /** All the blocks of a section. */
     fun section(chunk: CompoundTag, y: Int): SectionOps?
+
+    /** The blobs that are newer than the stored column. */
+    fun newer(key: ColumnKey): Map<String, ByteArray> = emptyMap()
 }
 
 /** Sends one successor all it needs. One thread only (the one of [ReplicaLog]). */
@@ -70,18 +73,27 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
         for (part in changes.entries.chunked(512)) send(encoder.ops(part.associate { it.key to it.value }))
     }
 
-    fun blob(key: String, value: ByteArray?) {
-        if (!live) return
+    /** False when the successor has it already and nothing is sent. */
+    fun blob(key: String, value: ByteArray?): Boolean {
+        if (!live) return true
         if (value == null) {
             blobs.forget(key)
             send(ByteOut().u8(Msg.DELETED).utf(key).toByteArray())
-            return
+            return true
         }
-        blobs.encode(key, value)?.let { send(ByteOut(it.size + 1).u8(Msg.BLOB).raw(it).toByteArray()) }
+        val change = blobs.encode(key, value) ?: return false
+        send(ByteOut(change.size + 1).u8(Msg.BLOB).raw(change).toByteArray())
+        return true
     }
 
     fun forget(key: String) {
         blobs.forget(key)
+    }
+
+    /** Sends it even if it has been sent before: the successor has replaced it by something older since then. */
+    fun again(key: String, value: ByteArray) {
+        blobs.forget(key)
+        blob(key, value)
     }
 
     /** Requests of the successor. False when the message is not one of them. */
@@ -121,7 +133,10 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
         repeat(input.varInt()) { theirs[input.zig()] = input.long8() }
         val theirLights = HashMap<Int, Long>()
         repeat(input.varInt()) { theirLights[input.zig()] = input.long8() }
-        val chunk = world.readColumn(key) ?: return
+        world.readColumn(key) { chunk -> answer(key, chunk, theirs, theirBiomes, theirLights) }
+    }
+
+    private fun answer(key: ColumnKey, chunk: CompoundTag, theirs: Map<Int, Long>, theirBiomes: Long, theirLights: Map<Int, Long>) {
         val mine = ChunkNbt.split(chunk)
         val sections = LinkedHashMap<SectionKey, SectionOps>()
         for ((y, hash) in mine.sections) {
@@ -145,6 +160,7 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
         }
         // Also when nothing differs by now: the successor waits for an answer.
         send(ByteOut().u8(Msg.BLOB).raw(blobs.forget(key.toString()).let { blobs.encode(key.toString(), columnBlob(mine)) }!!).toByteArray())
+        for ((name, value) in world.newer(key)) again(name, value)
     }
 
     companion object {

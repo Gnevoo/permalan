@@ -27,4 +27,16 @@ class UnstoredOpsTest {
         log.ops(ops(7)); log.stored(ColumnKey("region", 0, 0))
         assertEquals(listOf(7), log.positions())
     }
+
+    @Test
+    fun `a chunk that is stored late does not have what has changed since it was taken`() {
+        val log = ReplicaLog().apply { start(null) }
+        log.nextRound(10); log.ops(ops(1))
+        log.nextRound(20); log.ops(ops(2))
+        log.nextRound(30); log.ops(ops(3))
+        log.stored(column, 15)
+        assertEquals(listOf(2, 3), log.positions())
+        log.stored(column, 31)
+        assertEquals(emptyList(), log.positions())
+    }
 }

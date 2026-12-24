@@ -65,9 +65,6 @@ object HandoffSuccessor {
     private const val PRELOAD_MILLIS = 12_000L
     private const val DROPPED_MILLIS = 120_000L
 
-    /** The data of a big modpack takes several hundred MB, and the one who plays here still needs some. */
-    private const val EARLY_LOAD_FREE_BYTES = 1_536L shl 20
-
     private class NoRoomException(val free: Long, val needed: Long) : IOException("only ${free shr 20} MB of disk left, and it takes ${needed shr 20}")
 
     /** The world whose player knows already that a copy of it does not fit here. */
@@ -256,12 +253,13 @@ object HandoffSuccessor {
             WorldDownloader(backend, offer.cloudId, cacheDir, recordHead = false, beforeWriting = ::makeSureItFits)
                 .download(offer.head, mc.levelSource.baseDir.resolve(levelId)) { _, _ -> if (isStopped()) throw InterruptedException() }
             PermaLan.LOG.info("Handoff: base copy of the world ready in {} ms", (System.nanoTime() - t0) / 1_000_000)
+            val data = EarlyLoad(PeerReporter.usedBytes)
             val r = SuccessorReplica(
                 mc, levelId,
                 transmit = { Link.toHost(LinkMessages.data(offer.session, it)) },
                 acknowledge = { Link.toHost(LinkMessages.ack(offer.session, it)) },
                 events = events,
-                roomy = { PeerReporter.hasRoom(EARLY_LOAD_FREE_BYTES) },
+                roomy = { PeerReporter.hasRoom(data.needed(PeerReporter.usedBytes, openMs)) },
             )
             synchronized(lock) {
                 if (stopped) return
@@ -289,8 +287,14 @@ object HandoffSuccessor {
             WorldSettingsStore.readCache(mc.gameDirectory.toPath(), offer.cloudId)
         }
 
+        /** When the copy was opened. */
+        @Volatile
+        private var openedAt = 0L
+        private val openMs: Long get() = if (openedAt == 0L) 0L else (System.nanoTime() - openedAt) / 1_000_000
+
         private val events = object : SuccessorReplica.Events {
             override fun opened() {
+                openedAt = System.nanoTime()
                 background("PermaLAN-ReplicaProgress") {
                     while (!isStopped()) {
                         val r = replica ?: break

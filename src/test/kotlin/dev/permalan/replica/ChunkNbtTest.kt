@@ -123,11 +123,11 @@ class ChunkNbtTest {
             remove("isLightOn")
             put("sections", list(section(0, list(stone), null, light = false)))
         }
-        assertEquals(base, store.store("region", 1, 2, own))
+        assertEquals(base, store.store("region", 1, 2, own, 0))
 
         // From here on it has changes of the host: its own blocks and light, with the rest of the base.
         store.touched(ColumnKey("region", 1, 2))
-        val changed = store.store("region", 1, 2, own)!!
+        val changed = store.store("region", 1, 2, own, 0)!!
         assertEquals(own.get("sections"), changed.get("sections"))
         assertEquals(base.get("block_entities"), changed.get("block_entities"))
     }
@@ -147,19 +147,19 @@ class ChunkNbtTest {
         }
         val base = chunk(section(0, list(stone), null)).apply { putInt("DataVersion", 6) }
         val loaded = store.load("region", 1, 2, base)!!.copy().apply { putInt("DataVersion", 7) }
-        assertEquals(base, store.store("region", 1, 2, loaded)) // nothing new in it
-        assertEquals(base, store.store("region", 1, 2, loaded))
+        assertEquals(base, store.store("region", 1, 2, loaded, 0)) // nothing new in it
+        assertEquals(base, store.store("region", 1, 2, loaded, 0))
 
         store.touched(key)
         val own = loaded.copy().apply { put("sections", list(section(0, list(lever), null))) }
-        val changed = store.store("region", 1, 2, own)!!
+        val changed = store.store("region", 1, 2, own, 0)!!
         assertEquals(own.get("sections"), changed.get("sections"))
         assertEquals(base.get("block_entities"), changed.get("block_entities"))
         assertEquals("region", changed.get("converted")?.let { (it as StringTag).toString().trim('"') })
         assertEquals(7, ChunkNbt.version(changed))
         assertTrue(ChunkNbt.isFull(changed)) // this world has done them
         assertNull(changed.get("retrogen"))
-        assertEquals(changed, store.store("region", 1, 2, own)) // and converted only once
+        assertEquals(changed, store.store("region", 1, 2, own, 0)) // and converted only once
     }
 
     @Test

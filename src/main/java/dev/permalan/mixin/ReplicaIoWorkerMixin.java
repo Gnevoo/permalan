@@ -87,14 +87,15 @@ public abstract class ReplicaIoWorkerMixin implements RegionHooks.Folder {
         RegionHooks.Sink sink = RegionHooks.sink(permalan$folder);
         if (sink == null) return data;
         String folder = RegionHooks.name(permalan$folder);
-        return () -> sink.store(folder, permalan$x(pos), permalan$z(pos), data.get());
+        long moment = sink.moment();
+        return () -> sink.store(folder, permalan$x(pos), permalan$z(pos), data.get(), moment);
     }
     *///?} else {
     @ModifyVariable(method = "store", at = @At("HEAD"), argsOnly = true)
     private CompoundTag permalan$store(CompoundTag tag, ChunkPos pos) {
         if (!RegionHooks.active()) return tag;
         RegionHooks.Sink sink = RegionHooks.sink(permalan$folder);
-        return sink == null ? tag : sink.store(RegionHooks.name(permalan$folder), permalan$x(pos), permalan$z(pos), tag);
+        return sink == null ? tag : sink.store(RegionHooks.name(permalan$folder), permalan$x(pos), permalan$z(pos), tag, sink.moment());
     }
     //?}
 

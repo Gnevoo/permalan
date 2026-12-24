@@ -76,7 +76,7 @@ class ShadowStore(
 
     override fun accepts(folder: String) = HostRecorder.isChunks(folder)
 
-    override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?): CompoundTag? {
+    override fun store(folder: String, x: Int, z: Int, tag: CompoundTag?, moment: Long): CompoundTag? {
         if (tag == null || !ChunkNbt.isFull(tag)) return tag
         val key = ColumnKey(folder, x, z)
         if (columns[key] == null) loaded[key]?.let {

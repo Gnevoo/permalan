@@ -73,7 +73,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     private var storesAt = 0L
 
     /** Where each player was at the last point: what they took there may have come a long way since. */
-    private val before = HashMap<UUID, Pair<ServerLevel, Long>>()
+    private val before = HashMap<UUID, Pair<ServerLevel, BlockPos>>()
 
     /** How many there have been, and the server's time they took. */
     var points = 0
@@ -90,16 +90,18 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
         val t0 = System.nanoTime()
         val players = HashMap<String, CompoundTag>()
         val around = HashMap<ServerLevel, HashSet<Long>>()
+        val stood = HashMap<ServerLevel, HashSet<BlockPos>>()
         for (player in ArrayList(server.playerList.players)) {
             val level = player.level() as? ServerLevel ?: continue
-            val here = level to pack(player.blockX shr 4, player.blockZ shr 4)
-            for ((l, c) in setOfNotNull(here, before.put(player.uuid, here))) {
+            val here = level to player.blockPosition()
+            for ((l, at) in setOfNotNull(here, before.put(player.uuid, here))) {
+                stood.getOrPut(l) { HashSet() }.add(at)
                 val columns = around.getOrPut(l) { HashSet() }
-                for (dx in -1..1) for (dz in -1..1) columns.add(pack(x(c) + dx, z(c) + dz))
+                for (dx in -1..1) for (dz in -1..1) columns.add(pack((at.x shr 4) + dx, (at.z shr 4) + dz))
             }
             players["$playerFolder/${player.stringUUID}.dat"] = data(player)
         }
-        val blocks = blocks(around, t0)
+        val blocks = blocks(around, stood, t0)
         for ((level, all) in takeCrossed()) {
             if (level.server !== server) continue
             for ((from, to) in all.ways) {
@@ -123,13 +125,19 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     }
 
     /** What has changed since the last time, and in [around] also where it is: a hopper may just have taken an item there. */
-    private fun blocks(around: MutableMap<ServerLevel, HashSet<Long>>, since: Long): Map<ColumnKey, List<CompoundTag>> {
+    private fun blocks(
+        around: MutableMap<ServerLevel, HashSet<Long>>, stood: Map<ServerLevel, Set<BlockPos>>, since: Long,
+    ): Map<ColumnKey, List<CompoundTag>> {
         val out = LinkedHashMap<ColumnKey, MutableList<CompoundTag>>()
         for ((level, all) in takeChanged()) {
             if (level.server !== server) continue
-            for ((n, at) in all.withIndex()) {
-                if (n % 16 == 15 && System.nanoTime() - since > BLOCKS_NANOS) { // the rest goes first the next time
-                    for (left in all.drop(n)) changed(level, BlockPos.of(left))
+            // Those the players may have put something into or taken it out of cannot wait: what they have now is taken as well.
+            val players = stood[level].orEmpty()
+            val (near, others) = all.partition { at -> BlockPos.of(at).let { pos -> players.any { it.closerThan(pos, REACH) } } }
+            val inOrder = near + others
+            for ((n, at) in inOrder.withIndex()) {
+                if (n >= near.size && n % 16 == 15 && System.nanoTime() - since > BLOCKS_NANOS) { // the rest goes first the next time
+                    for (left in inOrder.drop(n)) changed(level, BlockPos.of(left))
                     break
                 }
                 val pos = BlockPos.of(at)
@@ -286,6 +294,9 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
         private const val TICK_NANOS = 800_000L
 
         private const val BLOCKS_NANOS = 12_000_000L
+
+        /** As far as a player gets with the hand, and some more for those who move. */
+        private const val REACH = 10.0
 
         /** All creatures are taken again after this time, if it takes less. */
         private const val ROUND_NANOS = 2_000_000_000L

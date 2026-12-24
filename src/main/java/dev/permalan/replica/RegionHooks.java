@@ -18,8 +18,13 @@ public final class RegionHooks {
         /** False: this world's own version of the folder is never written (entities of a world that does not tick). */
         boolean accepts(String folder);
 
-        /** What to store; null when the column is now empty. May run on any thread. */
-        CompoundTag store(String folder, int x, int z, CompoundTag tag);
+        /** Asked when a column is taken from the world: since 1.21.2 that may be long before it is stored. Any thread. */
+        default long moment() {
+            return 0;
+        }
+
+        /** What to store of a column as it was at [moment]; null when it is now empty. May run on any thread. */
+        CompoundTag store(String folder, int x, int z, CompoundTag tag, long moment);
 
         /** What Minecraft gets to see of a stored column; null for nothing. */
         CompoundTag load(String folder, int x, int z, CompoundTag tag);
@@ -88,14 +93,31 @@ public final class RegionHooks {
         return worker.store(pos, null);
     }
 
-    /** Told of chunks that another mod is about to store by itself. */
-    public static volatile java.util.function.Consumer<net.minecraft.world.level.chunk.LevelChunk> departures;
+    /** Told of finished chunks when they are taken from the world, which some mods and versions store much later. */
+    public interface Saves {
+        /** [byAMod]: stored by another mod, on threads of its own. */
+        void begin(net.minecraft.world.level.chunk.LevelChunk chunk, boolean byAMod);
+
+        /** There was nothing to store after all. */
+        void nothing(net.minecraft.world.level.chunk.LevelChunk chunk);
+    }
+
+    public static volatile Saves saves;
 
     // ---- called by the mixins
 
-    public static void onItsWay(net.minecraft.world.level.chunk.LevelChunk chunk) {
-        var to = departures;
-        if (to != null) to.accept(chunk);
+    public static void saving(net.minecraft.world.level.chunk.ChunkAccess chunk, boolean byAMod) {
+        var to = saves;
+        if (to != null && finished(chunk) instanceof net.minecraft.world.level.chunk.LevelChunk c) to.begin(c, byAMod);
+    }
+
+    public static void notSaved(net.minecraft.world.level.chunk.ChunkAccess chunk) {
+        var to = saves;
+        if (to != null && finished(chunk) instanceof net.minecraft.world.level.chunk.LevelChunk c) to.nothing(c);
+    }
+
+    private static net.minecraft.world.level.chunk.ChunkAccess finished(net.minecraft.world.level.chunk.ChunkAccess chunk) {
+        return chunk instanceof net.minecraft.world.level.chunk.ImposterProtoChunk wrapper ? wrapper.getWrapped() : chunk;
     }
 
     public static void created(IOWorker worker) {
