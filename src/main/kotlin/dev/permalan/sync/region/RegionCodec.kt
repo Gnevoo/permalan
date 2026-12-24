@@ -121,6 +121,10 @@ object RegionCodec {
     fun read(path: Path): RegionData = read(Files.readAllBytes(path))
 
     /** Writes a compact, valid region: header + chunks in ascending index order, each padded to 4096-byte sectors. */
+    /** Bytes of the file that [write] makes of chunks with [payloads] of these sizes. */
+    fun fileSize(payloads: Iterable<Int>): Long =
+        HEADER_SIZE + payloads.sumOf { (5L + it + SECTOR_SIZE - 1) / SECTOR_SIZE * SECTOR_SIZE }
+
     fun write(entries: List<ChunkEntry>): ByteArray {
         val seen = HashSet<Int>()
         for (entry in entries) {

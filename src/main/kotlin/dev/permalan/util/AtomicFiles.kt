@@ -77,6 +77,15 @@ object AtomicFiles {
         }
     }
 
+    /** Bytes of all files under [root]: 0 when it does not exist, and also when it cannot be read. */
+    fun sizeOf(root: Path): Long = try {
+        Files.walk(root).use { s -> s.filter { Files.isRegularFile(it) }.mapToLong { Files.size(it) }.sum() }
+    } catch (_: java.io.IOException) {
+        0L
+    } catch (_: java.io.UncheckedIOException) {
+        0L
+    }
+
     /** Deletes [root] and everything under it, deepest entries first. Does nothing if [root] does not exist. */
     fun deleteRecursively(root: Path) {
         if (!Files.exists(root)) return

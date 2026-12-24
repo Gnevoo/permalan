@@ -36,6 +36,8 @@ class WorldDownloader(
     private val cacheDir: Path,
     /** False for a copy apart from the player's own world: state.json describes that one. */
     private val recordHead: Boolean = true,
+    /** Called before anything is written, and may throw. */
+    private val beforeWriting: (DiskNeed) -> Unit = {},
     /** Receives the replaced local copy after a successful swap (moved into the backup manager); null = keep it as <levelId>.permalan-old. */
     private val onReplaced: ((Path) -> Unit)? = null,
 ) {
@@ -60,8 +62,6 @@ class WorldDownloader(
             backend.list(packsPrefix).associateBy { it.path }
         }
 
-        Files.createDirectories(packsDir)
-
         var totalBytes = 0L
         var cachedBytes = 0L
         val missing = ArrayList<PackDownload>()
@@ -78,6 +78,8 @@ class WorldDownloader(
             }
         }
 
+        beforeWriting(DiskNeed(totalBytes - cachedBytes, DiskNeed.folderOf(manifest)))
+        Files.createDirectories(packsDir)
         progress(cachedBytes, totalBytes)
         downloadPacks(missing, cachedBytes, totalBytes, progress)
 

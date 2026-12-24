@@ -17,6 +17,7 @@ import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.StorageSignalStore
 import dev.permalan.join.WorldDownloader
 import dev.permalan.lease.AcquireResult
+import dev.permalan.join.DiskNeed
 import dev.permalan.lease.Holder
 import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseManager
@@ -67,11 +68,7 @@ object HandoffSuccessor {
     /** The data of a big modpack takes several hundred MB, and the one who plays here still needs some. */
     private const val EARLY_LOAD_FREE_BYTES = 1_536L shl 20
 
-    /** A second copy of the world has to fit. */
-    private const val MIN_FREE_BYTES = 3L shl 30
-    private const val GB = (1L shl 30).toDouble()
-
-    private class NoRoomException(val free: Long) : IOException("only ${free shr 20} MB of disk left")
+    private class NoRoomException(val free: Long, val needed: Long) : IOException("only ${free shr 20} MB of disk left, and it takes ${needed shr 20}")
 
     /** The world whose player knows already that a copy of it does not fit here. */
     @Volatile
@@ -254,12 +251,9 @@ object HandoffSuccessor {
             }
             if (isStopped()) return
             deleteLeftovers(mc)
-            val free = Files.getFileStore(mc.levelSource.baseDir).usableSpace
-            if (free < MIN_FREE_BYTES) throw NoRoomException(free)
-            AtomicFiles.writeAtomic(marker, levelId)
             settings = readSettings(backend)
             val t0 = System.nanoTime()
-            WorldDownloader(backend, offer.cloudId, cacheDir, recordHead = false)
+            WorldDownloader(backend, offer.cloudId, cacheDir, recordHead = false, beforeWriting = ::makeSureItFits)
                 .download(offer.head, mc.levelSource.baseDir.resolve(levelId)) { _, _ -> if (isStopped()) throw InterruptedException() }
             PermaLan.LOG.info("Handoff: base copy of the world ready in {} ms", (System.nanoTime() - t0) / 1_000_000)
             val r = SuccessorReplica(
@@ -276,6 +270,15 @@ object HandoffSuccessor {
             }
             // Not only when it is open: whatever happens to the host until then, what has been played is here.
             send(Msg.BASE_READY) { utf(offer.head) }
+        }
+
+        /** All of it, also what it takes to save the world in the cloud from here: that is what a host is for. */
+        private fun makeSureItFits(world: DiskNeed) {
+            val needed = world.toHost(AtomicFiles.sizeOf(cacheDir.resolve("staging")))
+            val free = Files.getFileStore(mc.levelSource.baseDir).usableSpace
+            if (free < needed) throw NoRoomException(free, needed)
+            PermaLan.LOG.info("Handoff: a copy of the world takes {} MB of the {} MB free", needed shr 20, free shr 20)
+            AtomicFiles.writeAtomic(marker, levelId)
         }
 
         private fun readSettings(backend: StorageBackend): WorldSettings = try {
@@ -702,8 +705,7 @@ object HandoffSuccessor {
         private fun tellNoRoom(cause: NoRoomException) {
             if (toldNoRoom == offer.cloudId) return
             toldNoRoom = offer.cloudId
-            val free = "%.1f".format(kotlin.math.floor(cause.free / GB * 10) / 10) // never "3.0, at least 3"
-            val text = Component.translatable("permalan.handoff.no_room", free, (MIN_FREE_BYTES / GB).toInt())
+            val text = Component.translatable("permalan.handoff.no_room", Gigabytes.atMost(cause.free), Gigabytes.atLeast(cause.needed))
             mc.execute { mc.chatMessage(Component.literal("[PermaLAN] ").append(text)) }
         }
 
