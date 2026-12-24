@@ -97,7 +97,8 @@ stonecutter parameters {
             replace("Component.empty(", "dev.hopline.compat.legacy.Texts.empty(")
         }
         // Minecraft 1.16 runs on Java 8: no java.net.http there
-        string(current.parsed < "1.17") {
+        // An `if` here too: when inactive, the imports above of 1.17 to 1.19 would be renamed the other way
+        if (current.parsed < "1.17") string(true) {
             replace("import java.net.http.", "import dev.hopline.compat.java8.")
             replace("import net.minecraft.client.multiplayer.resolver.ServerAddress", "import net.minecraft.client.multiplayer.ServerAddress")
             replace("import dev.hopline.compat.cycleBuilder\n", "import dev.permalan.compat.legacy.cycleBuilder\n")

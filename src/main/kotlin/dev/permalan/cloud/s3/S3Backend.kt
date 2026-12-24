@@ -102,8 +102,8 @@ class S3Backend(
             val source = HttpRequest.BodyPublishers.ofInputStream {
                 CountingInputStream(Files.newInputStream(file), progress)
             }
-            // With a known length it is not sent in chunks, which S3 does not accept.
-            val publisher = HttpRequest.BodyPublishers.fromPublisher(source, total)
+            // With a known length it is not sent in chunks, which S3 does not accept. Java takes no 0 there.
+            val publisher = if (total == 0L) HttpRequest.BodyPublishers.noBody() else HttpRequest.BodyPublishers.fromPublisher(source, total)
             signedBuilder("PUT", uri, emptyMap(), UNSIGNED_PAYLOAD)
                 .PUT(publisher)
                 .build()
