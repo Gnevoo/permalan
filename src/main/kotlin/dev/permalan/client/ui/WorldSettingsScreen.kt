@@ -24,6 +24,7 @@ import dev.permalan.client.PermaLanClient
 import dev.permalan.client.setup.GoogleDriveOneClickScreen
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.gdrive.revokeGoogleToken
+import dev.permalan.compat.DrawnWidget
 import dev.permalan.config.CloudAccount
 import dev.permalan.world.ServerAppearance
 import dev.permalan.world.WorldSettings
@@ -841,7 +842,7 @@ class WorldSettingsScreen(
                 favicon.clear()
             } else {
                 try {
-                    favicon.upload(NativeImage.read(bytes))
+                    favicon.upload(NativeImage.read(java.io.ByteArrayInputStream(bytes)))
                 } catch (e: Exception) {
                     PermaLan.LOG.warn("Failed to decode settings icon preview: {}", e.message)
                     favicon.clear()
@@ -1023,7 +1024,10 @@ class WorldSettingsScreen(
         if (saving || iconBusy || !editable) return
         iconBusy = true
         val iconPath: Path? = try {
+            //? if >=1.19 {
             srv.getWorldPath(LevelResource.ICON_FILE)
+            //?} else
+            /*srv.worldScreenshotFile.orElse(null)*/
         } catch (e: Exception) {
             PermaLan.LOG.warn("Failed to resolve world icon path: {}", e.message)
             null
@@ -1268,7 +1272,7 @@ class WorldSettingsScreen(
         width: Int,
         height: Int,
         private val drawer: (GuiGraphics, Int, Int, Int, Int) -> Unit,
-    ) : AbstractWidget(0, 0, width, height, Component.empty()) {
+    ) : DrawnWidget(0, 0, width, height, Component.empty()) {
         init {
             active = false
         }
@@ -1327,7 +1331,7 @@ class WorldSettingsScreen(
     private val warningLabel = CachedLabel()
     private val onlineModeWarning: Component = Component.translatable("permalan.settings.online_mode.warning")
 
-    private companion object {
+    internal companion object {
         private const val COLUMN_WIDTH = 360
         private const val FOOTER_GAP = 8
         private const val COLUMN_GAP = 6
@@ -1336,7 +1340,7 @@ class WorldSettingsScreen(
         private const val WARNING_HEIGHT = 20
         private const val PREVIEW_HEIGHT = 42
         private const val MOTD_MAX_RAW = 200
-        private const val TITLE_BAND = 20
+        const val TITLE_BAND = 20
         private const val TAB_BAR_HEIGHT = 24
         private const val FOOTER_HEIGHT = 50
         private const val TAB_TOP_OFFSET_EDITABLE = 6

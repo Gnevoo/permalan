@@ -10,8 +10,11 @@ import dev.permalan.PermaLan;
 
 import dev.permalan.client.PermaLanClient;
 import net.fabricmc.api.ClientModInitializer;
+//? if >=1.19 {
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
+//?} else
+/*import net.fabricmc.fabric.api.client.command.v1.ClientCommandManager;*/
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 //? if >=1.20.5
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -49,33 +52,33 @@ public class PermaLanFabric implements ClientModInitializer {
             dev.permalan.client.GuestLink.onWorldInfo(p);
         });
         *///?}
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) ->
-            dispatcher.register(
-                ClientCommandManager.literal("permalan")
-                    // Only whoever runs the world (the current host) may use /permalan; guests don't see it.
-                    .requires(src -> PermaLanClient.isLocalHost())
-                    .then(ClientCommandManager.literal("enable").executes(ctx -> {
-                        ctx.getSource().sendFeedback(PermaLanClient.enable());
-                        return 1;
-                    }))
-                    .then(ClientCommandManager.literal("status").executes(ctx -> {
-                        PermaLanClient.openStatus();
-                        return 1;
-                    }))
-                    .then(ClientCommandManager.literal("address").executes(ctx -> {
-                        PermaLanClient.address();
-                        return 1;
-                    }))
-                    .then(ClientCommandManager.literal("invite").executes(ctx -> {
-                        PermaLanClient.invite();
-                        return 1;
-                    }))
-                    .then(ClientCommandManager.literal("sync").executes(ctx -> {
-                        ctx.getSource().sendFeedback(PermaLanClient.syncNow());
-                        return 1;
-                    }))
-            )
-        );
+        var command = ClientCommandManager.literal("permalan")
+            // Only whoever runs the world (the current host) may use /permalan; guests don't see it.
+            .requires(src -> PermaLanClient.isLocalHost())
+            .then(ClientCommandManager.literal("enable").executes(ctx -> {
+                ctx.getSource().sendFeedback(PermaLanClient.enable());
+                return 1;
+            }))
+            .then(ClientCommandManager.literal("status").executes(ctx -> {
+                PermaLanClient.openStatus();
+                return 1;
+            }))
+            .then(ClientCommandManager.literal("address").executes(ctx -> {
+                PermaLanClient.address();
+                return 1;
+            }))
+            .then(ClientCommandManager.literal("invite").executes(ctx -> {
+                PermaLanClient.invite();
+                return 1;
+            }))
+            .then(ClientCommandManager.literal("sync").executes(ctx -> {
+                ctx.getSource().sendFeedback(PermaLanClient.syncNow());
+                return 1;
+            }));
+        //? if >=1.19 {
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(command));
+        //?} else
+        /*ClientCommandManager.DISPATCHER.register(command);*/
     }
 
     /** The mod's own files plus those of the mods bundled in it (some mods are only a wrapper). */

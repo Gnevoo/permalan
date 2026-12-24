@@ -14,6 +14,36 @@ loomx.loom_version = "1.19-SNAPSHOT"
 publish.modrinth = "o4yAYpA9"
 publish.curseforge = "1882632"
 
+["1.18.2"]
+mod.mc_releases = ["1.18.2"]
+mod.pack_resource = "8"
+mod.pack_data = "9"
+
+[fabric."1.18.2"]
+mod.mc_compat = "1.18.2"
+deps.fabric_api = "0.77.0+1.18.2"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[forge."1.18.2"]
+mod.mc_compat = "[1.18.2]"
+mod.forge_range = "[40,)"
+deps.forge = "1.18.2-40.3.12"
+
+["1.19.2"]
+mod.mc_releases = ["1.19.2"]
+mod.pack_resource = "9"
+mod.pack_data = "10"
+
+[fabric."1.19.2"]
+mod.mc_compat = "1.19.2"
+deps.fabric_api = "0.77.0+1.19.2"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[forge."1.19.2"]
+mod.mc_compat = "[1.19.2]"
+mod.forge_range = "[43,)"
+deps.forge = "1.19.2-43.5.2"
+
 ["1.20.1"]
 mod.mc_releases = ["1.20", "1.20.1"]
 mod.pack_resource = "15"
@@ -26,6 +56,7 @@ deps.flk = "1.14.4+kotlin.2.5.0"
 
 [forge."1.20.1"]
 mod.mc_compat = "[1.20,1.20.1]"
+mod.forge_range = "[47,)"
 deps.forge = "1.20.1-47.4.32"
 # KFF 4.13.0 bundles exactly Kotlin 2.4.21 (gradle/libs.versions.toml), so the variants stay in lockstep
 deps.kff = "4.13.0"

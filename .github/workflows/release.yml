@@ -66,15 +66,24 @@ jobs:
             echo 'CHANGELOG_EOF'
           } >> "$GITHUB_ENV"
 
-      # PermaLAN needs Hopline from Maven: build the matching Hopline release into Maven Local.
-      - name: Hopline version
-        run: echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
+      # PermaLAN needs Hopline from Maven: build the matching Hopline releases into Maven Local
+      # (one for Minecraft 1.20.1 and newer, another for the older versions).
+      - name: Hopline versions
+        run: |
+          echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
+          echo "HOPLINE_LEGACY_VERSION=$(sed -n 's/^hopline-legacy = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v5
         with:
           repository: Gnevoo/hopline
           ref: v${{ env.HOPLINE_VERSION }}
           path: hopline
+
+      - uses: actions/checkout@v5
+        with:
+          repository: Gnevoo/hopline
+          ref: v${{ env.HOPLINE_LEGACY_VERSION }}
+          path: hopline-legacy
 
       # The plugin repositories sometimes fail for a moment, so retry before the real build.
       - name: Download the Gradle plugins (Hopline)
@@ -88,8 +97,9 @@ jobs:
           exit 1
 
       - name: Publish Hopline to Maven Local
-        working-directory: hopline
-        run: ./gradlew publishToMavenLocal --stacktrace
+        run: |
+          (cd hopline && ./gradlew publishToMavenLocal --stacktrace)
+          (cd hopline-legacy && ./gradlew publishToMavenLocal -Phopline.variants=1.18.2,1.19.2 --stacktrace)
 
       # The plugin repositories sometimes fail for a moment, so retry before the real build.
       - name: Download the Gradle plugins

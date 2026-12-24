@@ -7,8 +7,9 @@ import net.minecraft.network.chat.Style
 import net.minecraft.network.chat.TextColor
 //? if >=1.20.5 {
 import net.minecraft.network.chat.contents.PlainTextContents
-//?} else
-/*import net.minecraft.network.chat.contents.LiteralContents as PlainTextContents*/
+//?} else if >=1.19 {
+/*import net.minecraft.network.chat.contents.LiteralContents as PlainTextContents
+*///?}
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.awt.Color
@@ -40,10 +41,11 @@ class ServerAppearanceTest {
 
     private fun collect(component: Component, parent: Style, out: MutableList<StyledPart>) {
         val style = component.style.applyTo(parent)
-        val contents = component.contents
-        if (contents is PlainTextContents && contents.text().isNotEmpty()) {
-            out.add(StyledPart(contents.text(), style))
-        }
+        //? if >=1.19 {
+        val text = (component.contents as? PlainTextContents)?.text()
+        //?} else
+        /*val text = (component as? net.minecraft.network.chat.TextComponent)?.text*/
+        if (!text.isNullOrEmpty()) out.add(StyledPart(text, style))
         for (sibling in component.siblings) collect(sibling, style, out)
     }
 

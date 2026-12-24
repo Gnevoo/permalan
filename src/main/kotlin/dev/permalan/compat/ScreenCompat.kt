@@ -6,6 +6,15 @@ import dev.hopline.compat.show
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 
+// Screens and widgets that draw themselves. Before 1.20 the ones in the legacy package add the newer drawing methods.
+//? if >=1.20 {
+typealias PlainScreen = Screen
+typealias DrawnWidget = net.minecraft.client.gui.components.AbstractWidget
+//?} else {
+/*typealias PlainScreen = dev.permalan.compat.legacy.PlainScreen
+typealias DrawnWidget = dev.permalan.compat.legacy.DrawnWidget
+*///?}
+
 /** Java-friendly entry point for PermaLAN's mixins: opens [screen] through Hopline's version-safe helper. */
 fun showScreen(mc: Minecraft, screen: Screen?) {
     mc.show(screen)

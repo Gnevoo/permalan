@@ -19,11 +19,21 @@ plugins {
 
 stonecutter {
     create(rootProject) {
+        // Local development: -Ppermalan.variants=1.19.2,1.18.2-forge configures only the variants starting
+        // with those names (plus the active one), which is much faster than configuring all of them.
+        val only = providers.gradleProperty("permalan.variants").orNull.orEmpty().split(',').filter { it.isNotBlank() }
+
         // Creates versions/{project}-{loader}, built with build.{loader}.gradle.kts.
         fun match(project: String, vararg loaders: String, version: String = project) {
-            for (loader in loaders) version("$project-$loader", version).buildscript("build.$loader.gradle.kts")
+            for (loader in loaders) {
+                val name = "$project-$loader"
+                if (name != "1.21.1-fabric" && only.isNotEmpty() && only.none { name.startsWith(it) }) continue
+                version(name, version).buildscript("build.$loader.gradle.kts")
+            }
         }
 
+        match("1.18.2", "fabric", "forge")
+        match("1.19.2", "fabric", "forge")
         match("1.20.1", "fabric", "forge")
         match("1.21.1", "fabric", "neoforge")
         match("1.21.11", "fabric", "neoforge")

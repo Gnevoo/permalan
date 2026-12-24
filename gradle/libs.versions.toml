@@ -3,9 +3,12 @@
 [versions]
 # Hopline, the network mod PermaLAN builds on (a separate required mod, not bundled)
 hopline = "1.1.2"
+# The first Hopline for Minecraft versions before 1.20.1
+hopline-legacy = "1.2.0"
 kotlin = "2.4.21"
 moddev = "2.0.151"
 mod-publish = "2.2.1"
+shadow = "9.6.1"
 junit = "5.11.4"
 
 [libraries]
@@ -19,3 +22,4 @@ kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 moddev = { id = "net.neoforged.moddev", version.ref = "moddev" }
 moddev-legacyforge = { id = "net.neoforged.moddev.legacyforge", version.ref = "moddev" }
 mod-publish = { id = "me.modmuss50.mod-publish-plugin", version.ref = "mod-publish" }
+shadow = { id = "com.gradleup.shadow", version.ref = "shadow" }

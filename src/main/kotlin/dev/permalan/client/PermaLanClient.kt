@@ -12,7 +12,6 @@ import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.config.PermaLanStore
 import dev.permalan.mixin.MinecraftServerAccessor
 import dev.permalan.world.WorldSettingsStore
-import net.minecraft.core.UUIDUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.DisconnectedScreen
@@ -121,8 +120,7 @@ object PermaLanClient {
     @JvmStatic
     fun shouldDropPublishLine(message: Component): Boolean {
         if (System.currentTimeMillis() > dropPublishLineUntil) return false
-        val contents = message.contents as? net.minecraft.network.chat.contents.TranslatableContents ?: return false
-        if (contents.key != "commands.publish.started") return false
+        if (dev.permalan.compat.translationKey(message) != "commands.publish.started") return false
         dropPublishLineUntil = 0L
         return true
     }

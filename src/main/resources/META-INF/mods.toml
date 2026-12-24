@@ -1,5 +1,5 @@
 modLoader = "javafml" #mandatory
-loaderVersion = "[47,)" #mandatory
+loaderVersion = "${forge_range}" #mandatory
 license = "${license}"
 issueTrackerURL = "https://github.com/Gnevoo/permalan/issues"
 
@@ -16,7 +16,7 @@ description = '''${description}''' #mandatory (Supports multiline text)
 [[dependencies.${mod_id}]] #optional
 modId = "forge" #mandatory
 mandatory = true #mandatory
-versionRange = "[47,)" #mandatory
+versionRange = "${forge_range}" #mandatory
 ordering = "NONE" # The order that this dependency should load in relation to your mod, required to be either 'BEFORE' or 'AFTER' if the dependency is not mandatory
 side = "BOTH" # Side this dependency is applied on - 'BOTH', 'CLIENT' or 'SERVER'
 
@@ -27,17 +27,11 @@ versionRange = "${minecraft_version_range}"
 ordering = "NONE"
 side = "BOTH"
 
-[[dependencies.${mod_id}]]
-modId = "kotlinforforge"
-mandatory = true
-versionRange = "[4.13,)"
-ordering = "NONE"
-side = "BOTH"
+${kotlin_dependency}
 
 [[dependencies.${mod_id}]]
 modId = "hopline"
 mandatory = true
-# 1.1.2: voice chat works when its port is taken (Sable)
-versionRange = "[1.1.2,2)"
+versionRange = "[${hopline_version},2)"
 ordering = "AFTER"
 side = "BOTH"

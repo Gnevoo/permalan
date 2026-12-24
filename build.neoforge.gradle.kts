@@ -17,6 +17,9 @@ sourceSets.main {
     java.exclude("dev/permalan/forge/**")
 }
 
+// Stand-ins for what Minecraft has from 1.20 on.
+kotlin.sourceSets.main { kotlin.exclude("dev/permalan/compat/legacy/**") }
+
 repositories {
     // dev.hopline comes only from these (never Maven Central etc.: CI got 429s asking there).
     val hoplineRepos = listOfNotNull(
@@ -32,7 +35,7 @@ repositories {
 
 // Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
 // repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
-val hoplineArtifact = "dev.hopline:hopline-neoforge-${sc.current.version}:${libs.versions.hopline.get()}"
+val hoplineArtifact = "dev.hopline:hopline-neoforge-${sc.current.version}:${libs.versions.hopline.asProvider().get()}"
 
 dependencies {
     implementation("thedarkcolour:kotlinforforge-neoforge:${sc.properties["deps.kff"]}")

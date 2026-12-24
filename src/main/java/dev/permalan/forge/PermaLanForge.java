@@ -46,7 +46,10 @@ public class PermaLanForge {
         PermaLan.nestedModIdsProvider = () -> ModList.get().getMods().stream()
             .filter(mod -> {
                 try {
+                    //? if >=1.19 {
                     return "JarInJar".equals(mod.getOwningFile().getFile().getProvider().name());
+                    //?} else
+                    /*return "JarInJar".equals(mod.getOwningFile().getFile().getLocator().name());*/
                 } catch (RuntimeException e) {
                     return false;
                 }
@@ -66,7 +69,7 @@ public class PermaLanForge {
                 // Only whoever runs the world (the current host) may use /permalan; guests don't see it.
                 .requires(src -> PermaLanClient.isLocalHost())
                 .then(Commands.literal("enable").executes(ctx -> {
-                    ctx.getSource().sendSuccess(() -> PermaLanClient.enable(), false);
+                    reply(ctx.getSource(), PermaLanClient.enable());
                     return 1;
                 }))
                 .then(Commands.literal("status").executes(ctx -> {
@@ -82,9 +85,16 @@ public class PermaLanForge {
                     return 1;
                 }))
                 .then(Commands.literal("sync").executes(ctx -> {
-                    ctx.getSource().sendSuccess(() -> PermaLanClient.syncNow(), false);
+                    reply(ctx.getSource(), PermaLanClient.syncNow());
                     return 1;
                 }))
         );
+    }
+
+    private static void reply(net.minecraft.commands.CommandSourceStack source, net.minecraft.network.chat.Component text) {
+        //? if >=1.20 {
+        source.sendSuccess(() -> text, false);
+        //?} else
+        /*source.sendSuccess(text, false);*/
     }
 }

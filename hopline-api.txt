@@ -157,3 +157,8 @@ dev.hopline.util.Json
 dev.hopline.util.str
 dev.hopline.util.obj
 dev.hopline.util.arr
+# Before Minecraft 1.20 Hopline's screens draw with these stand-ins of newer Minecraft classes
+dev.hopline.compat.legacy.GuiGraphics
+dev.hopline.compat.legacy.Button
+dev.hopline.compat.legacy.Tooltip
+dev.hopline.compat.legacy.Texts
