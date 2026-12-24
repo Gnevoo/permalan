@@ -5,11 +5,12 @@ This guide is for friends who just want to play: it explains step by step how to
 
 ## 1. Install the mod
 
-1. You need **Minecraft Java 1.21.1**.
+1. Everyone needs the same **Minecraft Java** version: 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1.
 2. Install the mod loader your group uses:
    - **Fabric**: Fabric Loader, **Fabric API**, **Fabric Language Kotlin** and **Hopline**.
-   - **NeoForge** 1.21.1 with **Kotlin for Forge** and **Hopline**.
-3. Download **PermaLAN** and **Hopline** and put the `.jar` files in your Minecraft `mods` folder.
+   - **NeoForge** (1.21.1 to 26.3): **Kotlin for Forge** and **Hopline**.
+   - **Forge** (1.20.1 only): **Kotlin for Forge** and **Hopline**.
+3. Download **PermaLAN** and **Hopline** for your version and loader, and put the `.jar` files in your Minecraft `mods` folder.
 
 All friends must have PermaLAN and the same mods installed.
 
@@ -17,13 +18,39 @@ All friends must have PermaLAN and the same mods installed.
 
 1. Enter a Singleplayer world (new or existing) and run `/permalan enable`, or open the world to LAN.
 2. The PermaLAN wizard appears. Choose where to store the world:
-   - **Dropbox**: follow the steps on screen (further down, «Dropbox step by step»).
-   - **Google Drive**: follow [Google Drive step by step](#google-drive-step-by-step), further down.
+   - **Google Drive**: the quickest, one minute. Follow [Google Drive step by step](#google-drive-step-by-step).
+   - **Dropbox**: follow [Dropbox step by step](#dropbox-step-by-step).
+   - **S3 / R2**: if you already have a bucket (Cloudflare R2, Backblaze B2, MinIO…). It is explained in the [wiki](https://github.com/Gnevoo/permalan/wiki/Cloud-Providers).
 3. Wait for the first upload of the world to the cloud to finish. You will see a tiny indicator at the top right.
 
 ### Google Drive step by step
 
-The screenshots show Google in English. If your account is in Spanish, the buttons are in the same place. What you need to click is marked in red.
+Only the person who creates the world has to do this.
+
+1. In the wizard, choose **Google Drive** and then **One click (recommended)**.
+2. Click **Sign in with Google**. Your browser opens.
+3. Pick the Google account where you want to store the world and allow the permission. PermaLAN can only see the files it creates itself, never the rest of your Drive.
+4. When the browser tells you to, close the tab and go back to Minecraft. It should say **Connected**.
+
+That is all: there is no script to copy. Your friends join with the invite, without signing in to Google.
+
+> With "One click", the invite gives access to every PermaLAN world you keep in that Drive. Send it only to people you trust.
+
+**If something goes wrong:**
+- **The browser does not open, or it stays on "Waiting for the browser…":** cancel and click **Sign in with Google** again.
+- **It says the permission was not granted:** try again and allow access on Google's page.
+- **It says the sign-in service is not responding:** try later, or use the advanced method, which does not depend on it.
+
+#### Other ways to use Google Drive
+
+- **Each friend's own account (most secure):** the invite carries no key, and you add or remove friends by e-mail. In return, each friend signs in to Google and selects the world files once. It is explained in the [wiki](https://github.com/Gnevoo/permalan/wiki/Google-Drive).
+- **Apps Script (advanced):** you create your own script in Google and do not use PermaLAN's sign-in service. It takes about 4 minutes and uploads are slower. The steps are right below.
+
+### Google Drive with Apps Script (advanced)
+
+**You only need this if you do not want to use "One click".** The **Open Apps Script** and **Copy script** buttons only appear if you choose **Google Drive → Apps Script (advanced)** in the wizard.
+
+What you need to click is marked in red in the screenshots.
 
 **1. Open Apps Script.** In the wizard, click **Open Apps Script**. A new empty project (*Untitled project*) opens with the Google account where you want to store the world.
 
@@ -35,7 +62,7 @@ The screenshots show Google in English. If your account is in Spanish, the butto
 
 ![Show appsscript.json](img/google/03-ajustes.png)
 
-**4. Paste the manifest.** Go back to the editor (the `<>` icon) and open **appsscript.json**. In the wizard, click **Copy appsscript.json**. In Apps Script, select all with **Ctrl+A**, paste with **Ctrl+V** and save with **Ctrl+S**. This enables the Drive API automatically. When you save, **Drive** appears in **Services**.
+**4. Paste the manifest.** Go back to the editor (the `<>` icon) and open **appsscript.json**. In the wizard, click **Copy settings**. In Apps Script, select all with **Ctrl+A**, paste with **Ctrl+V** and save with **Ctrl+S**. This enables the Drive API automatically. When you save, **Drive** appears in **Services**.
 
 ![Paste appsscript.json](img/google/04-manifiesto.png)
 
@@ -179,7 +206,10 @@ When you leave the world (**Save and Quit**) or close the game, the **«Saving w
 - If it says the host is hosting but cannot be reached, it is usually the network: try having the host enable UPnP on the router. The direct connection usually works; if not, the other methods are tried.
 - If it says the world does not have any cloud copy yet, the host has not finished the first upload yet.
 
-**Google Drive: «Drive API has not been used in project…» (error 403).**
+**I don't see "Open Apps Script" or "Copy script".**
+- That is normal: you no longer need them. Choose **Google Drive → One click (recommended)** and sign in. If you prefer the script, choose **Apps Script (advanced)**.
+
+**Google Drive with Apps Script: «Drive API has not been used in project…» (error 403).**
 - The bridge's Apps Script project does not have the Drive API enabled. In the Apps Script editor: **Services** (the + on the left) → **Drive API** → **Add**. Save, run `autorizar` again and create a new version of the deployment (Deploy → Manage deployments → edit → New version).
 
 **Different mods.**
@@ -187,14 +217,14 @@ When you leave the world (**Save and Quit**) or close the game, the **«Saving w
   - **You are missing a world mod:** it will not let you join or open the world (opening it without it would delete its blocks). Install the mod at the version it shows.
   - **You have a different version:** it warns you and you can continue anyway, although something might break.
   - **You are going to open the world with new mods:** it warns that from then on everyone will need them. If you cancel, nothing changes.
-- Purely visual or optional mods (Sodium, Iris, Mod Menu…) do not count.
+- Purely visual or optional mods (Sodium, Iris, Mod Menu…) and libraries do not count. If you still get a warning about a mod that does not matter, the host can add it in **World settings → Ignored mods**.
 
 **Another player is the host.**
 - This is normal: only one player can host at a time. If there is already a host, you connect to their game automatically. If you want to host it yourself, wait for the current host to leave (or ask them to leave) and join again.
 
 **The cloud world is newer.**
 - If your local copy is older than the cloud copy, the mod will not let you upload it over it: first it downloads the new version from the cloud and then you open the world. That way nobody overwrites anyone else's changes.
-- If the host loses its connection and another player takes over, the former host will see a notice: «Another player took over the world». Click **Join again** to join with the good version.
+- If the host loses its connection and another player takes over, the former host will see the notice "You are no longer this world's master". Click **Back to menu** and enter the world again to play the good version.
 
 **More help.**
-- **PermaLAN → Debug mode** shows detailed information about every upload and connection on screen and in chat, useful if you ask for help.
+- **PermaLAN → Debug mode: Yes** shows detailed information about every upload and connection on screen and in chat, useful if you ask for help.
