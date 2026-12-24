@@ -668,6 +668,7 @@ object HandoffSuccessor {
         }
 
         private fun enter(world: SuccessorReplica.Ready) {
+            replica?.end()
             try {
                 open(world)
             } catch (t: Throwable) {

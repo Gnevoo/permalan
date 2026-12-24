@@ -23,4 +23,17 @@ class StillWatchTest {
         "the game",
         StillWatch.blame(stack("java.lang.Object#wait", "net.minecraft.class_310#handler\$abc000\$permalan\$here")),
     )
+
+    @Test
+    fun `the place is the innermost method that is not Java's, with the part of PermaLAN it was called from`() {
+        assertEquals(
+            "class_310.method_1523",
+            StillWatch.place(stack("java.lang.Object#wait", "net.minecraft.class_310#method_1523")),
+        )
+        assertEquals(
+            "class_1132.method_3763 from PermaLanClient.publish",
+            StillWatch.place(stack("java.lang.Object#wait", "net.minecraft.class_1132#method_3763", "dev.permalan.client.PermaLanClient#publish", "net.minecraft.class_310#method_1523")),
+        )
+        assertEquals("Java", StillWatch.place(stack("java.lang.Object#wait")))
+    }
 }

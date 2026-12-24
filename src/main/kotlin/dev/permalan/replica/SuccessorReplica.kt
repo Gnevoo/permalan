@@ -74,6 +74,10 @@ class SuccessorReplica(
     @Volatile
     private var stopped = false
 
+    /** The copy is handed over. The way to the host stays open until [end]: it waits to hear that the copy is complete. */
+    @Volatile
+    private var complete = false
+
     /** Shadow thread: the world's data packs have changed. They get to the disk at the end, and only then can be loaded. */
     private var packsChanged = false
 
@@ -241,6 +245,9 @@ class SuccessorReplica(
         link.shutdownNow()
     }
 
+    /** There is nothing left to say to the host: the world opens here. */
+    fun end() = link.shutdown()
+
     /** Waits until nothing of a copy that has been stopped is open any more. */
     fun awaitEnd(millis: Long) = thread.join(millis)
 
@@ -343,6 +350,7 @@ class SuccessorReplica(
             next = null
             server = null
             events.verified(ready)
+            complete = true
         } catch (t: Throwable) {
             fail(t)
         } finally {
@@ -358,7 +366,7 @@ class SuccessorReplica(
                 dev.permalan.compat.RctAhead.forget()
             }
             server?.close()
-            link.shutdown()
+            if (!complete) link.shutdown()
             alive.remove(thread)
         }
     }
@@ -388,6 +396,8 @@ class SuccessorReplica(
 
     private fun fail(t: Throwable) {
         if (stopped) return
+        // Nothing that goes wrong on the way to the host spoils a complete copy: the lease decides about it.
+        if (complete) return PermaLan.LOG.warn("Replica: the copy is complete, but the host may not have heard it: {}", t.toString())
         stopped = true
         PermaLan.LOG.warn("Replica: given up, the next host will use the copy in the cloud", t)
         events.failed(t)
