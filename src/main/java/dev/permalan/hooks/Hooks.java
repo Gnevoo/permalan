@@ -98,7 +98,10 @@ public final class Hooks {
 
     private static void look(Applied a) {
         List<String> lost = unreached(a.target, a.handlers);
-        if (!lost.isEmpty()) add(a.mixin, a.target.name.replace('/', '.') + ": " + String.join(", ", lost) + ", also changed by " + others(a.target));
+        if (lost.isEmpty()) return;
+        Set<String> others = others(a.target);
+        String by = others.isEmpty() ? " (changed by a mod that leaves no name)" : " (also changed by " + String.join(", ", others) + ")";
+        add(a.mixin, a.target.name.replace('/', '.') + ": " + String.join(", ", lost) + by);
     }
 
     /** The methods of a mixin that have to be called from somewhere in the class it changes. */

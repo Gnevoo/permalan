@@ -27,9 +27,9 @@ object Reach {
         "BetweenHostsMixin", "ConnectScreenAccessor", "CurtainMixin", "HolderReferenceMixin", "KeptConfigsMixin", "KeptSyncedConfigsMixin",
         "MinecraftLoopAccessor", "MinecraftScreenAccessor", "TasksAccessor",
     )
-    private val nothing = setOf("ChatComponentMixin", "ClientSortMixin", "EmiTabsMixin", "JeiStarterMixin", "MinecraftTitleMixin", "PowahWikiMixin", "ReiReloadMixin", "UnloadOnceMixin")
+    private val nothing = setOf("CarpetLeavingMixin", "ChatComponentMixin", "ClientSortMixin", "EmiTabsMixin", "JeiStarterMixin", "MinecraftTitleMixin", "PowahWikiMixin", "ReiReloadMixin", "SeamlessForgivingMixin", "SystemReportMixin", "UnloadOnceMixin")
     internal val named get() = stay + nothing
-    private val otherMods = listOf("Cobblemon", "Rct", "Same", "Xaero")
+    private val otherMods = listOf("Cobblemon", "FarHorizon", "Rct", "Same", "Xaero")
 
     /** One that nobody has thought of here counts as needed. */
     internal fun need(mixin: String): Need {

@@ -70,6 +70,7 @@
     "SeamlessConnectionMixin",
     "SeamlessConnectMixin",
     "SeamlessEntitiesMixin",
+    "SeamlessForgivingMixin",
     "SeamlessGameModeMixin",
     "KeptConfigsMixin",
     "KeptSyncedConfigsMixin",
@@ -81,7 +82,12 @@
     "SeamlessSpawnMixin",
     "SameJeiMixin",
     "SameJourneyMapMixin",
-    "SamePlansMixin"
+    "SamePlansMixin",
+    "SystemReportMixin",
+    "CarpetLeavingMixin",
+    "FarHorizonMixin",
+    "FarHorizonRequestsMixin",
+    "FarHorizonThreadsMixin"
   ],
   "server": [],
   "injectors": {

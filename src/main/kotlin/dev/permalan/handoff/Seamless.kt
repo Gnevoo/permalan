@@ -26,6 +26,10 @@ import net.minecraft.network.chat.Component
 object Seamless {
     private const val JOINING_MILLIS = 60_000L
 
+    private const val STOPPING_MILLIS = 60_000L
+    private const val LEAVE_ATTEMPTS = 4
+    private const val SLOW_MILLIS = 50L
+
     /** Fabric tells the mods on the thread of the network. */
     private const val TELL_MILLIS = 50L
 
@@ -74,9 +78,7 @@ object Seamless {
         joiningSince = 0L
         ownWorld = false
         guest = false
-        on = true
-        longest = 0L
-        tickedAt = System.nanoTime()
+        start(mc)
         try {
             hangUp(mc)
             leave()
@@ -85,7 +87,7 @@ object Seamless {
             (mc as MinecraftLoopAccessor).`permalan$local`(false)
         } finally {
             if (loading != null) inside()
-            if (joiningSince == 0L) on = false
+            if (joiningSince == 0L) end()
         }
     }
 
@@ -95,17 +97,44 @@ object Seamless {
         loading = null
         joiningSince = 0L
         guest = true
-        on = true
-        longest = 0L
-        tickedAt = System.nanoTime()
+        start(mc)
         try {
             hangUp(mc)
             connect()
             if (loading != null) joiningSince = System.nanoTime()
         } finally {
-            if (joiningSince == 0L) on = false
+            if (joiningSince == 0L) end()
         }
         return true
+    }
+
+    private fun start(mc: Minecraft) {
+        longest = 0L
+        tickedAt = System.nanoTime()
+        still = false
+        stopped = false
+        told.clear()
+        Curtain.keep(mc)
+        on = true
+    }
+
+    private fun end() {
+        on = false
+        still = false
+        Curtain.forget()
+    }
+
+    /**
+     * Opening the world has failed halfway: what there is of its server saves the world and stops. By itself it only does
+     * so when its player leaves, and nobody has come in yet.
+     */
+    fun abandon(mc: Minecraft) {
+        val server = (mc as MinecraftLoopAccessor).`permalan$server`() ?: return
+        (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$running`(false)
+        // In a world, the old one here, the game waits for the server itself.
+        leave(mc)
+        val since = System.nanoTime()
+        while (!server.isShutdown && (System.nanoTime() - since) / 1_000_000 < STOPPING_MILLIS) Thread.sleep(TELL_MILLIS)
     }
 
     /** The screen of a connection that is being made. It works without being shown. */
@@ -118,17 +147,84 @@ object Seamless {
         dev.permalan.compat.KeptJei.leaving()
         // Not from which connection: NeoForge would forget the server's settings, and the old world still needs them.
         //? if neoforge {
-        /*net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
-            net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut(mc.gameMode, mc.player, null),
-        )
+        /*forgiving {
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(
+                net.neoforged.neoforge.client.event.ClientPlayerNetworkEvent.LoggingOut(mc.gameMode, mc.player, null),
+            )
+        }
         *///?}
         //? if forge
-        //net.minecraftforge.client.ForgeHooksClient.firePlayerLogout(mc.gameMode, mc.player)
+        //forgiving { net.minecraftforge.client.ForgeHooksClient.firePlayerLogout(mc.gameMode, mc.player) }
         //? if >=1.21.9 {
         /*mc.level?.disconnect(net.minecraft.client.multiplayer.ClientLevel.DEFAULT_QUIT_MESSAGE)
         *///?} else
         mc.level?.disconnect()
         Thread.sleep(TELL_MILLIS)
+    }
+
+    /**
+     * Mods are told that the player leaves, and some do not expect that another world runs here already. Such an error must
+     * not cost everybody the game.
+     */
+    private inline fun forgiving(tell: () -> Unit) = try {
+        tell()
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Handoff: a mod could not cope with leaving the old world", e)
+    }
+
+    /** One that has failed has usually noted by then that the player has left, and lets it pass the next time. */
+    private fun leave(mc: Minecraft) {
+        repeat(LEAVE_ATTEMPTS) {
+            forgiving { return mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening"))) }
+        }
+        mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening")))
+    }
+
+    // ---- mods that cannot cope with the old world, whose connection is gone and whose server is another one already
+
+    /** It can no longer be drawn: there is only a picture of it. */
+    private var still = false
+
+    /** It takes the game too long to find out again and again that it cannot go on in it. */
+    private var stopped = false
+    private val told = HashSet<String>()
+
+    /** What goes wrong in a world that is left in a moment must not cost the player the game. */
+    private inline fun failure(what: String, action: () -> Unit): Boolean {
+        try {
+            action()
+            return false
+        } catch (e: VirtualMachineError) {
+            throw e
+        } catch (t: Throwable) {
+            if (told.add("$what ${t.javaClass.name} ${t.stackTrace.firstOrNull()}")) PermaLan.LOG.warn("Handoff: a mod cannot {} the old world any more", what, t)
+            return true
+        }
+    }
+
+    /** Client thread: a tick of the game. */
+    @JvmStatic
+    fun live(tick: Runnable) {
+        val since = System.nanoTime()
+        if (!stopped && !failure("go on in") { tick.run() }) return
+        if ((System.nanoTime() - since) / 1_000_000 > SLOW_MILLIS) stopped = true
+        // This mod's own part comes at the end of a tick, and the change depends on it.
+        dev.permalan.client.PermaLanClient.onClientTick()
+    }
+
+    /** Client thread: [part] of a frame, with the world in it if [world]; it is told whether to draw it. */
+    @JvmStatic
+    fun draw(world: Boolean, part: java.util.function.Consumer<Boolean>) {
+        dev.permalan.compat.FarHorizon.frame()
+        if (world && !still) {
+            val before = Unfinished.before()
+            if (!failure("draw") { part.accept(true) }) return
+            still = true
+            Unfinished.close(before)
+            Curtain.hold(Component.translatable("permalan.handoff.opening"))
+        }
+        val before = Unfinished.before()
+        if (failure("draw what is in front of") { part.accept(false) }) Unfinished.close(before)
     }
 
     /** The last one that could not do without its server. */
@@ -229,6 +325,7 @@ object Seamless {
         }
         if (!on) return
         lived()
+        if (still && !Curtain.isUp && mc.currentScreen == null) mc.show(MessageScreen(Component.translatable("permalan.handoff.opening")))
         if (joiningSince == 0L) return
         val going = if (guest) {
             // It says so with a screen when the connection fails.
@@ -243,7 +340,7 @@ object Seamless {
         if (!on || going && (System.nanoTime() - joiningSince) / 1_000_000 < JOINING_MILLIS) return
         val reason = mc.currentScreen as? DisconnectedScreen
         if (guest) {
-            on = false
+            end()
             hangUpNew()
             (mc as MinecraftLoopAccessor).`permalan$pending`(null)
             if (mc.level == null && reason == null) return FastRejoin.cancel() // the player left by themselves
@@ -253,10 +350,11 @@ object Seamless {
             mc.show(reason ?: DisconnectedScreen(net.minecraft.client.gui.screens.TitleScreen(), Component.translatable("connect.failed"), Component.translatable("disconnect.timeout")))
             return
         }
-        PermaLan.LOG.error("Handoff: could not enter the world, although its server runs")
+        PermaLan.LOG.error("Handoff: could not enter the world, although its server runs; trying the ordinary way")
+        val active = dev.permalan.client.ActiveJoin.current()
         change(mc)
-        mc.leaveWorld(MessageScreen(Component.translatable("menu.savingLevel")))
-        mc.show(reason ?: net.minecraft.client.gui.screens.TitleScreen())
+        abandon(mc)
+        mc.show(if (active != null) dev.permalan.client.HandoffScreen(active, resume = true) else reason ?: net.minecraft.client.gui.screens.TitleScreen())
     }
 
     private fun hangUpNew() {
@@ -287,14 +385,14 @@ object Seamless {
         val t0 = System.nanoTime()
         if (mc.level != null) Curtain.raise(mc, Component.translatable("permalan.handoff.opening"))
         // Mods ask whether the player leaves a world of their own: then they keep what the new server uses already.
-        on = false
+        end()
         game.`permalan$local`(!guest)
         dev.permalan.compat.KeptJei.leaving()
         Between.leaving(mc)
         // Leaving a world of one's own stops its server.
         changing = true
         try {
-            mc.leaveWorld(MessageScreen(Component.translatable("permalan.handoff.opening")))
+            leave(mc)
         } finally {
             changing = false
             game.`permalan$server`(server)
@@ -309,6 +407,10 @@ object Seamless {
         loading = null
         PermaLan.LOG.info("Handoff: in the new world after connecting for {} ms, the change took {} ms; longest pause in the old one {} ms", (System.nanoTime() - joiningSince) / 1_000_000, (System.nanoTime() - t0) / 1_000_000, longest / 1_000_000)
     }
+
+    /** The old world is being left for one of this computer. */
+    @JvmStatic
+    val changesToOwn: Boolean get() = changing && !guest
 
     /** Whether the server that runs is not the one of the world that is being left. */
     @JvmStatic

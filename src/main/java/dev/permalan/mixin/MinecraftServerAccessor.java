@@ -10,6 +10,9 @@ public interface MinecraftServerAccessor {
     @Accessor("storageSource")
     LevelStorageSource.LevelStorageAccess getStorageSource();
 
+    @Accessor("running")
+    void permalan$running(boolean running);
+
     /** The levels and nothing else: loading the area around the spawn point as well would generate chunks. */
     //? if >=1.21.9 {
     /*@org.spongepowered.asm.mixin.gen.Invoker("createLevels")

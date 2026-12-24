@@ -87,6 +87,7 @@ object HostController {
     private val lock = Any()
     private val ignoringOwnSave = ThreadLocal.withInitial { false }
     private const val STALL_CHECK_INTERVAL_MILLIS = 1_000L
+    private const val COMING_IN_MILLIS = 15_000L
     private const val STALL_FRAMES = 6
 
     /** Per hosted server (1.3.2): the live world copier and the Server thread stall watch. */
@@ -398,7 +399,7 @@ object HostController {
                 if (started && session.active) {
                     server.execute { SkinService.start(server, CloudPlayerDataStore(backend, cloudId), settings.toSkinSettings()) }
                     // The cloud is behind by what was played since the previous host's last upload.
-                    if (ready != null) syncNowAsync()
+                    if (ready != null) syncOnceAllAreIn(server, session, ready.guests)
                 }
             } catch (e: Exception) {
                 PermaLan.LOG.error("Failed to start PermaLAN host session", e)
@@ -537,6 +538,10 @@ object HostController {
         /** Blocks until nobody else touches the lease for this player. */
         val settled: () -> Unit,
     ) {
+        /** Those who were in the world with the old host, and are on their way. */
+        @Volatile
+        var guests: Set<java.util.UUID> = emptySet()
+
         @Volatile
         private var onChange: (List<Transport>) -> Unit = {}
         private val direct = HostTransports(port) { onChange(it) }
@@ -795,6 +800,17 @@ object HostController {
                 add(Component.translatable("permalan.net.list_entry", t.type, t.addr))
             }
         }
+    }
+
+    /** For the copy the server saves the world and stands still meanwhile, which whoever is coming in would have to wait for. */
+    private fun syncOnceAllAreIn(server: IntegratedServer, session: HostSession, guests: Set<java.util.UUID>) {
+        Thread({
+            val since = System.nanoTime()
+            while (session.active && (System.nanoTime() - since) / 1_000_000 < COMING_IN_MILLIS && guests.any { server.playerList.getPlayer(it) == null }) {
+                Thread.sleep(200)
+            }
+            if (session.active) session.syncIfIdle()
+        }, "PermaLAN-Sync").apply { isDaemon = true }.start()
     }
 
     fun syncNowAsync(): Boolean {

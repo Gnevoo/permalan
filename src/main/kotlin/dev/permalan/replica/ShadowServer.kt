@@ -119,6 +119,7 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
 
     /** A server with its levels open. It never ticks; its thread is the one that calls this. */
     fun open(loaded: Loaded): IntegratedServer {
+        dev.permalan.compat.AsyncAtRest.beforeCopy()
         creating.set(true)
         try {
             //? if >=1.21.9 {

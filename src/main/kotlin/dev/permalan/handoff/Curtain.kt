@@ -43,6 +43,13 @@ object Curtain {
 
     /** The one the picture that is on its way is for. */
     private var wanted: Waiting? = null
+
+    /** Of the old world, for when it can no longer be drawn. */
+    private var kept: Picture? = null
+    private var keptFor: Any? = null
+
+    /** The picture is all there is of the old world, until the player leaves it. */
+    private var held = false
     private var notice: Component = Component.empty()
     private var since = 0L
     private var joined: ClientLevel? = null
@@ -74,10 +81,38 @@ object Curtain {
         if (!take(mc, w) || picture != null) leave()
     }
 
+    /** The game goes on in the old world, which mods may not be able to draw any more: see [hold]. */
+    fun keep(mc: Minecraft) {
+        forget()
+        val purpose = Any()
+        keptFor = purpose
+        photograph(mc, "handoff_kept", { keptFor === purpose }) { kept = it }
+    }
+
+    fun forget() {
+        if (held) drop()
+        keptFor = null
+        kept?.close()
+        kept = null
+    }
+
+    /** From now on the old world is a picture. False if there is none. */
+    fun hold(notice: Component): Boolean {
+        val instead = kept ?: return false
+        kept = null
+        drop()
+        this.notice = notice
+        picture = instead
+        held = true
+        again()
+        return true
+    }
+
     /** The game is about to need a picture at a moment when it can no longer wait for one. */
     fun prepare(mc: Minecraft, notice: Component) {
         //? if >=1.21.5 {
-        /*drop()
+        /*if (held) return
+        drop()
         this.notice = notice
         waiting = Waiting(System.nanoTime(), null).also { take(mc, it) }
         *///?}
@@ -85,7 +120,9 @@ object Curtain {
 
     /** Now, whether there is a picture or it still has to come. */
     fun raise(mc: Minecraft, notice: Component) {
-        if (waiting == null) {
+        if (held) {
+            held = false
+        } else if (waiting == null) {
             drop()
             this.notice = notice
             if (mc.level != null) take(mc, Waiting(System.nanoTime(), null))
@@ -96,14 +133,16 @@ object Curtain {
 
     private fun take(mc: Minecraft, w: Waiting): Boolean {
         wanted = w
+        return photograph(mc, "handoff", { wanted === w }) { picture = it }
+    }
+
+    /** [use] gets the picture, now or a few frames later, unless the game has gone on without it. */
+    private fun photograph(mc: Minecraft, name: String, isWanted: () -> Boolean, use: (Picture) -> Unit): Boolean {
         try {
             //? if >=1.21.5 {
-            /*Screenshot.takeScreenshot(screenOf(mc)) { image ->
-                // Late: the game has gone on without it.
-                if (wanted !== w) image.close() else picture = Picture(mc, image)
-            }
+            /*Screenshot.takeScreenshot(screenOf(mc)) { image -> if (isWanted()) use(Picture(mc, image, name)) else image.close() }
             *///?} else
-            picture = Picture(mc, Screenshot.takeScreenshot(screenOf(mc)))
+            use(Picture(mc, Screenshot.takeScreenshot(screenOf(mc)), name))
             return true
         } catch (t: Throwable) {
             PermaLan.LOG.warn("Handoff: no picture of the game: {}", t.toString())
@@ -142,11 +181,11 @@ object Curtain {
         }
         if (picture == null) return
         val screen = mc.currentScreen
-        if (millisSince(since) > LONGEST_MILLIS || !hides(screen)) {
+        if (millisSince(since) > LONGEST_MILLIS || !held && !hides(screen)) {
             PermaLan.LOG.info("Handoff: the picture of the game went after {} ms, before the world was there: {}", millisSince(since), screen?.javaClass?.name)
             return drop()
         }
-        if (mc.level == null || mc.player == null) return
+        if (held || mc.level == null || mc.player == null) return
         if (mc.level !== joined) {
             joined = mc.level
             joinedAt = System.nanoTime()
@@ -189,6 +228,7 @@ object Curtain {
         waiting = null
         wanted = null
         joined = null
+        held = false
         if (picture != null) droppedAt = System.nanoTime()
         picture?.close()
         picture = null
@@ -264,20 +304,20 @@ object Curtain {
     }
 
     /** Client thread. */
-    private class Picture(private val mc: Minecraft, image: NativeImage) {
+    private class Picture(private val mc: Minecraft, image: NativeImage, name: String) {
         //? if >=26.4 {
-        /*private val texture = image.use { net.minecraft.client.renderer.texture.TextureResources.from2dImage({ "PermaLAN handoff" }, it) }
+        /*private val texture = image.use { net.minecraft.client.renderer.texture.TextureResources.from2dImage({ "PermaLAN $name" }, it) }
 
         fun draw(guiGraphics: GuiGraphics, width: Int, height: Int) =
             guiGraphics.blit(texture.textureView(), texture.sampler(), 0, 0, width, height, 0f, 1f, 0f, 1f)
 
         fun close() = texture.close()
         *///?} else {
-        private val id = dev.hopline.compat.resourceId("permalan", "handoff")
+        private val id = dev.hopline.compat.resourceId("permalan", name)
 
         init {
             //? if >=1.21.5 {
-            /*val texture = net.minecraft.client.renderer.texture.DynamicTexture({ "PermaLAN handoff" }, image)
+            /*val texture = net.minecraft.client.renderer.texture.DynamicTexture({ "PermaLAN $name" }, image)
             *///?} else
             val texture = net.minecraft.client.renderer.texture.DynamicTexture(image)
             mc.textureManager.register(id, texture)

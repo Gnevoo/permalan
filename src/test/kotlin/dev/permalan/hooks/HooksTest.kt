@@ -57,6 +57,7 @@ class HooksTest {
         assertEquals(Reach.Need.COPY, Reach.need("dev.permalan.mixin.ReplicaChunkSaveMixin"))
         assertEquals(Reach.Need.STAY, Reach.need("dev.permalan.mixin.SeamlessJoinMixin"))
         assertEquals(Reach.Need.NOTHING, Reach.need("dev.permalan.mixin.XaeroRegionMixin"))
+        assertEquals(Reach.Need.NOTHING, Reach.need("dev.permalan.mixin.SeamlessForgivingMixin"))
         assertEquals(Reach.Need.COPY, Reach.need("dev.permalan.mixin.SomethingNew"))
     }
 

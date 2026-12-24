@@ -676,6 +676,7 @@ object HandoffSuccessor {
                 PermaLan.LOG.error("Handoff: could not open the world, trying the ordinary way", t)
                 HostController.prepared = null
                 routes?.stop()
+                Seamless.abandon(mc)
                 world.server.close()
                 mc.show(HandoffScreen(active, resume = true))
             } finally {
@@ -700,6 +701,7 @@ object HandoffSuccessor {
                 }
             }
             ActiveJoin.set(offer.cloudId, active.accountId, active.worldName, active.selfName, ActiveJoin.ROLE_HOST, self.id)
+            routes?.guests = mc.connection?.onlinePlayerIds.orEmpty().filterTo(HashSet()) { it.toString() != self.id && it.toString() != active.hostId }
             HostController.prepared = routes
             opening = Opening(levelId, routes?.port ?: GamePort.free(), settings)
             PermaLanClient.requestAutoPublish(levelId)
