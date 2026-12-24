@@ -5,11 +5,13 @@ import dev.hopline.compat.stringOr
 import dev.permalan.PermaLan
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.sync.BlobCodec
 import dev.permalan.sync.BlobHashMismatchException
 import dev.permalan.sync.LocalPackStore
 import dev.permalan.sync.Manifest
 import dev.permalan.sync.ManifestJson
 import dev.permalan.sync.PackCache
+import dev.permalan.sync.SUPPORTED_FORMAT_VERSION
 import dev.permalan.sync.WorldMaterializer
 import dev.permalan.util.AtomicFiles
 import dev.hopline.util.Json
@@ -32,6 +34,11 @@ class WorldDownloader(
     private val backend: StorageBackend,
     private val cloudId: String,
     private val cacheDir: Path,
+    /**
+     * Receives the world's level.dat before the rest is downloaded and before anything is replaced.
+     * Whatever it throws stops the download.
+     */
+    private val onLevelDat: ((ByteArray) -> Unit)? = null,
     /** Receives the replaced local copy after a successful swap (moved into the backup manager); null = keep it as <levelId>.permalan-old. */
     private val onReplaced: ((Path) -> Unit)? = null,
 ) {
@@ -75,6 +82,26 @@ class WorldDownloader(
         }
 
         progress(cachedBytes, totalBytes)
+        val levelDat = manifest.files["level.dat"]
+        if (onLevelDat != null && levelDat != null && manifest.formatVersion <= SUPPORTED_FORMAT_VERSION) {
+            // Its pack goes first. It stays in the cache, so nothing is downloaded twice.
+            val first = missing.filter { it.name == levelDat.pack }
+            downloadPacks(first, cachedBytes, totalBytes, progress)
+            cachedBytes += first.sumOf { it.size }
+            missing.removeAll(first)
+            val bytes = try {
+                BlobCodec.decode(levelDat.enc, LocalPackStore(packsDir).read(levelDat))
+            } catch (e: BlobHashMismatchException) {
+                PermaLan.LOG.warn("Cached pack {} failed its hash check; downloading it again", levelDat.pack)
+                val remotePath = "$packsPrefix${levelDat.pack}"
+                val local = packsDir.resolve(levelDat.pack)
+                Files.deleteIfExists(local)
+                val size = remotePacks.getValue(remotePath).size
+                downloadPacks(listOf(PackDownload(levelDat.pack, remotePath, local, size)), cachedBytes - size, totalBytes, progress)
+                BlobCodec.decode(levelDat.enc, LocalPackStore(packsDir).read(levelDat))
+            }
+            onLevelDat.invoke(bytes)
+        }
         downloadPacks(missing, cachedBytes, totalBytes, progress)
 
         try {

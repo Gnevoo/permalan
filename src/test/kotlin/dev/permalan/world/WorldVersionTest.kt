@@ -1,0 +1,67 @@
+package dev.permalan.world
+
+import dev.hopline.compat.writeNbtFile
+import net.minecraft.SharedConstants
+import net.minecraft.nbt.CompoundTag
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
+import java.nio.file.Path
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WorldVersionTest {
+
+    @TempDir
+    lateinit var tmp: Path
+
+    private fun levelDat(data: Int?, name: String?): Path {
+        val level = CompoundTag()
+        if (data != null) level.putInt("DataVersion", data)
+        if (name != null) level.put("Version", CompoundTag().apply { putString("Name", name) })
+        val file = tmp.resolve("level.dat")
+        writeNbtFile(CompoundTag().apply { put("Data", level) }, file)
+        return file
+    }
+
+    @Test
+    fun `the version is read from the file and from its bytes`() {
+        val file = levelDat(3120, "1.19.2")
+        assertEquals(WorldVersion(3120, "1.19.2"), WorldVersion.of(file))
+        assertEquals(WorldVersion(3120, "1.19.2"), WorldVersion.of(Files.readAllBytes(file), tmp))
+        assertEquals(1, Files.list(tmp).use { it.count() }.toInt(), "no temporary file stays")
+    }
+
+    @Test
+    fun `a world that does not say its version has none`() {
+        assertNull(WorldVersion.of(tmp.resolve("missing.dat")))
+        assertNull(WorldVersion.of(levelDat(null, null)))
+        assertNull(WorldVersion.of(byteArrayOf(1, 2, 3), tmp))
+    }
+
+    @Test
+    fun `only the same version fits, neither older nor newer`() {
+        val old = WorldVersion(2975, "1.18.2")
+        val new = WorldVersion(3120, "1.19.2")
+        assertTrue(new.sameWorldsAs(new))
+        assertFalse(old.sameWorldsAs(new))
+        assertFalse(new.sameWorldsAs(old))
+    }
+
+    @Test
+    fun `releases that play together count as the same`() {
+        assertTrue(WorldVersion(3463, "1.20").sameWorldsAs(WorldVersion(3465, "1.20.1")))
+        assertTrue(WorldVersion(3955, "1.21.1").sameWorldsAs(WorldVersion(3953, "1.21")))
+        assertFalse(WorldVersion(3955, "1.21.1").sameWorldsAs(WorldVersion(3465, "1.20.1")))
+    }
+
+    @Test
+    fun `the running version is known`() {
+        // NeoForge's copy of the game only starts inside its loader
+        assumeTrue(runCatching { SharedConstants.tryDetectVersion() }.isSuccess)
+        assertTrue(WorldVersion.running().data > 0)
+    }
+}

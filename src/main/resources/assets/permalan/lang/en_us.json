@@ -179,6 +179,7 @@
   "permalan.join.world_moved": "This world was just moved to another cloud. Join it again to follow it.",
   "permalan.join.empty_world": "The creator hasn't uploaded this world yet: they need to open it once and wait for the first upload to finish.",
   "permalan.join.update_required": "This world was saved by a newer PermaLAN. Update the mod to join.",
+  "permalan.join.other_version": "This world is from Minecraft %1$s and you are playing %2$s. Open it with Minecraft %1$s so that it is not damaged.",
   "permalan.join.invalid": "That is not a valid PermaLAN invite.",
   "permalan.indicator.uploading": "Uploading to cloud… %s%%",
   "permalan.indicator.done": "Saved to cloud",
