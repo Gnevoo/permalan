@@ -72,7 +72,8 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
         }
         for ((path, before) in known) when {
             path in now -> gone.remove(path)
-            anytime && gone.add(path) -> seen[path] = before
+            // Without the rest of its database it is not to go either: that waits for the next real save.
+            anytime && (isDatabasePart(path) || gone.add(path)) -> seen[path] = before
             else -> {
                 gone.remove(path)
                 out[path] = null
@@ -118,7 +119,8 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
 
         /** Somebody is writing it: the next host must not get half of a file. Null for one that does not show it. */
         private fun isCut(path: String, written: ByteArray, packed: ByteArray): Boolean? = when {
-            written.isEmpty() -> true
+            // SQLite empties these when all is in the database. The old one next to the new database would spoil it.
+            written.isEmpty() -> !isDatabasePart(path)
             isGzip(written) -> packed[0].toInt() == 0
             path.endsWith(".json") -> written.lastOrNull { it !in WHITE }?.toInt()?.toChar() !in listOf('}', ']', '"')
             else -> null
@@ -126,9 +128,11 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
 
         /** SQLite writes in the middle of the file and into others next to it: only together are they worth something. */
         private fun isDatabase(file: Path): Boolean {
-            if (DATABASE_PART.containsMatchIn(file.fileName.toString())) return true
+            if (isDatabasePart(file.fileName.toString())) return true
             return Files.newInputStream(file).use { it.readNBytes(SQLITE.size) }.contentEquals(SQLITE)
         }
+
+        private fun isDatabasePart(path: String) = DATABASE_PART.containsMatchIn(path)
 
         private val DATABASE_PART = Regex("-(wal|shm|journal)$")
         private val SQLITE = "SQLite format 3\u0000".encodeToByteArray()

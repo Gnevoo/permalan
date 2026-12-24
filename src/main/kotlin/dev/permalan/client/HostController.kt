@@ -806,7 +806,10 @@ object HostController {
     private fun syncOnceAllAreIn(server: IntegratedServer, session: HostSession, guests: Set<java.util.UUID>) {
         Thread({
             val since = System.nanoTime()
-            while (session.active && (System.nanoTime() - since) / 1_000_000 < COMING_IN_MILLIS && guests.any { server.playerList.getPlayer(it) == null }) {
+            val missing = java.util.function.Supplier { guests.any { server.playerList.getPlayer(it) == null } }
+            while (session.active && guests.isNotEmpty() && (System.nanoTime() - since) / 1_000_000 < COMING_IN_MILLIS) {
+                // A server that does not get round to answering has not let them in either.
+                if (!runCatching { server.submit(missing).get(1, java.util.concurrent.TimeUnit.SECONDS) }.getOrDefault(true)) break
                 Thread.sleep(200)
             }
             if (session.active) session.syncIfIdle()

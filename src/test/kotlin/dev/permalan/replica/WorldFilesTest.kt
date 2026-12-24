@@ -202,4 +202,30 @@ class WorldFilesTest {
         log.forget("e|1,2,3|chunk")
         assertEquals(listOf("chunk", "e|4,5,6|chunk"), log.since("head")!!.flatMap { it.blobs.keys })
     }
+
+    @Test
+    fun `a database and the files next to it always belong together`() {
+        fun age(path: String, millis: Long) =
+            Files.setLastModifiedTime(root.resolve(path), java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - millis))
+
+        write("ledger.db", "SQLite format 3\u0000 a").also { age("ledger.db", 60_000) }
+        write("ledger.db-wal", "transactions").also { age("ledger.db-wal", 60_000) }
+        val files = WorldFiles(root) { emptySet() }
+        files.baseline()
+
+        // All of it is in the database now, and the other file is gone: the next host must not lose it on its own.
+        write("ledger.db", "SQLite format 3\u0000 a and transactions")
+        Files.delete(root.resolve("ledger.db-wal"))
+        repeat(3) { assertTrue(files.changes(anytime = true).isEmpty()) }
+        val saved = files.changes()
+        assertEquals(setOf("ledger.db", "ledger.db-wal"), saved.keys)
+        assertEquals(null, saved["ledger.db-wal"])
+
+        // Emptied a moment ago, at the last save of all: that is not half a file.
+        write("ledger.db-wal", "more").also { age("ledger.db-wal", 60_000) }
+        files.changes()
+        write("ledger.db", "SQLite format 3\u0000 a, transactions and more")
+        write("ledger.db-wal", "")
+        assertEquals(setOf("ledger.db", "ledger.db-wal"), files.changes().keys)
+    }
 }

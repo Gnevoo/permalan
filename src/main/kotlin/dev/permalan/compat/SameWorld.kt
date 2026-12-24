@@ -75,8 +75,10 @@ object SameWorld {
     @JvmStatic
     fun journeyMap(original: File?, number: String?): File? = orElse(original) {
         val path = original?.toPath() ?: return original
-        val own = number ?: Minecraft.getInstance().singleplayerServer?.let { WorldTraces.journeyMapNumber(it.getWorldPath(LevelResource.ROOT)) }
-        last("journeymap", path) { ofJourneyMap(path.parent.parent, own) }.toFile()
+        last("journeymap", path) {
+            val own = number ?: Minecraft.getInstance().singleplayerServer?.let { WorldTraces.journeyMapNumber(it.getWorldPath(LevelResource.ROOT)) }
+            ofJourneyMap(path.parent.parent, own)
+        }.toFile()
     }
 
     /** The plans of Litematica and what MiniHUD shows: it is a name there. */

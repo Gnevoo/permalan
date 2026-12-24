@@ -411,4 +411,73 @@ class HandoffElectionTest {
             clearOverrides()
         }
     }
+
+    @Test
+    fun `the chosen one is waited for until the host before it is certainly gone`() {
+        var now = leaseNow
+        val backend = LocalFolderBackend(tempDir, 10_000_000L) { now }
+        val cloudId = "cloud-chosen-waits"
+        writeHostingLease(backend, cloudId, listOf(Transport("lan", "192.168.1.5:25565")))
+        val bob = Holder("bob-id", "Bob")
+        val settings = dev.permalan.world.WorldSettings(priorityHosts = listOf("Bob"))
+        dev.permalan.world.WorldSettingsStore.write(backend, cloudId, settings, null)
+        val connects = ArrayList<String?>()
+        var polls = 0
+        HandoffElection.pollIntervalOverrideMs = 5L
+        HandoffElection.collectionWindowOverrideMs = 5L
+        try {
+            val outcome = HandoffElection.run(
+                backend = backend,
+                cloudId = cloudId,
+                self = self,
+                oldHolderId = "the-one-before",
+                isCancelled = {
+                    // Alice, who took the world, is gone for good, and only then Bob can have it.
+                    if (connects.size >= 3 && ++polls == 1) now += 121_000L
+                    if (polls == 20) LeaseManager(backend, "worlds/$cloudId/lease.json", bob, clock = { now })
+                        .claimForStart("mods", "1.21.1")
+                    if (polls == 40) LeaseManager(backend, "worlds/$cloudId/lease.json", bob, clock = { now })
+                        .tryAcquire(listOf(Transport("lan", "192.168.1.6:25565")), "mods", "1.21.1")
+                    false
+                },
+                onStatus = {},
+                onBecomeHost = { error("Bob is the one") },
+                onConnect = { hostId, _ ->
+                    connects.add(hostId)
+                    if (connects.size == 1) backend.writeIfMatch(HandoffElection.entryPath(cloudId, bob.id), HandoffElection.encodePayload("Bob", now, 1L), null)
+                    hostId == bob.id
+                },
+            )
+            assertEquals(HandoffOutcome.HandedOff, outcome)
+            assertEquals(bob.id, connects.last())
+        } finally {
+            clearOverrides()
+        }
+    }
+
+    @Test
+    fun `nobody waits for a world that is their own already`() {
+        val backend = LocalFolderBackend(tempDir, 10_000_000L) { leaseNow }
+        val cloudId = "cloud-own"
+        writeHostingLease(backend, cloudId, listOf(Transport("lan", "192.168.1.5:25565")))
+        val heads = ArrayList<String?>()
+        HandoffElection.pollIntervalOverrideMs = 5L
+        HandoffElection.collectionWindowOverrideMs = 5L
+        try {
+            val outcome = HandoffElection.run(
+                backend = backend,
+                cloudId = cloudId,
+                self = host,
+                oldHolderId = host.id,
+                isCancelled = { false },
+                onStatus = {},
+                onBecomeHost = { heads.add(it) },
+                onConnect = { _, _ -> error("there is nobody to go to") },
+            )
+            assertEquals(HandoffOutcome.HandedOff, outcome)
+            assertEquals(1, heads.size)
+        } finally {
+            clearOverrides()
+        }
+    }
 }

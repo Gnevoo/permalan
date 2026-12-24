@@ -256,6 +256,7 @@ object HandoffElection {
                 if (s.observedOldHolderId == null) {
                     s.observedOldHolderId = holder?.id
                 }
+                if (holder?.id == s.self.id) return null // this player had it already, and could not open the world
                 val stillOldHolder = holder != null && holder.id == s.observedOldHolderId
                 if (!stillOldHolder) {
                     if (holder != null && holder.id != s.self.id && status.lease.transports.isNotEmpty()) {
@@ -383,7 +384,8 @@ object HandoffElection {
     private fun awaitChosenHost(s: RunState, chosen: HandoffEntry): HandoffOutcome? {
         // 5. Wait for chosen holder (or any new holder) to acquire lease & publish transports
         s.onStatus(HandoffStatus.WaitingHost(chosen.name))
-        val waitStartMs = System.currentTimeMillis()
+        val firstMs = System.currentTimeMillis()
+        var waitStartMs = firstMs
         var connected = false
         var seen = false
         while (System.currentTimeMillis() - waitStartMs < HOST_TAKEOVER_TIMEOUT_MS) {
@@ -393,7 +395,9 @@ object HandoffElection {
                 val holder = status.lease.holder
                 val isNewHolder = holder != null && holder.id != s.observedOldHolderId && holder.id != s.self.id
                 if (isNewHolder && status.lease.transports.isNotEmpty()) {
-                    seen = true
+                    if (holder.id == chosen.id) seen = true
+                    // Somebody took it before and may be gone. [chosen] cannot begin until that is certain.
+                    else if (System.currentTimeMillis() - firstMs < RELEASE_WAIT_TIMEOUT_MS) waitStartMs = System.currentTimeMillis()
                     if (connectToHolder(s, holder, status)) {
                         connected = true
                         break

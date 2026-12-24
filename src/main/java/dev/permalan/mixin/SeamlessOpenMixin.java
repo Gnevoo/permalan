@@ -101,7 +101,7 @@ public abstract class SeamlessOpenMixin {
     @WrapOperation(method = "runTick", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/Minecraft;runAllTasks()V"))
     private void permalan$inPieces(Minecraft self, Operation<Void> all) {
         dev.permalan.handoff.StillWatch.frame();
-        if (!dev.permalan.handoff.Curtain.isSettling()) {
+        if (!dev.permalan.handoff.Curtain.isSettling() || !(self instanceof TasksAccessor)) {
             all.call(self);
             return;
         }

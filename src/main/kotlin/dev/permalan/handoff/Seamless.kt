@@ -78,6 +78,7 @@ object Seamless {
         joiningSince = 0L
         ownWorld = false
         guest = false
+        opened = dev.permalan.client.ActiveJoin.current()
         start(mc)
         try {
             hangUp(mc)
@@ -129,14 +130,22 @@ object Seamless {
      * so when its player leaves, and nobody has come in yet.
      */
     fun abandon(mc: Minecraft) {
-        val server = (mc as MinecraftLoopAccessor).`permalan$server`()
+        val server = (mc as? MinecraftLoopAccessor)?.`permalan$server`() ?: mc.singleplayerServer
         (server as dev.permalan.mixin.MinecraftServerAccessor?)?.`permalan$running`(false)
         // In a world, the old one here, the game waits for the server itself.
         if (server != null || mc.level != null) leave(mc)
         if (server == null) return
         val since = System.nanoTime()
-        while (!server.isShutdown && (System.nanoTime() - since) / 1_000_000 < STOPPING_MILLIS) Thread.sleep(TELL_MILLIS)
+        while (!server.isShutdown && (System.nanoTime() - since) / 1_000_000 < STOPPING_MILLIS) {
+            // It may be waiting for something that only this thread does.
+            dev.permalan.compat.FarHorizon.frame()
+            failure("stop") { while ((mc as? dev.permalan.mixin.TasksAccessor)?.`permalan$pollTask`() == true) Unit }
+            Thread.sleep(TELL_MILLIS)
+        }
     }
+
+    /** The world that is being opened here. Its server forgets it when it stops, and may be faster at that than the player. */
+    private var opened: dev.permalan.client.ActiveJoin.Session? = null
 
     /** The screen of a connection that is being made. It works without being shown. */
     @JvmStatic
@@ -351,7 +360,10 @@ object Seamless {
             return
         }
         PermaLan.LOG.error("Handoff: could not enter the world, although its server runs; trying the ordinary way")
-        val active = dev.permalan.client.ActiveJoin.current()
+        val active = opened
+        val routes = dev.permalan.client.HostController.prepared
+        dev.permalan.client.HostController.prepared = null
+        routes?.stop()
         change(mc)
         abandon(mc)
         mc.show(if (active != null) dev.permalan.client.HandoffScreen(active, resume = true) else reason ?: net.minecraft.client.gui.screens.TitleScreen())
@@ -399,9 +411,11 @@ object Seamless {
             game.`permalan$local`(!guest)
         }
         //? if <1.21.9 {
-        val services = net.minecraft.server.Services.create((mc as dev.permalan.mixin.MinecraftAuthAccessor).`permalan$authentication`(), mc.gameDirectory)
-        services.profileCache().setExecutor(mc)
-        net.minecraft.world.level.block.entity.SkullBlockEntity.setup(services, mc)
+        (mc as? dev.permalan.mixin.MinecraftAuthAccessor)?.let {
+            val services = net.minecraft.server.Services.create(it.`permalan$authentication`(), mc.gameDirectory)
+            services.profileCache().setExecutor(mc)
+            net.minecraft.world.level.block.entity.SkullBlockEntity.setup(services, mc)
+        }
         //?}
         loading?.let { mc.show(it) }
         loading = null

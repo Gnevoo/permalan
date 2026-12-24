@@ -20,9 +20,11 @@ object FarHorizon {
 
     private val changesHost get() = Seamless.isOn || Seamless.changing
 
-    /** Another thread than the game's is waiting. */
-    @Volatile
-    private var waiting = false
+    /** How many threads other than the game's are waiting. */
+    private val waiting = java.util.concurrent.atomic.AtomicInteger()
+
+    /** It looks at the same threads in between, for a moment. */
+    private val asks = ThreadLocal.withInitial { false }
 
     private val part: (() -> Unit)? by lazy {
         try {
@@ -45,18 +47,20 @@ object FarHorizon {
     /** Whether [threads] have ended in time, or null if it is not a change of host. */
     @JvmStatic
     fun ended(threads: ExecutorService, time: Long, unit: TimeUnit): Boolean? {
-        if (!changesHost) return null
+        if (!changesHost || asks.get()) return null
         val part = part ?: return null
         val own = Minecraft.getInstance().isSameThread
         val until = System.nanoTime() + unit.toNanos(time)
-        if (!own) waiting = true
+        if (!own) waiting.incrementAndGet()
+        asks.set(true)
         try {
             while (!threads.isTerminated && System.nanoTime() < until) {
                 if (own) part()
                 threads.awaitTermination(LOOK_MILLIS, TimeUnit.MILLISECONDS)
             }
         } finally {
-            if (!own) waiting = false
+            asks.remove()
+            if (!own) waiting.decrementAndGet()
         }
         return threads.isTerminated
     }
@@ -69,6 +73,6 @@ object FarHorizon {
 
     /** Client thread, in every frame between two hosts. */
     fun frame() {
-        if (waiting) part?.invoke()
+        if (waiting.get() > 0) part?.invoke()
     }
 }
