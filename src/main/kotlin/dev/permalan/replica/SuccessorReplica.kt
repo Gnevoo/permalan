@@ -86,6 +86,14 @@ class SuccessorReplica(
     var prepared = false
         private set
 
+    /**
+     * All that takes long is done, or cannot be done ahead. Until then a host that has gone quiet can come back to this
+     * copy without anybody having waited for nothing: [finishAlone] is for good, and a new copy may take minutes.
+     */
+    @Volatile
+    var canFinish = false
+        private set
+
     @Volatile
     private var finish = false
     private val files = LinkedHashMap<String, ByteArray?>()
@@ -291,7 +299,8 @@ class SuccessorReplica(
                 if (packsChanged) next = null
                 // In a big modpack this takes long. While they all still play nobody waits for it. When they discover new
                 // land all the time this copy is never up to date, and has to interrupt its work for it.
-                val early = System.nanoTime() - openedAt > EARLY_NANOS && roomy()
+                val roomy = roomy()
+                val early = roomy && (System.nanoTime() - openedAt > EARLY_NANOS || hurried && !direct)
                 val calm = work.isEmpty() && world.idle
                 world.pause = !packsChanged && !finish && next == null && early && !calm && System.nanoTime() - openedAt > LATE_NANOS
                 if (!packsChanged && next == null && (calm && (leaving || early) || world.resting)) {
@@ -306,6 +315,7 @@ class SuccessorReplica(
                     PermaLan.LOG.info("Replica: the world's data is loaded")
                 }
                 if (leaving && (next != null || packsChanged)) prepared = true
+                canFinish = next != null || packsChanged || !roomy
                 if (finish && work.isEmpty() && world.idle && !world.settle() && world.verify() == 0) break
                 if (progress || (work.isEmpty() && world.idle)) {
                     movedAt = System.nanoTime()

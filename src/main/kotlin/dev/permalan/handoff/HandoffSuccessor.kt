@@ -505,15 +505,18 @@ object HandoffSuccessor {
                             if (synchronized(lock) { absence != away || !HostLoss.isCutOff && goOn() }) return
                             return stop("the host still answers")
                         }
-                        synchronized(lock) {
-                            if (absence != away) return
-                            finishAlone()
-                        }
                         PermaLan.LOG.info("Handoff: the host does not answer in any way, {} ms", wait.elapsed)
                         asked = true
                     }
                     val until = System.nanoTime() + LOOK_MILLIS * 1_000_000
-                    while (!canOpen() && !mustReserve() && !over() && System.nanoTime() < until) Thread.sleep(20)
+                    while (true) {
+                        synchronized(lock) {
+                            if (absence != away) return
+                            if (HostLoss.isCutOff || replica?.canFinish == true || mustReserve()) finishAlone()
+                        }
+                        if (canOpen() || mustReserve() || over() || System.nanoTime() > until) break
+                        Thread.sleep(20)
+                    }
                     // The others look for the world as soon as the lease says that it is here.
                     val open = canOpen()
                     if (!open && !mustReserve()) continue
