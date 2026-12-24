@@ -15,6 +15,15 @@ abstract class PlainScreen(title: Component) : Screen(title) {
 
     open fun renderBackground(guiGraphics: GuiGraphics) = super.renderBackground(guiGraphics.pose())
 
+    //? if <1.17 {
+    /*protected fun <T : net.minecraft.client.gui.components.AbstractWidget> addRenderableWidget(widget: T): T = addButton(widget)
+
+    protected fun clearWidgets() {
+        buttons.clear()
+        children.clear()
+    }
+    *///?}
+
     //? if <1.19 {
     /*protected fun rebuildWidgets() {
         clearWidgets()

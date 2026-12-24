@@ -68,7 +68,7 @@ class DriveSignIn(
     private fun pickerUrl(port: Int, challenge: String, fileIds: List<String>): String {
         val googleUrl = broker.googleAuthUrl(port, challenge)
         val separator = if ('?' in googleUrl) '&' else '?'
-        val ids = URLEncoder.encode(fileIds.joinToString(","), StandardCharsets.UTF_8)
+        val ids = URLEncoder.encode(fileIds.joinToString(","), "UTF-8")
         return "$googleUrl${separator}trigger_onepick=true&allow_multiple=true&file_ids=$ids"
     }
 
@@ -173,8 +173,8 @@ class DriveSignIn(
             val idx = part.indexOf('=')
             val rawKey = if (idx >= 0) part.substring(0, idx) else part
             val rawValue = if (idx >= 0) part.substring(idx + 1) else ""
-            val key = runCatching { URLDecoder.decode(rawKey, StandardCharsets.UTF_8) }.getOrDefault(rawKey)
-            val value = runCatching { URLDecoder.decode(rawValue, StandardCharsets.UTF_8) }.getOrDefault(rawValue)
+            val key = runCatching { URLDecoder.decode(rawKey, "UTF-8") }.getOrDefault(rawKey)
+            val value = runCatching { URLDecoder.decode(rawValue, "UTF-8") }.getOrDefault(rawValue)
             result[key] = value
         }
         return result

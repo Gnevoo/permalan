@@ -4,7 +4,10 @@
 # Hopline, the network mod PermaLAN builds on (a separate required mod, not bundled)
 hopline = "1.1.2"
 # The first Hopline for Minecraft versions before 1.20.1
-hopline-legacy = "1.2.0"
+hopline-legacy = "1.2.1"
+# Cryptography Hopline carries inside on Java 8: the tests need it under its own name
+bouncycastle = "1.87"
+architectury-loom = "1.17.495"
 kotlin = "2.4.21"
 moddev = "2.0.151"
 mod-publish = "2.2.1"
@@ -12,12 +15,15 @@ shadow = "9.6.1"
 junit = "5.11.4"
 
 [libraries]
+bouncycastle = { module = "org.bouncycastle:bcprov-jdk15to18", version.ref = "bouncycastle" }
 junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter" }
 junit-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 kotlin-test-junit5 = { module = "org.jetbrains.kotlin:kotlin-test-junit5", version.ref = "kotlin" }
 
 [plugins]
+# Forge 1.16.5 only (forge-1.16)
+architectury-loom = { id = "dev.architectury.loom", version.ref = "architectury-loom" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 moddev = { id = "net.neoforged.moddev", version.ref = "moddev" }
 moddev-legacyforge = { id = "net.neoforged.moddev.legacyforge", version.ref = "moddev" }

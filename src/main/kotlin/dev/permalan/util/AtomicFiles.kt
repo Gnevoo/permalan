@@ -1,11 +1,11 @@
 package dev.permalan.util
 
-import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.Comparator
+import kotlin.io.path.writeText
 
 /** File helpers shared by the stores and caches that must never leave a half-written file behind. */
 object AtomicFiles {
@@ -41,7 +41,7 @@ object AtomicFiles {
 
     /** Writes [text] as UTF-8. */
     fun writeAtomic(target: Path, text: String) =
-        writeAtomic(target) { tmp -> Files.writeString(tmp, text, StandardCharsets.UTF_8) }
+        writeAtomic(target) { tmp -> tmp.writeText(text) }
 
     /** Deletes [root] and everything under it, deepest entries first. Does nothing if [root] does not exist. */
     fun deleteRecursively(root: Path) {

@@ -37,15 +37,22 @@ abstract class DrawnWidget(x: Int, y: Int, width: Int, height: Int, message: Com
     final override fun renderButton(poseStack: PoseStack, mouseX: Int, mouseY: Int, partialTick: Float) =
         renderWidget(GuiGraphics(poseStack), mouseX, mouseY, partialTick)
 
+    //? if >=1.17 {
     final override fun updateNarration(narrationElementOutput: NarrationElementOutput) =
         updateWidgetNarration(narrationElementOutput)
+    //?}
 }
 
 /** The same for a button. */
 abstract class AbstractButton(x: Int, y: Int, width: Int, height: Int, message: Component) :
     VanillaButton(x, y, width, height, message) {
 
+    //? if >=1.17 {
     fun isHovered(): Boolean = isHovered
+    //?} else {
+    /*/^* The message is what is read aloud here, and it is enough. ^/
+    protected fun defaultButtonNarrationText(@Suppress("UNUSED_PARAMETER") output: NarrationElementOutput) = Unit
+    *///?}
 
     abstract fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float)
 
@@ -54,13 +61,18 @@ abstract class AbstractButton(x: Int, y: Int, width: Int, height: Int, message: 
     final override fun renderButton(poseStack: PoseStack, mouseX: Int, mouseY: Int, partialTick: Float) =
         renderWidget(GuiGraphics(poseStack), mouseX, mouseY, partialTick)
 
+    //? if >=1.17 {
     final override fun updateNarration(narrationElementOutput: NarrationElementOutput) =
         updateWidgetNarration(narrationElementOutput)
+    //?}
 }
 
 /** Only the rows: the lists themselves extend Hopline's RowList. */
 abstract class ContainerObjectSelectionList private constructor() {
     abstract class Entry<E : VanillaList.Entry<E>> : VanillaList.Entry<E>() {
+        //? if <1.17
+        /*abstract fun narratables(): List<NarratableEntry>*/
+
         abstract fun render(
             guiGraphics: GuiGraphics,
             index: Int,

@@ -1,7 +1,6 @@
 package dev.permalan.cloud.gscript
 
 import com.google.gson.GsonBuilder
-import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import dev.permalan.cloud.CasResult
@@ -10,6 +9,7 @@ import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.Transport
+import dev.permalan.util.parseJson
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -569,7 +569,7 @@ class GoogleScriptBackendTest {
                     return
                 }
                 execCallCount.incrementAndGet()
-                exchange.requestBody.use { it.readAllBytes() }.let { rawBody ->
+                exchange.requestBody.use { it.readBytes() }.let { rawBody ->
                     val forcedStatus = failStatuses.poll()
                     if (forcedStatus != null) {
                         sendText(exchange, forcedStatus, "text/plain", "transient error")
@@ -586,7 +586,7 @@ class GoogleScriptBackendTest {
                         val forced = forcedJsonError
                         if (forced != null) throw IllegalStateException(forced)
 
-                        val req = JsonParser.parseString(String(rawBody, StandardCharsets.UTF_8)).asJsonObject
+                        val req = parseJson(String(rawBody, StandardCharsets.UTF_8)).asJsonObject
                         val op = req.get("op").asString
                         opCounts.merge(op, 1, Int::plus)
                         responseMap.putAll(dispatchOp(op, req))
@@ -808,7 +808,7 @@ class GoogleScriptBackendTest {
                         .split('&')
                         .firstOrNull { it.startsWith("q=") }
                         ?.substringAfter("q=")
-                        ?.let { java.net.URLDecoder.decode(it, StandardCharsets.UTF_8) }
+                        ?.let { java.net.URLDecoder.decode(it, "UTF-8") }
                         ?: ""
                     val parentId = Regex("'([^']+)' in parents").find(q)?.groupValues?.get(1)
                     val dir = parentId?.removePrefix("folder:")
@@ -865,7 +865,7 @@ class GoogleScriptBackendTest {
 
         /** PATCH opens a session for an existing file; PUT on that session replaces its content. */
         private fun handleResumable(exchange: HttpExchange) {
-            val body = exchange.requestBody.use { it.readAllBytes() }
+            val body = exchange.requestBody.use { it.readBytes() }
             val id = exchange.requestURI.path.substringAfterLast('/')
             if (failResumable != 0) {
                 sendText(exchange, failResumable, "text/plain", "no")
@@ -896,7 +896,7 @@ class GoogleScriptBackendTest {
                     sendText(exchange, 401, "text/plain", "unauthorized")
                     return
                 }
-                val raw = exchange.requestBody.use { it.readAllBytes() }
+                val raw = exchange.requestBody.use { it.readBytes() }
                 val contentType = exchange.requestHeaders.getFirst("Content-Type") ?: ""
                 val boundary = Regex("boundary=([^;\\s]+)").find(contentType)?.groupValues?.get(1)
                     ?: run {
@@ -916,7 +916,7 @@ class GoogleScriptBackendTest {
 
                 val text = String(raw, Charsets.ISO_8859_1)
                 val jsonText = text.substringAfter("\r\n\r\n").substringBefore("\r\n--$boundary")
-                val meta = JsonParser.parseString(jsonText.trim()).asJsonObject
+                val meta = parseJson(jsonText.trim()).asJsonObject
                 val parents = meta.get("parents")?.takeIf { it.isJsonArray }?.asJsonArray
                 val dir = if (parents != null && parents.size() > 0) {
                     parents[0].asString.removePrefix("folder:")

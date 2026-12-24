@@ -9,11 +9,13 @@ import dev.permalan.world.WorldSettingsStore
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Base64
+import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import java.nio.file.Paths
 import org.junit.jupiter.api.io.TempDir
 
 /**
@@ -35,7 +37,7 @@ class UpgradeFrom12Test {
     private fun copyFixtures(): Path {
         val url = javaClass.classLoader.getResource("upgrade-1.2")
         assertNotNull(url, "upgrade-1.2 fixture directory missing from test resources")
-        val source = Path.of(url.toURI())
+        val source = Paths.get(url.toURI())
         Files.walk(source).use { stream ->
             for (src in stream) {
                 val dest = gameDir.resolve(source.relativize(src).toString())
@@ -141,9 +143,7 @@ class UpgradeFrom12Test {
         // Minecraft.getInstance().gameDirectory), so this checks the file format against the
         // reader's private parse model, which is byte-identical to the 1.2.x one.
         copyFixtures()
-        val json = Files.readString(
-            gameDir.resolve("config").resolve("permalan-client.json"),
-        )
+        val json = gameDir.resolve("config").resolve("permalan-client.json").readText()
         val model = Class.forName("dev.permalan.client.ClientSettingsData")
         val parsed = Gson().fromJson(json, model)
         assertEquals(true, model.getDeclaredField("debugMode").apply { isAccessible = true }.get(parsed))

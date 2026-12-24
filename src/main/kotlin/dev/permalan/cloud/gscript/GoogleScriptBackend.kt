@@ -4,7 +4,6 @@ import com.google.gson.Gson
 import com.google.gson.GsonBuilder
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
-import com.google.gson.JsonParser
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.Quota
@@ -30,6 +29,7 @@ import java.nio.file.StandardCopyOption
 import java.time.Duration
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
+import dev.permalan.util.parseJson
 
 /**
  * [StorageBackend] backed by a Google Apps Script web app bridge (`gdrive-bridge.gs`).
@@ -223,7 +223,7 @@ class GoogleScriptBackend(
         val response = send(request)
         checkUpload(response.statusCode())
         val json = try {
-            JsonParser.parseString(response.body())
+            parseJson(response.body())
         } catch (e: JsonParseException) {
             throw NonRetryableBridgeException("Drive upload returned non-JSON", e)
         }
@@ -321,7 +321,7 @@ class GoogleScriptBackend(
             throw NonRetryableBridgeException(SCRIPT_MISSING_MESSAGE)
         }
         val element = try {
-            JsonParser.parseString(bodyText)
+            parseJson(bodyText)
         } catch (e: JsonParseException) {
             throw NonRetryableBridgeException(NON_JSON_MESSAGE, e)
         }
@@ -443,7 +443,7 @@ class GoogleScriptBackend(
                         .build(),
                 )
                 checkUpload(done.statusCode())
-                val size = runCatching { JsonParser.parseString(done.body()).asJsonObject.str("size")?.toLongOrNull() }.getOrNull()
+                val size = runCatching { parseJson(done.body()).asJsonObject.str("size")?.toLongOrNull() }.getOrNull()
                 if (size != bytes.size.toLong()) throw IOException("Drive upload incomplete: $size of ${bytes.size} bytes")
                 return
             } catch (e: DriveUnauthorizedException) {
@@ -698,14 +698,14 @@ class GoogleScriptBackend(
         val dir = prefix.trimEnd('/')
         val parentId = folderId(dir)
         val query = "'$parentId' in parents and trashed=false and mimeType!='application/vnd.google-apps.folder'"
-        val encodedQuery = java.net.URLEncoder.encode(query, StandardCharsets.UTF_8)
+        val encodedQuery = java.net.URLEncoder.encode(query, "UTF-8")
         val url = "$driveApiBase?q=$encodedQuery&fields=nextPageToken,files(id,name,size,version)&pageSize=1000"
         val out = ArrayList<RemoteFile>()
         val ids = HashMap<String, String>()
         val repeated = HashSet<String>()
         var pageToken: String? = null
         do {
-            val page = pageToken?.let { "$url&pageToken=" + java.net.URLEncoder.encode(it, StandardCharsets.UTF_8) } ?: url
+            val page = pageToken?.let { "$url&pageToken=" + java.net.URLEncoder.encode(it, "UTF-8") } ?: url
             val res = driveListPage(page, token)
             for (element in res.arr("files") ?: throw NonRetryableBridgeException("Drive list: missing files")) {
                 if (!element.isJsonObject) continue
@@ -742,7 +742,7 @@ class GoogleScriptBackend(
                 return when {
                     status == 200 -> {
                         val parsed = try {
-                            JsonParser.parseString(String(response.body(), StandardCharsets.UTF_8))
+                            parseJson(String(response.body(), StandardCharsets.UTF_8))
                         } catch (e: JsonParseException) {
                             throw NonRetryableBridgeException("Drive list returned non-JSON", e)
                         }

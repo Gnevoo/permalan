@@ -63,6 +63,36 @@ fun setServerIcon(server: MinecraftServer, png: ByteArray) {
     /*server.status.setFavicon("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(png))*/
 }
 
+/** The players' connections, also of those the player list no longer has. */
+fun MinecraftServer.openConnections(): List<net.minecraft.network.Connection>? =
+    //? if >=1.17 {
+    connection?.connections
+    //?} else
+    /*connection?.let { (it as dev.permalan.mixin.ServerConnectionsAccessor).`permalan$connections`() }*/
+
+/** What vanilla's own autosave does. */
+fun MinecraftServer.savePlayersAndChunks() {
+    //? if >=1.17 {
+    saveEverything(true, false, false)
+    //?} else {
+    /*playerList.saveAll()
+    saveAllChunks(true, false, false)
+    *///?}
+}
+
+/** Whether [text] is an address the game can connect to. */
+fun isServerAddress(text: String): Boolean =
+    //? if >=1.17 {
+    net.minecraft.client.multiplayer.resolver.ServerAddress.isValidAddress(text)
+    //?} else
+    /*runCatching { !java.net.IDN.toASCII(net.minecraft.client.multiplayer.ServerAddress.parseString(text).host).isNullOrBlank() }.getOrDefault(false)*/
+
+//? if <1.17 {
+/*fun worldIconFile(server: MinecraftServer): java.nio.file.Path? = server.worldScreenshotFile?.toPath()
+*///?} else if <1.19 {
+fun worldIconFile(server: MinecraftServer): java.nio.file.Path? = server.worldScreenshotFile.orElse(null)
+//?}
+
 //? if <1.19 {
 /*fun profileId(mc: Minecraft): java.util.UUID = mc.user.gameProfile.id
 

@@ -8,6 +8,7 @@ import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.Versioned
 import dev.permalan.cloud.copyReporting
+import dev.permalan.util.readUpTo
 import org.w3c.dom.Element
 import org.w3c.dom.Node
 import org.xml.sax.ErrorHandler
@@ -20,7 +21,6 @@ import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
-import java.nio.ByteBuffer
 import java.nio.charset.StandardCharsets
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
@@ -29,7 +29,6 @@ import java.nio.file.StandardCopyOption
 import java.time.OffsetDateTime
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
-import java.util.concurrent.Flow
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -103,7 +102,8 @@ class S3Backend(
             val source = HttpRequest.BodyPublishers.ofInputStream {
                 CountingInputStream(Files.newInputStream(file), progress)
             }
-            val publisher = FixedLengthPublisher(source, total)
+            // With a known length it is not sent in chunks, which S3 does not accept.
+            val publisher = HttpRequest.BodyPublishers.fromPublisher(source, total)
             signedBuilder("PUT", uri, emptyMap(), UNSIGNED_PAYLOAD)
                 .PUT(publisher)
                 .build()
@@ -166,7 +166,7 @@ class S3Backend(
         }
         if (response.statusCode() != 200) {
             val status = response.statusCode()
-            val body = response.body().use { stream -> stream.readNBytes(512) }
+            val body = response.body().use { stream -> stream.readUpTo(512) }
             PermaLan.LOG.warn("S3 {} {} -> HTTP {}", "GET", key, status)
             if (status == 404) throw IOException("S3 file not found: $path")
             throw IOException(errorMessage("download", "GET", key, status, body))
@@ -251,7 +251,7 @@ class S3Backend(
 
     override fun serverTimeMillis(): Long {
         return try {
-            val request = signedBuilder("HEAD", bucketUri(), emptyMap(), EMPTY_SHA256).method("HEAD", java.net.http.HttpRequest.BodyPublishers.noBody()).build()
+            val request = signedBuilder("HEAD", bucketUri(), emptyMap(), EMPTY_SHA256).method("HEAD", HttpRequest.BodyPublishers.noBody()).build()
             val response = http.send(request, HttpResponse.BodyHandlers.discarding())
             val date = response.headers().firstValue("Date").orElse(null)
             parseRfc1123(date) ?: System.currentTimeMillis()
@@ -331,7 +331,7 @@ class S3Backend(
             key = key,
             bodyHandler = HttpResponse.BodyHandlers.discarding(),
         ) {
-            signedBuilder("HEAD", objectUri(key), emptyMap(), EMPTY_SHA256).method("HEAD", java.net.http.HttpRequest.BodyPublishers.noBody()).build()
+            signedBuilder("HEAD", objectUri(key), emptyMap(), EMPTY_SHA256).method("HEAD", HttpRequest.BodyPublishers.noBody()).build()
         }
         return when (response.statusCode()) {
             200 -> requiredEtag("headEtag", response)
@@ -434,18 +434,6 @@ class S3Backend(
         const val UNSIGNED_PAYLOAD = "UNSIGNED-PAYLOAD"
         const val EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
         val WHITESPACE = Regex("\\s+")
-    }
-}
-
-/** Body publisher that reports a known content length so HttpClient sends Content-Length instead of chunked. */
-private class FixedLengthPublisher(
-    private val delegate: HttpRequest.BodyPublisher,
-    private val length: Long,
-) : HttpRequest.BodyPublisher {
-    override fun contentLength(): Long = length
-
-    override fun subscribe(subscriber: Flow.Subscriber<in ByteBuffer>) {
-        delegate.subscribe(subscriber)
     }
 }
 

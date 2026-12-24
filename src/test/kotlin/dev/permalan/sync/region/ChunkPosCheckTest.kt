@@ -1,5 +1,6 @@
 package dev.permalan.sync.region
 
+import java.nio.file.Paths
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
@@ -188,9 +189,9 @@ class ChunkPosCheckTest {
 
     @Test
     fun `kindOf classifies region and entities dirs only`() {
-        assertEquals("region", ChunkPosCheck.kindOf(Path.of("region", "r.0.0.mca")))
-        assertEquals("entities", ChunkPosCheck.kindOf(Path.of("entities", "r.0.0.mca")))
-        assertNull(ChunkPosCheck.kindOf(Path.of("poi", "r.0.0.mca")))
-        assertNull(ChunkPosCheck.kindOf(Path.of("region", "level.dat")))
+        assertEquals("region", ChunkPosCheck.kindOf(Paths.get("region", "r.0.0.mca")))
+        assertEquals("entities", ChunkPosCheck.kindOf(Paths.get("entities", "r.0.0.mca")))
+        assertNull(ChunkPosCheck.kindOf(Paths.get("poi", "r.0.0.mca")))
+        assertNull(ChunkPosCheck.kindOf(Paths.get("region", "level.dat")))
     }
 }

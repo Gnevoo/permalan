@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import java.util.stream.Collectors
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -94,7 +95,7 @@ class UnsyncedGuardTest {
             s.filter {
                 val n = it.fileName.toString()
                 n.startsWith("MyWorld-sin-subir-") && n.endsWith(".zip")
-            }.toList()
+            }.collect(Collectors.toList())
         }
         assertEquals(5, matching.size)
         assertTrue(matching.contains(produced))

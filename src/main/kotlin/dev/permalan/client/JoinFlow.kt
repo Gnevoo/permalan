@@ -24,6 +24,7 @@ import dev.permalan.client.ui.RemoveModsConfirmScreen
 import dev.permalan.join.WorldBackup
 import dev.permalan.join.UnsyncedGuard
 import dev.hopline.util.Json
+import kotlin.io.path.readText
 import net.minecraft.network.chat.ClickEvent
 import dev.hopline.p2p.P2pClient
 import dev.permalan.sync.UnsupportedWorldFormatException
@@ -731,7 +732,7 @@ object JoinFlow {
         val stateFile = cacheDir.resolve("state.json")
         if (!Files.isRegularFile(stateFile)) return null
         return try {
-            gson.fromJson(Files.readString(stateFile, Charsets.UTF_8), CachedState::class.java)?.lastHead
+            gson.fromJson(stateFile.readText(), CachedState::class.java)?.lastHead
         } catch (_: Exception) {
             null
         }

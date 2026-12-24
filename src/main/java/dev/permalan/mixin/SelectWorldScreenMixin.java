@@ -35,8 +35,10 @@ public abstract class SelectWorldScreenMixin extends Screen {
         permalan$backups = null;
         if (!Backups.any()) return;
         BackupsButtonLayout.Box box = permalan$place();
-        permalan$backups = addRenderableWidget(Button.builder(Component.translatable("permalan.backups.open"), b -> Backups.open(this))
-            .bounds(box.getX(), box.getY(), box.getWidth(), box.getHeight()).build());
+        permalan$backups = addRenderableWidget(
+            Button.builder(Component.translatable("permalan.backups.open"), b -> Backups.open(this))
+                .bounds(box.getX(), box.getY(), box.getWidth(), box.getHeight()).build()
+        );
     }
 
     //? if >=1.21.9 {

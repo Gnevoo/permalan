@@ -1,7 +1,6 @@
 package dev.permalan.util
 
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import dev.hopline.util.arr
 import dev.hopline.util.obj
 import dev.hopline.util.str
@@ -14,7 +13,7 @@ import kotlin.test.assertTrue
 
 class JsonFieldsTest {
 
-    private val json: JsonObject = JsonParser.parseString(
+    private val json: JsonObject = parseJson(
         """
         {
           "s": "text", "n": 42, "frac": 1.9, "numStr": "123", "t": true, "f": false, "tStr": "true",

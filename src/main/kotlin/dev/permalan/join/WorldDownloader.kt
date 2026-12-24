@@ -27,6 +27,7 @@ import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.io.path.writeText
 import net.minecraft.nbt.NbtAccounter
 import net.minecraft.nbt.NbtIo
 
@@ -305,7 +306,7 @@ class WorldDownloader(
         Files.createDirectories(cacheDir)
         val tmp = stateFile.resolveSibling("${stateFile.fileName}.tmp")
         try {
-            Files.writeString(tmp, gson.toJson(state), Charsets.UTF_8)
+            tmp.writeText(gson.toJson(state))
             moveReplacing(tmp, stateFile)
         } finally {
             Files.deleteIfExists(tmp)

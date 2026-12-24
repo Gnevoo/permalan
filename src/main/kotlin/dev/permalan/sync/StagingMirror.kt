@@ -7,6 +7,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.Comparator
+import java.util.stream.Collectors
+import kotlin.io.path.writeText
 
 object StagingMirror {
     data class MirrorStats(
@@ -86,7 +88,7 @@ object StagingMirror {
         val toDelete = Files.walk(staging).use { stream ->
             stream.filter { it != staging }
                 .sorted(Comparator.reverseOrder())
-                .toList()
+                .collect(Collectors.toList())
         }
         for (dst in toDelete) {
             val rel = staging.relativize(dst)
@@ -104,7 +106,7 @@ object StagingMirror {
         }
 
         if (verifyAll) {
-            Files.writeString(marker, "1")
+            marker.writeText("1")
         }
 
         return MirrorStats(

@@ -46,7 +46,10 @@ object HoverTexts {
         val mouseY = (mc.mouseHandler.ypos() * mc.window.guiScaledHeight / mc.window.screenHeight.coerceAtLeast(1)).toInt()
         fun underMouse(w: AbstractWidget) =
             mouseX >= w.x && mouseX < w.x + w.width && mouseY >= w.y + shiftY && mouseY < w.y + shiftY + w.height
+        //? if >=1.17 {
         val shown = widgets.filter { it in tooltips && it.isHoveredOrFocused }
+        //?} else
+        /*val shown = widgets.filter { it in tooltips && it.isHovered() } // the same under its older name*/
         // Reached with the keyboard: next to the widget. A box being typed in would be covered by its own.
         val widget = shown.firstOrNull(::underMouse) ?: shown.firstOrNull { it.isFocused && it !is EditBox } ?: return
         val lines = font.split(tooltips.getValue(widget), TOOLTIP_WIDTH)

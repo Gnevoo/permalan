@@ -1,7 +1,7 @@
 # Per-version and per-loader properties (https://stonecutter.kikugie.dev/wiki/config/properties)
 mod.id = "permalan"
 mod.name = "PermaLAN"
-mod.version = "1.3.7"
+mod.version = "1.3.8"
 mod.group = "dev.permalan"
 mod.author = "Gnevoo"
 mod.license = "MIT"
@@ -13,6 +13,21 @@ loomx.loom_version = "1.19-SNAPSHOT"
 # Where releases are published (see .github/workflows/release.yml)
 publish.modrinth = "o4yAYpA9"
 publish.curseforge = "1882632"
+
+["1.16.5"]
+mod.mc_releases = ["1.16.5"]
+mod.pack_resource = "6"
+mod.pack_data = "6"
+
+[fabric."1.16.5"]
+mod.mc_compat = "1.16.5"
+deps.fabric_api = "0.42.0+1.16"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[forge."1.16.5"]
+mod.mc_compat = "[1.16.5]"
+mod.forge_range = "[36,)"
+deps.forge = "1.16.5-36.2.42"
 
 ["1.18.2"]
 mod.mc_releases = ["1.18.2"]

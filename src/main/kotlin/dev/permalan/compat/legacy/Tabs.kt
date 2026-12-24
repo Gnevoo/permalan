@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.NativeImage
 import dev.hopline.compat.legacy.GuiGraphics
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.AbstractWidget
+//? if >=1.17
 import net.minecraft.client.gui.narration.NarratedElementType
 import net.minecraft.client.gui.narration.NarrationElementOutput
 import net.minecraft.client.gui.screens.Screen
@@ -174,6 +175,7 @@ class TabNavigationBar(private val manager: TabManager, screenWidth: Int, privat
     }
 
     override fun updateWidgetNarration(narrationElementOutput: NarrationElementOutput) {
+        //? if >=1.17
         manager.currentTab?.let { narrationElementOutput.add(NarratedElementType.TITLE, it.tabTitle) }
     }
 

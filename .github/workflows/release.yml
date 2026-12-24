@@ -44,6 +44,7 @@ jobs:
         with:
           distribution: temurin
           java-version: |
+            8
             17
             21
             25
@@ -99,7 +100,7 @@ jobs:
       - name: Publish Hopline to Maven Local
         run: |
           (cd hopline && ./gradlew publishToMavenLocal --stacktrace)
-          (cd hopline-legacy && ./gradlew publishToMavenLocal -Phopline.variants=1.18.2,1.19.2 --stacktrace)
+          (cd hopline-legacy && ./gradlew publishToMavenLocal -Phopline.variants=1.16.5,1.18.2,1.19.2 --stacktrace)
 
       # The plugin repositories sometimes fail for a moment, so retry before the real build.
       - name: Download the Gradle plugins

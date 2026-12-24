@@ -2,6 +2,8 @@
 
 package dev.permalan.compat
 
+//? if <1.17
+/*import dev.hopline.compat.chatMessage*/
 import dev.hopline.compat.show
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
@@ -19,3 +21,10 @@ typealias DrawnWidget = dev.permalan.compat.legacy.DrawnWidget
 fun showScreen(mc: Minecraft, screen: Screen?) {
     mc.show(screen)
 }
+
+//? if <1.17 {
+/*/^* The same for a line only this player sees. ^/
+fun showInChat(mc: Minecraft, text: net.minecraft.network.chat.Component) {
+    mc.chatMessage(text)
+}
+*///?}

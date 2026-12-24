@@ -1,0 +1,96 @@
+plugins {
+    // Only for the source sets Stonecutter generates; the compiling happens in the forge-1.16 build
+    java
+    kotlin("jvm")
+    id("me.modmuss50.mod-publish-plugin")
+}
+
+// Forge 1.16.5: ModDevGradle starts at 1.17 and Architectury Loom cannot share a build with Fabric
+// Loom, so this project generates the sources and hands them to the separate build in forge-1.16.
+version = sc.properties["mod.version"]
+
+fun nested(name: String, vararg nestedTasks: String) = tasks.register<GradleBuild>(name) {
+    // Both: the nested build reads the generated main and test sources from disk.
+    dependsOn("stonecutterGenerate", "stonecutterGenerateTest")
+    setDir(rootProject.file("forge-1.16"))
+    buildName = "forge-1.16-$name" // two builds of one folder need different names
+    setTasks(nestedTasks.toList())
+    startParameter.projectProperties = mapOf(
+        "permalan.sources" to layout.buildDirectory.dir("generated/stonecutter").get().asFile.path,
+        "permalan.build" to layout.buildDirectory.dir("forge").get().asFile.path,
+        "permalan.mod_version" to sc.properties["mod.version"].toString(),
+        "permalan.forge" to sc.properties["deps.forge"].toString(),
+        "permalan.res.mod_id" to sc.properties["mod.id"].toString(),
+        "permalan.res.mod_name" to sc.properties["mod.name"].toString(),
+        "permalan.res.version" to sc.properties["mod.version"].toString(),
+        "permalan.res.description" to sc.properties["mod.description"].toString(),
+        "permalan.res.mod_author" to sc.properties["mod.author"].toString(),
+        "permalan.res.license" to sc.properties["mod.license"].toString(),
+        "permalan.res.forge_range" to sc.properties["mod.forge_range"].toString(),
+        "permalan.res.minecraft_version_range" to sc.properties["mod.mc_compat"].toString(),
+        "permalan.res.mixin_java" to "JAVA_8",
+        "permalan.res.hopline_version" to libs.versions.hopline.legacy.get(),
+        "permalan.repo" to providers.gradleProperty("hopline.repo").getOrElse(""),
+        "permalan.res.pack_fields" to "\"pack_format\": ${sc.properties["mod.pack_resource"]}",
+    )
+}
+
+val forgeJar = nested("forgeJar", "remapJar")
+val forgeTest = nested("forgeTest", "test")
+forgeTest {
+    mustRunAfter(forgeJar)
+    val sources = layout.buildDirectory.dir("generated/stonecutter/test/kotlin")
+    // Without sources the nested test task is skipped, which looks like a pass
+    doFirst { check(!sources.get().asFileTree.isEmpty) { "The test sources were not generated" } }
+}
+
+tasks {
+    // Nothing is compiled here.
+    listOf(compileJava, compileTestJava, compileKotlin, compileTestKotlin, processResources, processTestResources, jar, test).forEach { it { enabled = false } }
+
+    val copyJar = register<Copy>("copyJar") {
+        dependsOn(forgeJar)
+        from(layout.buildDirectory.file("forge/libs/permalan-forge-1.16.5-${sc.properties["mod.version"]}.jar"))
+        into(layout.buildDirectory.dir("libs"))
+    }
+    assemble { dependsOn(copyJar) }
+    check { dependsOn(forgeTest) }
+
+    register<Copy>("buildAndCollect") {
+        group = "build"
+        description = "Builds the mod jar and copies it to build/libs/{mod version}/"
+        dependsOn(copyJar)
+        from(layout.buildDirectory.dir("libs")) { include("*.jar") }
+        into(rootProject.layout.buildDirectory.dir("libs/${sc.properties["mod.version"]}"))
+    }
+}
+
+// Publishing to Modrinth and CurseForge: `./gradlew publishMods` (tokens come from the environment).
+publishMods {
+    file = layout.file(tasks.named<Copy>("copyJar").map { it.outputs.files.singleFile.resolve("permalan-forge-1.16.5-${sc.properties["mod.version"]}.jar") })
+    displayName = "PermaLAN ${sc.properties["mod.version"]} (Forge 1.16.5)"
+    version = "${sc.properties["mod.version"]}+1.16.5-forge"
+    changelog = providers.environmentVariable("CHANGELOG").orElse("See https://github.com/Gnevoo/permalan/releases")
+    type = STABLE
+    modLoaders.add("forge")
+    dryRun = providers.environmentVariable("MODRINTH_TOKEN").orNull == null ||
+        sc.properties["publish.modrinth"].isBlank()
+
+    val mcReleases = sc.properties.rawOrNull("mod", "mc_releases")?.asList().orEmpty().map { it.toString() }
+
+    modrinth {
+        accessToken = providers.environmentVariable("MODRINTH_TOKEN")
+        projectId = sc.properties["publish.modrinth"]
+        minecraftVersions.addAll(mcReleases)
+        requires("hopline")
+    }
+    curseforge {
+        accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
+        projectId = sc.properties["publish.curseforge"]
+        minecraftVersions.addAll(mcReleases)
+        javaVersions.add(JavaVersion.VERSION_1_8)
+        clientRequired = true
+        serverRequired = false
+        requires("hopline")
+    }
+}

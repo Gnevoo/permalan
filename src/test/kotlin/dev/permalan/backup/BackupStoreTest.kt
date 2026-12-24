@@ -11,6 +11,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -86,10 +88,10 @@ class BackupStoreTest {
         writeZip(modsZip, linkedMapOf("level.dat" to ByteArray(5), "region/r.0.0.mca" to ByteArray(3)))
         Files.setLastModifiedTime(modsZip, FileTime.fromMillis(3_000L))
 
-        Files.writeString(dir.resolve("backups.json"), "{}")
-        Files.writeString(dir.resolve(".oculto.zip"), "x")
-        Files.writeString(dir.resolve("algo.tmp"), "x")
-        Files.writeString(dir.resolve("notas.txt"), "x")
+        dir.resolve("backups.json").writeText("{}")
+        dir.resolve(".oculto.zip").writeText("x")
+        dir.resolve("algo.tmp").writeText("x")
+        dir.resolve("notas.txt").writeText("x")
 
         val entries = store.list()
         assertEquals(3, entries.size)
@@ -119,7 +121,7 @@ class BackupStoreTest {
         assertEquals(14L, entries[2].sizeBytes)
 
         // directory size is stored in backups.json on first listing
-        val metaText = Files.readString(dir.resolve("backups.json"))
+        val metaText = dir.resolve("backups.json").readText()
         assertTrue(metaText.contains("Mundo_uno-anterior-20250101-120000"))
         assertTrue(metaText.contains("\"sizeBytes\":14"))
         assertFalse(Files.exists(dir.resolve("backups.json.tmp")))
@@ -136,7 +138,7 @@ class BackupStoreTest {
 
         store.retentionDays = 30
         assertEquals(30, store.retentionDays)
-        assertTrue(Files.readString(dir.resolve("backups.json")).contains("\"retentionDays\":30"))
+        assertTrue(dir.resolve("backups.json").readText().contains("\"retentionDays\":30"))
         assertEquals(30, BackupStore(dir) { 1_000L }.retentionDays)
 
         store.retentionDays = 999
@@ -148,7 +150,7 @@ class BackupStoreTest {
         assertEquals(0, BackupStore(dir) { 1_000L }.retentionDays)
         assertFalse(Files.exists(dir.resolve("backups.json.tmp")))
 
-        Files.writeString(dir.resolve("backups.json"), "{ this is not json")
+        dir.resolve("backups.json").writeText("{ this is not json")
         val broken = BackupStore(dir) { 1_000L }
         assertEquals(15, broken.retentionDays)
         assertTrue(broken.list().isEmpty())
@@ -245,7 +247,7 @@ class BackupStoreTest {
         assertFalse(Files.exists(zip))
         assertTrue(store.list().isEmpty())
 
-        val metaText = Files.readString(dir.resolve("backups.json"))
+        val metaText = dir.resolve("backups.json").readText()
         assertFalse(metaText.contains("Mi_mundo-anterior"))
         assertFalse(metaText.contains("Paquete_extra"))
 
@@ -327,8 +329,8 @@ class BackupStoreTest {
 
         // unrelated entries in saves are left alone
         Files.createDirectories(saves.resolve("Mundo_normal"))
-        Files.writeString(saves.resolve("Mundo_normal/level.dat"), "x")
-        Files.writeString(saves.resolve("algo.permalan-old"), "not a dir")
+        saves.resolve("Mundo_normal/level.dat").writeText("x")
+        saves.resolve("algo.permalan-old").writeText("not a dir")
 
         val moved = store.migrateLegacy(saves)
         assertEquals(2, moved)

@@ -4,9 +4,9 @@ import dev.hopline.client.ui.HoplineScreen
 import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.openLink
 import dev.hopline.compat.show
-import com.google.gson.JsonParser
 import dev.permalan.cloud.gscript.GoogleScriptBackend
 import dev.permalan.config.PermaLanStore
+import dev.permalan.util.parseJson
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.components.Button
 import net.minecraft.client.gui.components.EditBox
@@ -272,7 +272,7 @@ class GoogleSetupScreen(
                 .build()
             val response = client.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
             if (response.statusCode() !in 200..299) return null
-            val parsed = JsonParser.parseString(response.body())
+            val parsed = parseJson(response.body())
             if (!parsed.isJsonObject) return null
             val version = parsed.asJsonObject.get("version")
             if (version == null || !version.isJsonPrimitive || !version.asJsonPrimitive.isNumber) 1

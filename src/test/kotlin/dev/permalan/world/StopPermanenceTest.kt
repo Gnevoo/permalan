@@ -6,6 +6,7 @@ import dev.permalan.lease.Holder
 import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -145,9 +146,9 @@ class StopPermanenceTest {
         assertNull(StopPermanence.localHead(tmp.resolve("missing")))
         val cache = tmp.resolve("cache")
         Files.createDirectories(cache)
-        Files.writeString(cache.resolve("state.json"), "{\"lastHead\":\"worlds/w/manifests/3.json\"}")
+        cache.resolve("state.json").writeText("{\"lastHead\":\"worlds/w/manifests/3.json\"}")
         assertEquals("worlds/w/manifests/3.json", StopPermanence.localHead(cache))
-        Files.writeString(cache.resolve("state.json"), "{not json")
+        cache.resolve("state.json").writeText("{not json")
         assertNull(StopPermanence.localHead(cache))
     }
 

@@ -8,6 +8,7 @@ import dev.permalan.sync.ManifestJson
 import dev.permalan.sync.SnapshotBuilder
 import dev.permalan.sync.StagingMirror
 import dev.permalan.sync.WorldMaterializer
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.junit.jupiter.api.io.TempDir
@@ -91,7 +92,7 @@ class GoogleScriptLiveTest {
             }
             log("cleanup done")
             Files.createDirectories(Paths.get("build"))
-            Files.writeString(Paths.get("build/gscript-live-report.txt"), report.toString())
+            Paths.get("build/gscript-live-report.txt").writeText(report.toString())
         }
     }
 }

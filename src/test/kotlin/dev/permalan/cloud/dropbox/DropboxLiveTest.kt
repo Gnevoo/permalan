@@ -12,6 +12,8 @@ import dev.permalan.sync.SnapshotBuilder
 import dev.permalan.sync.WorldMaterializer
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable
 import org.junit.jupiter.api.io.TempDir
@@ -40,7 +42,7 @@ class DropboxLiveTest {
     private fun refreshToken(): String {
         val file = Paths.get(System.getProperty("user.home"), ".permalan", "dropbox-live-test.json")
         if (Files.exists(file)) {
-            val m = com.google.gson.Gson().fromJson(Files.readString(file), Map::class.java)
+            val m = com.google.gson.Gson().fromJson(file.readText(), Map::class.java)
             return m["refreshToken"] as String
         }
         val redirect = "http://127.0.0.1:53682/callback"
@@ -53,7 +55,7 @@ class DropboxLiveTest {
             val tokens = exchangeCode(HttpClient.newHttpClient(), appKey = appKey, code = code, pkce = pkce, redirectUri = redirect)
             val rt = requireNotNull(tokens.refreshToken) { "no refresh token returned" }
             Files.createDirectories(file.parent)
-            Files.writeString(file, com.google.gson.Gson().toJson(mapOf("refreshToken" to rt)))
+            file.writeText(com.google.gson.Gson().toJson(mapOf("refreshToken" to rt)))
             return rt
         }
     }
@@ -118,7 +120,7 @@ class DropboxLiveTest {
             backend.list(root).forEach { backend.delete(it.path) }
             backend.delete(root)
             log("cleanup done")
-            Files.writeString(Paths.get("build", "live-test-report.txt"), report.toString())
+            Paths.get("build", "live-test-report.txt").writeText(report.toString())
         }
     }
 }
