@@ -62,7 +62,7 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
 
     /** Where mods and the game keep what belongs to a whole dimension or world, and Cobblemon the Pokémon. */
     val stores: List<String> = (server.allLevels.map { relative(storage.getDimensionPath(it.dimension()).resolve("data")) } + "data").distinct() +
-        if (CobblemonStores.present) CobblemonStores.FOLDERS else emptyList()
+        if (CobblemonStores.present) CobblemonStores.folders else emptyList()
 
     /** The files are being copied for the cloud. */
     private val copying: Boolean get() = server.allLevels.any { it.noSave }

@@ -7,7 +7,7 @@ import net.minecraft.server.MinecraftServer
 object ModStores {
     /** Server thread. [all]: the copy is made right after this; otherwise the next one is near. */
     fun save(server: MinecraftServer, all: Boolean) {
-        CobblemonStores.save(server)
+        CobblemonStores.save(server, all)
         try {
             OpenPartiesStores.save(server, all)
         } catch (e: Throwable) {
