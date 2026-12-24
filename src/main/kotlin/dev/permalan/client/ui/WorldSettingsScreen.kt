@@ -921,14 +921,7 @@ class WorldSettingsScreen(
         val filterDesc = Component.translatable("permalan.settings.appearance.images_filter").getString()
         updateStatus(Component.translatable("permalan.settings.appearance.choosing"), COLOR_INFO)
         runIconJob {
-            val path = org.lwjgl.system.MemoryStack.stackPush().use { stack ->
-                val patterns = stack.pointers(
-                    org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.png")),
-                    org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.jpg")),
-                    org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.jpeg")),
-                )
-                org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(dialogTitle, null, patterns, filterDesc, false)
-            }
+            val path = dev.permalan.compat.chooseImageFile(dialogTitle, filterDesc)
             if (path.isNullOrBlank()) null else Paths.get(path)
         }
         //?}

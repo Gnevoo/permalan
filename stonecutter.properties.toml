@@ -14,6 +14,17 @@ loomx.loom_version = "1.19-SNAPSHOT"
 publish.modrinth = "o4yAYpA9"
 publish.curseforge = "1882632"
 
+["1.12.2"]
+mod.mc_releases = ["1.12.2"]
+mod.pack_resource = "3"
+mod.pack_data = "3"
+
+[forge."1.12.2"]
+mod.mc_compat = "[1.12.2]"
+mod.forge_range = "[14.23.5.2847,)"
+deps.forge = "1.12.2-14.23.5.2847"
+deps.mixinbooter = "12.8"
+
 ["1.16.5"]
 mod.mc_releases = ["1.16.5"]
 mod.pack_resource = "6"

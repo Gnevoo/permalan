@@ -147,6 +147,7 @@ class RegionCodecTest {
         }
     }
 
+    //? if >=1.13 {
     @Test
     fun `write rejects chunk needing more than 255 sectors`() {
         // 255 sectors hold 4 + 5 + payload bytes max: payload <= 255*4096 - 5 = 1_044_475.
@@ -159,6 +160,7 @@ class RegionCodecTest {
         assertEquals(listOf(maxOk), data.entries)
         assertEquals(emptyList(), data.warnings)
     }
+    //?}
 
     @Test
     fun `write path and read path round trip with overwrite`(@TempDir dir: Path) {

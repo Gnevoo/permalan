@@ -436,6 +436,14 @@ object PermaLanClient {
         }
     }
 
+    //? if <1.13 {
+    /*/^* The server object of 1.12.2 is created before level.dat is read. ^/
+    @JvmStatic
+    fun onWorldsLoaded(server: IntegratedServer) {
+        if (isPermanentWorld(server)) dropLevelDatPlayer(server)
+    }
+    *///?}
+
     /**
      * A world made permanent while it is open never went through [onIntegratedServerCreated], so its
      * identity registry is not active and the players already inside (the host above all) are not
@@ -477,7 +485,8 @@ object PermaLanClient {
         try {
             val levelId = (server as MinecraftServerAccessor).storageSource.levelId
             val binding = store.binding(levelId) ?: return
-            dropLevelDatPlayer(server)
+            //? if >=1.13
+            dropLevelDatPlayer(server) // later on 1.12.2: see onWorldsLoaded
             val cloudId = binding.cloudId ?: return
             val account = store.account(binding.accountId) ?: return
             val registry = dev.hopline.players.IdentityRegistry(dev.permalan.cloud.CloudPlayerDataStore(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId))
