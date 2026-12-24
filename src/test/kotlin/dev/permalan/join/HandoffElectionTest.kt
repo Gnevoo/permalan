@@ -168,6 +168,7 @@ class HandoffElectionTest {
         HandoffElection.pollIntervalOverrideMs = null
         HandoffElection.rejoinFirstDelayOverrideMs = null
         HandoffElection.rejoinRetryOverrideMs = null
+        HandoffElection.collectionWindowOverrideMs = null
     }
 
     @Test
@@ -372,6 +373,39 @@ class HandoffElectionTest {
             )
             worker.join(2_000L)
             assertEquals(HandoffOutcome.HandedOff, outcome.get())
+            assertNull(backend.readSmall(HandoffElection.entryPath(cloudId, self.id)))
+        } finally {
+            clearOverrides()
+        }
+    }
+
+    @Test
+    fun `a next host that goes again before anybody got in leaves the world to the others`() {
+        var now = leaseNow
+        val backend = LocalFolderBackend(tempDir, 10_000_000L) { now }
+        val cloudId = "cloud-next-gone"
+        writeHostingLease(backend, cloudId, listOf(Transport("lan", "192.168.1.5:25565")))
+        var connects = 0
+        val heads = ArrayList<String?>()
+        HandoffElection.pollIntervalOverrideMs = 5L
+        HandoffElection.collectionWindowOverrideMs = 5L
+        try {
+            val outcome = HandoffElection.run(
+                backend = backend,
+                cloudId = cloudId,
+                self = self,
+                oldHolderId = "the-one-before",
+                isCancelled = { false },
+                onStatus = {},
+                onBecomeHost = { heads.add(it) },
+                onConnect = { _, _ ->
+                    if (++connects == 4) now += 121_000L // no sign of life for as long as a lease holds
+                    false
+                },
+            )
+            assertEquals(HandoffOutcome.HandedOff, outcome)
+            assertEquals(4, connects)
+            assertEquals(listOf<String?>("worlds/$cloudId/manifests/1.json"), heads)
             assertNull(backend.readSmall(HandoffElection.entryPath(cloudId, self.id)))
         } finally {
             clearOverrides()

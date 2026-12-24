@@ -53,10 +53,12 @@ object HandoffElection {
     internal @Volatile var pollIntervalOverrideMs: Long? = null
     internal @Volatile var rejoinFirstDelayOverrideMs: Long? = null
     internal @Volatile var rejoinRetryOverrideMs: Long? = null
+    internal @Volatile var collectionWindowOverrideMs: Long? = null
 
     private val pollIntervalMs: Long get() = pollIntervalOverrideMs ?: POLL_INTERVAL_MS
     private val rejoinFirstDelayMs: Long get() = rejoinFirstDelayOverrideMs ?: REJOIN_FIRST_DELAY_MS
     private val rejoinRetryMs: Long get() = rejoinRetryOverrideMs ?: REJOIN_RETRY_MS
+    private val collectionWindowMs: Long get() = collectionWindowOverrideMs ?: COLLECTION_WINDOW_MS
 
     private data class Payload(
         val name: String? = null,
@@ -314,7 +316,7 @@ object HandoffElection {
         while (true) {
             if (s.isCancelled()) return HandoffOutcome.Cancelled
             s.onStatus(HandoffStatus.Collecting)
-            sleepInterruptibly(COLLECTION_WINDOW_MS, s.isCancelled)
+            sleepInterruptibly(collectionWindowMs, s.isCancelled)
             if (s.isCancelled()) return HandoffOutcome.Cancelled
 
             val nowServerMs = s.backend.serverTimeMillis()
@@ -346,11 +348,16 @@ object HandoffElection {
         // 4. I am the chosen one: run Host path. If another player already holds the world (for
         // example one who joined from the server list meanwhile), join them without first saying
         // "you are the new host".
-        val before = try { s.leaseManager.status() } catch (e: Exception) { null }
-        val holderNow = (before as? LeaseStatus.Alive)?.lease?.holder
-        if (holderNow != null && holderNow.id != s.self.id && holderNow.id != s.observedOldHolderId) {
+        val since = System.currentTimeMillis()
+        var unreachable: String? = null
+        // One that has gone again right after taking it keeps it for longer than one wait takes.
+        while (System.currentTimeMillis() - since < RELEASE_WAIT_TIMEOUT_MS) {
+            val before = try { s.leaseManager.status() } catch (e: Exception) { null }
+            val holderNow = (before as? LeaseStatus.Alive)?.lease?.holder
+            if (holderNow == null || holderNow.id == s.self.id || holderNow.id == s.observedOldHolderId) break
             PermaLan.LOG.info("Handoff: {} already took the host role; joining them", holderNow.name)
             awaitChosenHost(s, HandoffEntry(holderNow.id, holderNow.name, 0L, 0L))?.let { return it }
+            unreachable = holderNow.id
         }
         s.onStatus(HandoffStatus.YouHost)
         val head = extractHead(s.leaseManager.status())
@@ -364,7 +371,7 @@ object HandoffElection {
         // world first: join them instead of ending on an error (B46).
         val after = try { s.leaseManager.status() } catch (e: Exception) { null }
         val other = (after as? LeaseStatus.Alive)?.lease?.holder
-        if (other != null && other.id != s.self.id) {
+        if (other != null && other.id != s.self.id && other.id != unreachable) {
             PermaLan.LOG.info("Handoff: {} took the host role first; joining them instead", other.name)
             awaitChosenHost(s, HandoffEntry(other.id, other.name, 0L, 0L))?.let { return it }
         }
@@ -378,6 +385,7 @@ object HandoffElection {
         s.onStatus(HandoffStatus.WaitingHost(chosen.name))
         val waitStartMs = System.currentTimeMillis()
         var connected = false
+        var seen = false
         while (System.currentTimeMillis() - waitStartMs < HOST_TAKEOVER_TIMEOUT_MS) {
             if (s.isCancelled()) return HandoffOutcome.Cancelled
             val status = s.leaseManager.status()
@@ -385,13 +393,16 @@ object HandoffElection {
                 val holder = status.lease.holder
                 val isNewHolder = holder != null && holder.id != s.observedOldHolderId && holder.id != s.self.id
                 if (isNewHolder && status.lease.transports.isNotEmpty()) {
+                    seen = true
                     if (connectToHolder(s, holder, status)) {
                         connected = true
                         break
                     }
                 }
+            } else if (seen) {
+                return null // it took the world and has gone again
             }
-            sleepInterruptibly(POLL_INTERVAL_MS, s.isCancelled)
+            sleepInterruptibly(pollIntervalMs, s.isCancelled)
         }
         if (connected) {
             return HandoffOutcome.HandedOff
@@ -401,12 +412,10 @@ object HandoffElection {
     }
 
     /**
-     * The join block shared by steps 2 and 5: drops our entry and asks the caller to connect to [holder].
-     * Returns what [RunState.onConnect] returned.
+     * The join block shared by steps 2 and 5: asks the caller to connect to [holder]. Returns what [RunState.onConnect]
+     * returned. Our entry stays until [run] is over: if this one does not answer, somebody else has to be the host.
      */
     private fun connectToHolder(s: RunState, holder: Holder, status: LeaseStatus.Alive): Boolean {
-        deleteOwnEntry(s.backend, s.cloudId, s.self.id)
-        s.ownWritten = false
         val decision = JoinDecision.Connect(
             holderName = holder.name,
             transports = JoinPlanner.order(status.lease.transports),

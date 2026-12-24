@@ -90,7 +90,9 @@ object HostLoss {
             val input = ByteIn(body)
             val was = ready
             ready = input.u8() == 1
-            ActiveJoin.hostIs(input.utf())
+            // The old host goes on saying this for as long as its world stays on the screen.
+            val host = input.utf()
+            if (!FastRejoin.moving) ActiveJoin.hostIs(host)
             if (ready != was) PermaLan.LOG.info("Handoff: the game could {} go on without this host", if (ready) "now" else "no longer")
             lost?.let { if (!isCutOff) back(it) }
         }
