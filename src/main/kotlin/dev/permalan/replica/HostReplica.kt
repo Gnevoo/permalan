@@ -104,6 +104,7 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
 
     private val reported = HashMap<String, Int>()
     private val requested = HashMap<ColumnKey, Int>()
+    private var otherBiomes = 0
 
     /** Once or twice may be bad luck with something else; a kind that cannot be repeated keeps coming back. */
     private fun literalKind(kind: String) {
@@ -135,6 +136,7 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
         }
         ops(sections)
         if (mine.biomes != theirBiomes) {
+            if (++otherBiomes in FEW) PermaLan.LOG.info("Replica: the biomes of {} chunks came out different on the other computer", otherBiomes)
             send(ByteOut().u8(Msg.BIOMES).utf(key.toString()).raw(ReplicaLog.deflate(ChunkNbt.toBytes(ChunkNbt.biomes(chunk)))).toByteArray())
         }
         val lights = (theirLights.keys + mine.lights.keys).filterTo(HashSet()) { theirLights[it] != mine.lights[it] }
@@ -146,6 +148,9 @@ class HostReplica(private val log: ReplicaLog, private val world: HostWorld, pri
     }
 
     companion object {
+        /** When something is worth a line in the log again. */
+        private val FEW = setOf(1, 10, 100, 1_000, 10_000)
+
         /** Value of a chunk's blob: the hash of its blocks and biomes, that of its light, then the rest of its data. */
         fun columnBlob(column: ChunkNbt.Column): ByteArray =
             ByteOut(4096).long8(column.hash).long8(column.light).raw(ChunkNbt.toBytes(column.rest)).toByteArray()

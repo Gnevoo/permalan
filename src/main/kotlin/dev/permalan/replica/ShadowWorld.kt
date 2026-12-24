@@ -173,6 +173,12 @@ class ShadowWorld(
 
     /** Chunks changed after the host has last sent their hash. */
     private val newer = HashSet<ColumnKey>()
+
+    /**
+     * New land that has not been the same as the host's yet. Around a player something changes in it all the time, and
+     * waiting for a quiet moment to compare it would mean never.
+     */
+    private val unproven = HashSet<ColumnKey>()
     private var lastTick = System.nanoTime()
 
     /** Nothing left to apply or to compare. */
@@ -321,7 +327,7 @@ class ShadowWorld(
         unsettled.remove(key)
         store.columns[key] = ShadowStore.Column(input.long8(), input.long8(), ReplicaLog.deflate(input.rest()))
         toCheck.add(key)
-        answers.remove(key)
+        if (answers.remove(key)) unproven.remove(key)
     }
 
     // ------------------------------------------------------------------ work
@@ -428,6 +434,7 @@ class ShadowWorld(
                 continue
             }
             gen.done = true
+            unproven.add(ColumnKey(gen.message.dimension, gen.message.x, gen.message.z))
             decorated++
             held++
             unfinished--
@@ -569,9 +576,10 @@ class ShadowWorld(
             if (mine != null && mine.hash == column.hash && mine.light == column.light) {
                 asked.remove(key)
                 differences.remove(key)
+                unproven.remove(key)
                 continue
             }
-            if (rehearsal && key in newer) continue
+            if (rehearsal && key in newer && key !in unproven) continue
             bad++
             if (mine == null) {
                 toCheck.add(key)
@@ -579,7 +587,7 @@ class ShadowWorld(
             }
             if (alone) {
                 bad--
-                if (mine.hash != column.hash && key !in newer) different++
+                if (mine.hash != column.hash && (key !in newer || key in unproven)) different++
                 continue
             }
             if (!rehearsal && asked.merge(key, 1, Int::plus)!! > 3) {
@@ -615,6 +623,7 @@ class ShadowWorld(
         for (w in workers) runCatching { w.close() } // once more does nothing
         GenHooks.remove(server)
         GenHooks.repeating = false
+        dev.permalan.compat.WorldgenAtStart.ended(server)
         RegionHooks.remove(root)
     }
 
