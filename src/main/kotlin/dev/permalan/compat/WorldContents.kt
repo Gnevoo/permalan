@@ -83,33 +83,36 @@ class WorldContents(val registries: RegistryAccess, recipes: Collection<Any>) {
     }
 
     private fun registryDifference(now: WorldContents): String? {
-        val pairs = registries.registries().collect(Collectors.toList()).mapNotNull { e ->
+        val pairs = registries.registries().collect(Collectors.toList()).filter { it.key() !in OF_THE_WORLD }.mapNotNull { e ->
             now.registries.registryOrNull(e.key())?.takeIf { it !== e.value() }?.let { Triple(e.key(), e.value(), it) }
         }
-        for ((key, a, b) in pairs) {
-            if (a.keySet() != b.keySet()) return key.toString()
+        val names = pairs.mapNotNull { (key, a, b) ->
+            if (a.keySet() == b.keySet()) null else "$key (${((a.keySet() - b.keySet()) + (b.keySet() - a.keySet())).take(3)} in only one)"
         }
+        if (names.isNotEmpty()) return names.joinToString()
         //? if >=1.20.5 {
         val synced = net.minecraft.resources.RegistryDataLoader.SYNCHRONIZED_REGISTRIES
-        val different = synced.parallelStream().filter { data ->
-            val pair = pairs.firstOrNull { it.first == data.key() } ?: return@filter false
-            !sameValues(data, pair.second, pair.third, now.registries)
-        }.findAny()
-        return different.map { it.key().toString() }.orElse(null)
+        val different = synced.parallelStream().map { data ->
+            val pair = pairs.firstOrNull { it.first == data.key() }
+            val values = if (pair == null) emptyList() else otherValues(data, pair.second, pair.third, now.registries)
+            if (values.isEmpty()) "" else "${data.key()} (${values.size}, like ${values.first().take(600)})"
+        }.filter { it.isNotEmpty() }.collect(Collectors.toList())
+        return different.joinToString().ifEmpty { null }
         //?} else
         //return null
     }
 
     //? if >=1.20.5 {
     @Suppress("UNCHECKED_CAST")
-    private fun sameValues(data: net.minecraft.resources.RegistryDataLoader.RegistryData<*>, a: Registry<*>, b: Registry<*>, now: RegistryAccess): Boolean {
+    private fun otherValues(data: net.minecraft.resources.RegistryDataLoader.RegistryData<*>, a: Registry<*>, b: Registry<*>, now: RegistryAccess): List<String> {
         val codec = data.elementCodec() as com.mojang.serialization.Codec<Any>
         val before = net.minecraft.resources.RegistryOps.create(net.minecraft.nbt.NbtOps.INSTANCE, registries)
         val after = net.minecraft.resources.RegistryOps.create(net.minecraft.nbt.NbtOps.INSTANCE, now)
         val others = b.references().associateBy { it.key() }
-        return a.references().all { r ->
-            val other = others[r.key()] ?: return false
-            codec.encodeStart(before, r.value()).result() == codec.encodeStart(after, other.value()).result()
+        return a.references().mapNotNull { r ->
+            val was = codec.encodeStart(before, r.value())
+            val becomes = others[r.key()]?.let { codec.encodeStart(after, it.value()) }
+            if (becomes != null && was.result() == becomes.result()) null else "${r.key()}: $was -> $becomes"
         }
     }
     //?}
@@ -117,6 +120,11 @@ class WorldContents(val registries: RegistryAccess, recipes: Collection<Any>) {
     companion object {
         private val OF_RECIPES: Set<ResourceKey<*>> by lazy {
             setOf(net.minecraft.core.registries.Registries.ITEM, net.minecraft.core.registries.Registries.FLUID)
+        }
+
+        /** Nothing that an item or a recipe is made of. */
+        private val OF_THE_WORLD: Set<ResourceKey<*>> by lazy {
+            setOf(net.minecraft.core.registries.Registries.DIMENSION_TYPE, net.minecraft.core.registries.Registries.BIOME)
         }
 
         private fun tagsOf(registry: Registry<*>): Map<Any, Int> {
