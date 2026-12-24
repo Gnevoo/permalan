@@ -228,11 +228,16 @@ object PermaLanClient {
                 ActiveJoin.markInWorld()
             } else if (mc.level == null) {
                 val screen = mc.currentScreen
-                if (screen is DisconnectedScreen && active.inWorld) {
+                val reason = dev.hopline.client.HoplineClient.lastDisconnectReasonKey
+                if (screen is DisconnectedScreen && reason?.startsWith("hopline.auth.") == true) {
+                    // Forge up to 1.20.1 asks for the password inside the world: a wrong one is no lost
+                    // connection to go back to, and this screen says what happened.
+                    ActiveJoin.clear()
+                    JoinFlow.closeActiveP2p()
+                } else if (screen is DisconnectedScreen && active.inWorld) {
                     ActiveJoin.markPrompting()
                     JoinFlow.closeActiveP2p()
-                    val hostClosed = dev.hopline.client.HoplineClient.lastDisconnectReasonKey ==
-                        "multiplayer.disconnect.server_shutdown"
+                    val hostClosed = reason == "multiplayer.disconnect.server_shutdown"
                     mc.show(HandoffScreen(active, hostClosedServer = hostClosed))
                     return
                 } else if (screen is TitleScreen || screen is JoinMultiplayerScreen) {
