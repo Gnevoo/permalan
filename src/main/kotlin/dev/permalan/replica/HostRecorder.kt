@@ -275,12 +275,12 @@ class HostRecorder(private val server: MinecraftServer, private val root: Path, 
         if (isChunks(key.folder)) asked.remove(key)?.invoke(tag)
     }
 
-    /** After Minecraft has written its files (each save). */
-    fun saved() {
+    /** After Minecraft has written its files (each save). [anytime]: nobody else has been asked to. */
+    fun saved(anytime: Boolean = false) {
         val written = BackgroundSaves.pending(server)
         post {
             written?.join()
-            for ((path, value) in files.changes()) file(path, value)
+            for ((path, value) in files.changes(anytime = anytime)) file(path, value)
         }
     }
 

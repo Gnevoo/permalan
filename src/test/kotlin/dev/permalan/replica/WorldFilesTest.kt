@@ -41,6 +41,37 @@ class WorldFilesTest {
     }
 
     @Test
+    fun `between two saves only what is finished goes`() {
+        write("ledger.db", "SQLite format 3\u0000 a")
+        write("ledger.db-wal", "a")
+        write("mod/state.bin", "a")
+        write("mod/moved.txt", "a")
+        write("data/DistantHorizons.sqlite", "a")
+        val files = WorldFiles(root) { emptySet() }
+        files.baseline()
+        fun age(path: String, millis: Long) =
+            Files.setLastModifiedTime(root.resolve(path), java.nio.file.attribute.FileTime.fromMillis(System.currentTimeMillis() - millis))
+
+        write("ledger.db", "SQLite format 3\u0000 changed").also { age("ledger.db", 60_000) }
+        write("ledger.db-wal", "changed").also { age("ledger.db-wal", 60_000) }
+        write("mod/state.bin", "half").also { age("mod/state.bin", -60_000) }
+        write("data/DistantHorizons.sqlite", "changed")
+        Files.delete(root.resolve("mod/moved.txt"))
+        assertEquals(emptySet(), files.changes(anytime = true).keys)
+
+        write("mod/state.bin", "whole").also { age("mod/state.bin", 60_000) }
+        write("mod/moved.txt", "new").also { age("mod/moved.txt", 60_000) }
+        assertEquals(setOf("mod/state.bin", "mod/moved.txt"), files.changes(anytime = true).keys)
+
+        Files.delete(root.resolve("mod/moved.txt"))
+        assertTrue(files.changes(anytime = true).isEmpty())
+        val second = files.changes(anytime = true)
+        assertEquals(setOf("mod/moved.txt"), second.keys)
+        assertNull(second["mod/moved.txt"])
+        assertEquals(setOf("ledger.db", "ledger.db-wal"), files.changes().keys)
+    }
+
+    @Test
     fun `a file that is written twice in the same moment is sent twice`() {
         // Of a disk that only knows whole seconds, so that a slow computer does not spoil the test.
         val time = java.nio.file.attribute.FileTime.fromMillis((System.currentTimeMillis() / 1000 + 1) * 1000)

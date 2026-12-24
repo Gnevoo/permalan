@@ -26,6 +26,7 @@ object XaeroMaps {
 
     /** Larger than an empty region file. */
     private const val REGION_BYTES = 8192L
+    private val ADDRESS = Regex(XaeroFiles.SERVER + "permalan-\\w+")
     private val REGION = Regex("""r\.(-?\d+)\.(-?\d+)\.mca""")
     private val MAP = Regex("""(-?\d+)_(-?\d+)\.(zip|xaero)""")
 
@@ -58,15 +59,19 @@ object XaeroMaps {
 
     /** The folder of the map or of the waypoints. */
     @JvmStatic
-    fun root(original: String?): String? = orElse(original) {
-        val p = place() ?: return original
+    fun root(name: String?): String? {
+        // As long as its number is not known the map goes on where it has always been.
+        val original = if (name != null && ADDRESS.matches(name)) XaeroFiles.SERVER + SameWorld.way else name
+        return orElse(original) { place()?.let { known(it, original) } ?: original }
+    }
+
+    private fun known(p: Place, original: String?): String? =
         when {
             original == null || p.node == null -> original
             p.hosting -> p.root
             original.startsWith(XaeroFiles.SERVER) && original != XaeroFiles.ANY -> p.root
             else -> original
         }
-    }
 
     /** The same for the minimap, which has a class of its own for it. */
     @JvmStatic

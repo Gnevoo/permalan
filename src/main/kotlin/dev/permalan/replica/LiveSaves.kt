@@ -191,7 +191,9 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
             if (GIVES_BACK.none { it.isInstance(menu) }) continue
             for (slot in menu.slots) {
                 val own = slot.container is Inventory || slot.container is ResultContainer || slot is ResultSlot || slot is MerchantResultSlot
-                if (!own && slot.hasItem()) loose.add(slot.item)
+                // A mod's crafting station made from the game's: what lies there stays there, and would be there twice.
+                val stays = !slot.container.javaClass.name.startsWith("net.minecraft.")
+                if (!own && !stays && slot.hasItem()) loose.add(slot.item)
             }
         }
         if (loose.isEmpty()) return saved(player)
@@ -225,6 +227,9 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
 
     private val todo = ArrayDeque<Pair<ServerLevel, LongIterator>>()
     private var roundAt = 0L
+
+    /** Another mod stores the creatures. */
+    private var foreign = false
     private var levelAt = System.nanoTime() + LEVEL_NANOS
 
     /** Goes on with the creatures. True when files of the whole world have been written. */
@@ -259,7 +264,12 @@ class LiveSaves(private val server: MinecraftServer, root: Path, private val rec
     /** False when they are only being read now. */
     private fun creatures(level: ServerLevel, at: Long): Boolean {
         val sections = sections(level)
-        val empty = (sections.`permalan$storage`() as? EntityStorageAccessor)?.`permalan$empty`() ?: return true
+        val storage = sections.`permalan$storage`()
+        val empty = (storage as? EntityStorageAccessor)?.`permalan$empty`() ?: run {
+            if (!foreign) PermaLan.LOG.warn("Replica: creatures are stored by {}: the next host only has them as of the last save", storage.javaClass.name)
+            foreign = true
+            return true
+        }
         val known = empty.contains(at)
         var done = true
         recorder.recordOnly { done = sections.`permalan$store`(at, Consumer<Any> {}) }

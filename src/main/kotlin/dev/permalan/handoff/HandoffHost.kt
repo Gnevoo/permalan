@@ -206,7 +206,7 @@ object HandoffHost {
         val s = saves ?: LiveSaves(server, (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT), r).also { saves = it }
         LiveSaves.watching = true
         if (p.queued > MAX_QUEUED) return // a slow connection
-        if (s.tick()) r.saved()
+        if (s.tick()) r.saved(anytime = true)
         val free = p.pointGone && p.queued < FEW_BYTES
         if (s.pointDue(free, !p.opened)) {
             if (free && p.points > 0) p.pointed = true // the one before has left this computer

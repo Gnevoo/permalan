@@ -87,6 +87,7 @@ legacyForge.addModdingDependenciesTo(sourceSets.test.get())
 mixin {
     add(sourceSets.main.get(), "${sc.properties["mod.id"]}.refmap.json")
     config("${sc.properties["mod.id"]}.mixins.json")
+    config("${sc.properties["mod.id"]}.handoff.mixins.json")
 }
 
 java {
@@ -144,12 +145,9 @@ tasks {
         inputs.properties(props)
         filesMatching(listOf("META-INF/mods.toml", "*.mixins.json", "pack.mcmeta")) { expand(props) }
         // SRG at runtime: point the shared mixin config at the refmap the annotation processor writes.
-        filesMatching("permalan.mixins.json") {
+        filesMatching(listOf("permalan.mixins.json", "permalan.handoff.mixins.json")) {
             filter { line ->
-                line.replace(
-                    "\"required\": true,",
-                    "\"required\": true,\n  \"refmap\": \"${sc.properties["mod.id"]}.refmap.json\",",
-                )
+                line.replace(Regex("(\"required\": (true|false),)"), "$1\n  \"refmap\": \"${sc.properties["mod.id"]}.refmap.json\",")
             }
         }
         exclude("fabric.mod.json", "permalan.fabric.mixins.json", "META-INF/neoforge.mods.toml", "permalan.neoforge.mixins.json")
@@ -157,7 +155,7 @@ tasks {
 
     // Forge discovers the mixin config through the jar manifest; the reobfuscated jar copies it.
     jar {
-        manifest.attributes["MixinConfigs"] = "${sc.properties["mod.id"]}.mixins.json"
+        manifest.attributes["MixinConfigs"] = listOf("mixins", "handoff.mixins").joinToString(",") { "${sc.properties["mod.id"]}.$it.json" }
     }
 
     named("createMinecraftArtifacts") {

@@ -34,9 +34,9 @@ object BackgroundSaves {
         val all = ArrayList<CompletableFuture<*>>()
         writer?.let { runCatching { all += CompletableFuture.runAsync({}, it) } }
         //? if >=1.21.2
-        //server.allLevels.mapTo(all) { (it.dataStorage as SavedDataWritesAccessor).`permalan$pending`() }
+        //server.allLevels.mapNotNullTo(all) { (it.dataStorage as? SavedDataWritesAccessor)?.`permalan$pending`() }
         //? if >=26.1
-        //all += (server.dataStorage as SavedDataWritesAccessor).`permalan$pending`()
+        //(server.dataStorage as? SavedDataWritesAccessor)?.let { all += it.`permalan$pending`() }
         all.removeIf { it.isDone }
         return if (all.isEmpty()) null else CompletableFuture.allOf(*all.toTypedArray()).exceptionally { null }
     }

@@ -189,6 +189,7 @@ object PermaLanClient {
         if (!backupMaintenanceStarted) {
             backupMaintenanceStarted = true
             Backups.startupMaintenance(mc)
+            dev.permalan.handoff.Reach.ahead()
             Thread({ dev.permalan.handoff.HandoffSuccessor.deleteLeftovers(mc) }, "PermaLAN-HandoffCleanup").apply { isDaemon = true }.start()
         }
         dev.permalan.handoff.PeerReporter.tick(mc)

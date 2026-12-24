@@ -1,5 +1,6 @@
 package dev.permalan.replica
 
+import dev.permalan.sync.WorldScanner
 import dev.permalan.util.FileTimes
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -25,6 +26,9 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
     /** Of the contents that have been sent. */
     private val sent = HashMap<String, Int>()
 
+    /** Missing at the last look: a mod may be about to put a new one there. */
+    private val gone = HashSet<String>()
+
     /** Takes the files as they are now for already sent. */
     fun baseline() {
         known = list()
@@ -33,8 +37,12 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
         }
     }
 
-    /** The files that have changed since the last call; null for those that are gone. Only in [folders], if given. */
-    fun changes(folders: List<String>? = null): Map<String, ByteArray?> {
+    /**
+     * The files that have changed since the last call; null for those that are gone. Only in [folders], if given.
+     * [anytime]: nobody has asked the mods to save, so they may be writing right now. What does not look finished waits
+     * for the next time, and databases for the next real save.
+     */
+    fun changes(folders: List<String>? = null, anytime: Boolean = false): Map<String, ByteArray?> {
         val inside = { path: String -> folders == null || folders.any { path.startsWith("$it/") } }
         val now = if (folders == null) list() else known.filterKeys { !inside(it) } + folders.fold(emptyMap()) { all, f -> all + list(root.resolve(f)) }
         val out = LinkedHashMap<String, ByteArray?>()
@@ -43,8 +51,12 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
             val before = known[path]
             if (before == stamp && (stamp.sure || !inside(path))) continue
             val content = try {
-                val written = Files.readAllBytes(root.resolve(path))
-                pack(written).takeUnless { isCut(path, written, it) && System.currentTimeMillis() - stamp.modified < WRITING_MILLIS }
+                val file = root.resolve(path)
+                if (anytime && isDatabase(file)) null else {
+                    val written = Files.readAllBytes(file)
+                    val age = System.currentTimeMillis() - stamp.modified
+                    pack(written).takeUnless { age < WRITING_MILLIS && (isCut(path, written, it) ?: (anytime && age < FRESH_MILLIS)) }
+                }
             } catch (_: IOException) {
                 null // locked, or gone in the meantime
             }
@@ -58,7 +70,14 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
             out[path] = content
             sent[path] = hash
         }
-        for (path in known.keys) if (path !in now) out[path] = null
+        for ((path, before) in known) when {
+            path in now -> gone.remove(path)
+            anytime && gone.add(path) -> seen[path] = before
+            else -> {
+                gone.remove(path)
+                out[path] = null
+            }
+        }
         known = seen
         return out
     }
@@ -82,8 +101,8 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
                 val name = file.fileName.toString()
                 // Leftovers of Minecraft's own write-then-rename.
-                val temporary = name == "session.lock" || name.endsWith(".tmp") || TEMPORARY.matches(name)
-                if (!temporary) out[root.relativize(file).toString().replace('\\', '/')] = Stamp(attrs.size(), attrs.lastModifiedTime().toMillis(), FileTimes.isSure(attrs.lastModifiedTime()))
+                val path = root.relativize(file).toString().replace('\\', '/')
+                if (!TEMPORARY.matches(name) && !WorldScanner.isExcluded(path)) out[path] = Stamp(attrs.size(), attrs.lastModifiedTime().toMillis(), FileTimes.isSure(attrs.lastModifiedTime()))
                 return FileVisitResult.CONTINUE
             }
 
@@ -95,14 +114,24 @@ class WorldFiles(private val root: Path, private val regionFolders: () -> Set<St
     companion object {
         /** A file without its end that nobody has touched for longer is simply like that. */
         private const val WRITING_MILLIS = 5_000L
+        private const val FRESH_MILLIS = 1_000L
 
-        /** Somebody is writing it: the next host must not get half of a file. */
-        private fun isCut(path: String, written: ByteArray, packed: ByteArray): Boolean = when {
+        /** Somebody is writing it: the next host must not get half of a file. Null for one that does not show it. */
+        private fun isCut(path: String, written: ByteArray, packed: ByteArray): Boolean? = when {
             written.isEmpty() -> true
             isGzip(written) -> packed[0].toInt() == 0
             path.endsWith(".json") -> written.lastOrNull { it !in WHITE }?.toInt()?.toChar() !in listOf('}', ']', '"')
-            else -> false
+            else -> null
         }
+
+        /** SQLite writes in the middle of the file and into others next to it: only together are they worth something. */
+        private fun isDatabase(file: Path): Boolean {
+            if (DATABASE_PART.containsMatchIn(file.fileName.toString())) return true
+            return Files.newInputStream(file).use { it.readNBytes(SQLITE.size) }.contentEquals(SQLITE)
+        }
+
+        private val DATABASE_PART = Regex("-(wal|shm|journal)$")
+        private val SQLITE = "SQLite format 3\u0000".encodeToByteArray()
 
         private val WHITE = " \t\r\n".encodeToByteArray().toSet()
 

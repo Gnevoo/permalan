@@ -17,7 +17,7 @@ object WorldScanner {
         Files.walk(worldDir).use { stream ->
             stream.filter { Files.isRegularFile(it) }.forEach { file ->
                 val rel = worldDir.relativize(file).joinToString("/") { it.toString() }
-                if (isExcluded(rel, file)) return@forEach
+                if (isExcluded(rel)) return@forEach
                 if (isRegionFile(file)) regions.add(rel) else loose.add(rel)
             }
         }
@@ -26,8 +26,9 @@ object WorldScanner {
         return ScanResult(loose, regions)
     }
 
-    private fun isExcluded(rel: String, file: Path): Boolean {
-        val name = file.fileName.toString()
+    /** What belongs to the computer and not to the world: neither for the cloud nor for the next host. */
+    fun isExcluded(rel: String): Boolean {
+        val name = rel.substringAfterLast('/')
         if (name == "session.lock") return true
         if (name.endsWith(".tmp")) return true
         if (rel == "permalan" || rel.startsWith("permalan/")) return true

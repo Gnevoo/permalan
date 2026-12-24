@@ -3,7 +3,6 @@ package dev.permalan.handoff
 import dev.permalan.PermaLan
 import dev.permalan.client.ActiveJoin
 import dev.permalan.link.Link
-import dev.permalan.replica.ForeignChunks
 import net.minecraft.client.Minecraft
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -82,7 +81,7 @@ object PeerReporter {
             cores = rt.availableProcessors().coerceAtLeast(0),
             // No guest-side direct/relay status is exposed in PermaLanStatus/JoinFlow.
             direct = true,
-            foreignChunks = ForeignChunks.present,
+            noCopies = !Reach.copies,
         )
         val sent = Link.toHost(LinkMessages.frame(LinkMessages.REPORT, report.encode()))
         nextSendAtMs = now + if (sent) SEND_INTERVAL_MS else RETRY_INTERVAL_MS

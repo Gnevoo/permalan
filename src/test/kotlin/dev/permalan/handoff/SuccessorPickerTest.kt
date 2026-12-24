@@ -50,7 +50,7 @@ class SuccessorPickerTest {
 
     @Test
     fun `a mod with its own chunk storage is not eligible`() {
-        val alice = cand("Alice", rep = report().copy(foreignChunks = true))
+        val alice = cand("Alice", rep = report().copy(noCopies = true))
         assertEquals(Obstacle.CHUNKS, SuccessorPicker.obstacle(alice, hash))
     }
 

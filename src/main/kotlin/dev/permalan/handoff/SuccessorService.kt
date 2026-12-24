@@ -5,7 +5,6 @@ import dev.permalan.PermaLan
 import dev.permalan.client.HostController
 import dev.permalan.client.PermaLanClient
 import dev.permalan.link.Link
-import dev.permalan.replica.ForeignChunks
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.server.MinecraftServer
@@ -99,12 +98,12 @@ object SuccessorService {
 
         // With such a mod nothing can be passed on from here, whoever is there.
         val wanted = HostController.fastHandoff
-        val choice = if (ForeignChunks.present || !wanted) null else activePicker.update(now, candidates, HostController.priorityHosts)
+        val choice = if (!Reach.copies || !wanted) null else activePicker.update(now, candidates, HostController.priorityHosts)
         current = choice
         if (!wanted) {
             // Nobody has to be told why somebody cannot do what nobody wants.
-        } else if (ForeignChunks.present) {
-            if (guests.isNotEmpty()) players.firstOrNull { isOwner(server, it) }?.let { HandoffNews.foreignChunks(it.uuid) }
+        } else if (!Reach.copies) {
+            if (guests.isNotEmpty()) players.firstOrNull { isOwner(server, it) }?.let { HandoffNews.noCopies(it.uuid) }
         } else if (choice == null) {
             for (guest in guests) {
                 val c = candidates.firstOrNull { it.name == guest.gameProfile.name } ?: continue
@@ -112,7 +111,7 @@ object SuccessorService {
             }
         }
         recommended = candidates
-            .filter { !ForeignChunks.present && SuccessorPicker.eligible(it, modsHash) }
+            .filter { Reach.copies && SuccessorPicker.eligible(it, modsHash) }
             .maxWithOrNull(
                 compareBy<Candidate>({ SuccessorPicker.score(it) }, { it.connectedMs })
                     .thenByDescending { it.name.trim().lowercase() },
@@ -148,7 +147,7 @@ object SuccessorService {
         val states = all.mapIndexed { i, c ->
             val least = if (c.name == choice?.name) SuccessorPicker.KEEP_FREE_HEAP_MB else SuccessorPicker.MIN_FREE_HEAP_MB
             val fitness = when {
-                ForeignChunks.present -> Fitness.CHUNKS
+                !Reach.copies -> Fitness.CHUNKS
                 HandoffHost.isResting(guests[i].uuid) -> if (HandoffHost.lacksDisk(guests[i].uuid)) Fitness.DISK else Fitness.FAILED
                 else -> Fitness.of(SuccessorPicker.obstacle(c, modsHash, least), c.connectedMs < HandoffNews.WAIT_MILLIS)
             }

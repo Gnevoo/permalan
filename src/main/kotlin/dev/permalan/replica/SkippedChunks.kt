@@ -74,7 +74,8 @@ object SkippedChunks {
     fun saveFinished(server: MinecraftServer) {
         if (ForeignChunks.present) return // it leaves nothing out
         for (level in server.allLevels) {
-            val map = level.chunkSource.chunkMap as ChunkMapAccessor
+            // Also for worlds that are not passed on: without it, those chunks are saved a little later.
+            val map = level.chunkSource.chunkMap as? ChunkMapAccessor ?: continue
             for (holder in ArrayList(map.`permalan$chunks`().values)) {
                 val latest = latest(holder)
                 val chunk = if (latest is ImposterProtoChunk) latest.wrapped else latest

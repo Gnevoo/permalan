@@ -97,7 +97,7 @@ class SuccessorPicker(
             return when {
                 report.protocol != PeerReport.PROTOCOL -> Obstacle.PROTOCOL
                 !report.cloudAccess -> Obstacle.CLOUD
-                report.foreignChunks -> Obstacle.CHUNKS
+                report.noCopies -> Obstacle.CHUNKS
                 !sameMods && c.mods?.fits != true -> Obstacle.MODS
                 report.freeHeapMb < minFreeHeapMb -> Obstacle.MEMORY
                 else -> null

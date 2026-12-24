@@ -759,7 +759,7 @@ object JoinFlow {
             parentScreen ?: net.minecraft.client.gui.screens.TitleScreen(),
             mc,
             dev.hopline.compat.serverAddress(host, port),
-            dev.hopline.compat.otherServerData(worldName.ifBlank { "PermaLAN" }, "$host:$port"),
+            dev.hopline.compat.otherServerData(worldName.ifBlank { "PermaLAN" }, dev.permalan.compat.SameWorld.address(cloudId, host)),
         )
     }
 

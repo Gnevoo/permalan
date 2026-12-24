@@ -31,7 +31,7 @@ object Seamless {
 
     private val possible = System.getProperty("permalan.seamless", "true").toBoolean()
 
-    fun fits(mc: Minecraft): Boolean = possible && mc.level != null && !mc.isLocalServer && dev.permalan.compat.HostIds.canStay
+    fun fits(mc: Minecraft): Boolean = possible && Reach.stays && mc.level != null && !mc.isLocalServer && dev.permalan.compat.HostIds.canStay
 
     @Volatile
     private var on = false
