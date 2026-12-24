@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component
 /** Tells the host, once each, who can go on with the game and why somebody cannot. Server thread. */
 internal object HandoffNews {
     /** What a guest's game sends after joining takes a moment. */
-    private const val WAIT_MILLIS = 25_000L
+    const val WAIT_MILLIS = 25_000L
     private const val NAMES = 6
 
     private val told = HashSet<Pair<UUID, String>>()

@@ -19,6 +19,8 @@ import dev.hopline.p2p.P2pDiagnostics
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import dev.permalan.client.StatusSnapshot
+import dev.permalan.handoff.CopyStage
+import dev.permalan.handoff.HandoffOverview
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
@@ -121,6 +123,39 @@ internal object PermaLanStatus {
                     )
                 },
             )
+            if (HandoffOverview.current != null) {
+                result.add(
+                    StatusButton(label = { Component.translatable("permalan.next_host.button") }) { parent ->
+                        if (HostController.statusSnapshot().hosting) {
+                            val ctx = HostController.settingsContext()
+                            Minecraft.getInstance().show(
+                                NextHostScreen(
+                                    parent,
+                                    ctx.backend,
+                                    ctx.cloudId,
+                                    ctx.server,
+                                    ctx.server != null && ctx.cloudId != null && ctx.backend != null,
+                                    HostController.fastHandoff,
+                                    HostController.priorityHosts,
+                                )
+                            )
+                        } else {
+                            val overview = HandoffOverview.current ?: return@StatusButton
+                            Minecraft.getInstance().show(
+                                NextHostScreen(
+                                    parent,
+                                    null,
+                                    null,
+                                    null,
+                                    false,
+                                    overview.stage != CopyStage.OFF,
+                                    overview.preferred,
+                                )
+                            )
+                        }
+                    },
+                )
+            }
             result.add(
                 StatusButton(label = { Component.translatable("permalan.backups.open_short") }) { parent ->
                     dev.permalan.client.Backups.open(parent)
@@ -144,11 +179,31 @@ internal object PermaLanStatus {
         }
     }
 
+    private fun drawNextHost(cols: InfoColumns, o: HandoffOverview) {
+        val text = Component.translatable(
+            "permalan.next_host.short." + o.stage.name.lowercase(Locale.ROOT),
+            o.next ?: "",
+            o.amount,
+        ).string
+        val color = when (o.stage) {
+            CopyStage.READY, CopyStage.SLOW -> COLOR_GOOD
+            CopyStage.OFF, CopyStage.NOBODY -> COLOR_GRAY
+            else -> COLOR_WARN
+        }
+        cols.item("permalan.status.label.next_host", text, color)
+    }
+
     private fun drawWorldSection(cols: InfoColumns, snap: StatusSnapshot) {
         if (!snap.hosting) {
             // No hosting session: nothing to report, and the next one asks for the free space again.
             freeSpaceRequested = false
             freeSpaceState = FreeSpaceState.Loading
+            val overview = HandoffOverview.current
+            if (overview != null) {
+                cols.item("permalan.status.label.host", overview.host)
+                drawNextHost(cols, overview)
+                return
+            }
             // Right after opening a PermaLAN world the session is still starting (lease, settings):
             // say so instead of "not hosted", which read as wrong until the first status arrived (B44).
             val key = if (HostController.isHosting()) "permalan.status.starting" else "permalan.status.not_hosting"
@@ -165,6 +220,7 @@ internal object PermaLanStatus {
 
         cols.item("permalan.status.label.world", snap.worldName ?: "-")
         cols.item("permalan.status.label.host", snap.holderName ?: "-")
+        HandoffOverview.current?.let { drawNextHost(cols, it) }
         cols.item("permalan.status.label.cloud", formatProvider(snap.provider))
         val hasSync = snap.lastSyncMillis != null
         cols.item(

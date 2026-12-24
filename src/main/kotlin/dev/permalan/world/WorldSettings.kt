@@ -20,6 +20,8 @@ data class WorldSettings(
     val pvp: Boolean = true,
     val commandsForPlayers: Boolean = false,
     val priorityHosts: List<String> = emptyList(),
+    /** The next host keeps a copy of the world, and the game goes on there at once. Otherwise the cloud is in between. */
+    val fastHandoff: Boolean = true,
     val uploadIntervalMinutes: Int = 5,
     val passwordsEnabled: Boolean = false,
     val skinsEnabled: Boolean = true,
@@ -53,6 +55,7 @@ object WorldSettingsStore {
         var pvp: Boolean? = true
         var commandsForPlayers: Boolean? = false
         var priorityHosts: List<String?>? = emptyList()
+        var fastHandoff: Boolean? = true
         var uploadIntervalMinutes: Int? = 5
         var passwordsEnabled: Boolean? = false
         var skinsEnabled: Boolean? = true
@@ -110,6 +113,7 @@ object WorldSettingsStore {
                 pvp = raw.pvp ?: true,
                 commandsForPlayers = raw.commandsForPlayers ?: false,
                 priorityHosts = raw.priorityHosts?.filterNotNull().orEmpty(),
+                fastHandoff = raw.fastHandoff ?: true,
                 uploadIntervalMinutes = raw.uploadIntervalMinutes ?: 5,
                 passwordsEnabled = raw.passwordsEnabled ?: false,
                 skinsEnabled = raw.skinsEnabled ?: true,
@@ -143,6 +147,7 @@ object WorldSettingsStore {
             pvp = s.pvp,
             commandsForPlayers = s.commandsForPlayers,
             priorityHosts = normalizeNames(s.priorityHosts),
+            fastHandoff = s.fastHandoff,
             uploadIntervalMinutes = normalizedInterval,
             passwordsEnabled = s.passwordsEnabled,
             skinsEnabled = s.skinsEnabled,

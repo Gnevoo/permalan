@@ -132,6 +132,10 @@ object HostController {
     @Volatile
     var priorityHosts: List<String> = emptyList()
 
+    /** Whether the next host keeps a copy of this world. Otherwise it always goes through the cloud. */
+    @Volatile
+    var fastHandoff: Boolean = true
+
     /** The mods this world's settings say not to compare. */
     @Volatile
     var ignoredMods: List<String> = emptyList()
@@ -379,6 +383,7 @@ object HostController {
                 }
                 try {
                     priorityHosts = settings.priorityHosts
+                    fastHandoff = settings.fastHandoff
                     ignoredMods = settings.ignoredMods
                     server.submit { dev.permalan.world.WorldSettingsApplier.apply(server, settings) }.join()
                 } catch (e: Exception) {
@@ -436,6 +441,7 @@ object HostController {
                             currentP2pTransport = null
                             currentP2pStarting = false
                             priorityHosts = emptyList()
+                            fastHandoff = true
                             ignoredMods = emptyList()
                         }
                         false
@@ -660,6 +666,7 @@ object HostController {
             currentProvider = null
             syncing = false
             priorityHosts = emptyList()
+            fastHandoff = true
             ignoredMods = emptyList()
             Triple(session, transports, p2p)
         }

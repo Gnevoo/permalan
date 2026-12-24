@@ -94,6 +94,11 @@ class SuccessorReplica(
     var canFinish = false
         private set
 
+    /** The world's data for opening it is loaded, so the game can go on here at once. */
+    @Volatile
+    var loadedAhead = false
+        private set
+
     @Volatile
     private var finish = false
     private val files = LinkedHashMap<String, ByteArray?>()
@@ -264,7 +269,7 @@ class SuccessorReplica(
             var comparedAt = openedAt - COMPARE_NANOS
             var compareEvery = COMPARE_NANOS
             var idleAt = openedAt
-            var tellAfter = EARLY_NANOS
+            var tellAfter = TELL_NANOS
             var movedAt = openedAt
             while (!stopped) {
                 ShadowServer.failure(minecraft)?.let { throw IllegalStateException("A chunk could not be generated", it) }
@@ -289,22 +294,22 @@ class SuccessorReplica(
                     compareEvery = maxOf(COMPARE_NANOS, (comparedAt - before) * COMPARE_SHARE)
                 }
                 if (work.isEmpty() && world.idle) {
-                    if (tellAfter > EARLY_NANOS) PermaLan.LOG.info("Replica: up to date after {} ms: {}", (System.nanoTime() - idleAt) / 1_000_000, world.pending())
+                    if (tellAfter > TELL_NANOS) PermaLan.LOG.info("Replica: up to date after {} ms: {}", (System.nanoTime() - idleAt) / 1_000_000, world.pending())
                     idleAt = System.nanoTime()
-                    tellAfter = EARLY_NANOS
+                    tellAfter = TELL_NANOS
                 } else if (System.nanoTime() - idleAt > tellAfter) {
                     PermaLan.LOG.info("Replica: not up to date for {} s: {} messages, {}", tellAfter / 1_000_000_000, work.size, world.pending())
                     tellAfter *= 2
                 }
                 if (packsChanged) next = null
-                // In a big modpack this takes long. While they all still play nobody waits for it. When they discover new
-                // land all the time this copy is never up to date, and has to interrupt its work for it.
+                // In a big modpack this takes long, and it is most of what everybody waits for if the host disappears: so
+                // it comes first, before the rest of what has happened since the copy in the cloud.
                 val roomy = roomy()
                 val early = roomy && (System.nanoTime() - openedAt > EARLY_NANOS || hurried && !direct)
                 val calm = work.isEmpty() && world.idle
-                world.pause = !packsChanged && !finish && next == null && early && !calm && System.nanoTime() - openedAt > LATE_NANOS
+                world.pause = !packsChanged && !finish && next == null && early && !calm
                 if (!packsChanged && next == null && (calm && (leaving || early) || world.resting)) {
-                    PermaLan.LOG.info("Replica: {}, loading the world's data", if (calm) "up to date" else "busy all the time")
+                    PermaLan.LOG.info("Replica: {}, loading the world's data", if (calm) "up to date" else "${world.backlog} things to do")
                     next = server.load { stopped }.also {
                         it.stem.prepareRecipes()
                         dev.permalan.compat.KeptJei.compareAhead(it.stem)
@@ -315,6 +320,7 @@ class SuccessorReplica(
                     PermaLan.LOG.info("Replica: the world's data is loaded")
                 }
                 if (leaving && (next != null || packsChanged)) prepared = true
+                loadedAhead = next != null
                 canFinish = next != null || packsChanged || !roomy
                 if (finish && work.isEmpty() && world.idle && !world.settle() && world.verify() == 0) break
                 if (progress || (work.isEmpty() && world.idle)) {
@@ -361,8 +367,8 @@ class SuccessorReplica(
         private const val STUCK_NANOS = 60_000_000_000L
         private const val COMPARE_NANOS = 5_000_000_000L
         private const val COMPARE_SHARE = 20L
-        private const val EARLY_NANOS = 10_000_000_000L
-        private const val LATE_NANOS = 30_000_000_000L
+        private const val TELL_NANOS = 10_000_000_000L
+        private const val EARLY_NANOS = 2_000_000_000L
         private val alive = java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
 
         /**

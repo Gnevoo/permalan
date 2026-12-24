@@ -22,6 +22,12 @@ object SuccessorService {
     private var picker: SuccessorPicker? = null
     private var pickerModsHash: String? = null
     private var lastStatus: SuccessorStatus? = null
+    private val overviewSentTo = HashSet<UUID>()
+
+    /** While hosting: what everybody in the world is told. */
+    @Volatile
+    var overview: HandoffOverview? = null
+        private set
 
     @Volatile
     var current: Choice? = null
@@ -63,9 +69,10 @@ object SuccessorService {
         mods.keys.retainAll(onlineIds)
         firstSeenMs.keys.retainAll(onlineIds)
         announcedTo.retainAll(onlineIds)
+        overviewSentTo.retainAll(onlineIds)
 
         val now = System.currentTimeMillis()
-        val candidates = guests.filterNot { HandoffHost.isResting(it.uuid) }.map { player ->
+        val everybody = guests.map { player ->
             val seenAt = firstSeenMs.getOrPut(player.uuid) { now }
             //? if >=1.20.2 {
             val pingMs = player.connection.latency()
@@ -81,6 +88,8 @@ object SuccessorService {
             )
         }
 
+        val candidates = everybody.filterIndexed { i, _ -> !HandoffHost.isResting(guests[i].uuid) }
+
         val modsHash = currentModsHash()
         val activePicker = picker?.takeIf { pickerModsHash == modsHash }
             ?: SuccessorPicker(modsHash).also {
@@ -89,9 +98,12 @@ object SuccessorService {
             }
 
         // With such a mod nothing can be passed on from here, whoever is there.
-        val choice = if (ForeignChunks.present) null else activePicker.update(now, candidates, HostController.priorityHosts)
+        val wanted = HostController.fastHandoff
+        val choice = if (ForeignChunks.present || !wanted) null else activePicker.update(now, candidates, HostController.priorityHosts)
         current = choice
-        if (ForeignChunks.present) {
+        if (!wanted) {
+            // Nobody has to be told why somebody cannot do what nobody wants.
+        } else if (ForeignChunks.present) {
             if (guests.isNotEmpty()) players.firstOrNull { isOwner(server, it) }?.let { HandoffNews.foreignChunks(it.uuid) }
         } else if (choice == null) {
             for (guest in guests) {
@@ -122,6 +134,38 @@ object SuccessorService {
                 }
             }
         }
+        tellAll(guests, overviewOf(effectiveHost, choice, guests, everybody, modsHash, wanted))
+    }
+
+    private fun overviewOf(
+        host: String, choice: Choice?, guests: List<net.minecraft.server.level.ServerPlayer>, all: List<Candidate>, modsHash: String, wanted: Boolean,
+    ): HandoffOverview {
+        val (stage, amount) = when {
+            !wanted -> CopyStage.OFF to 0
+            choice == null -> CopyStage.NOBODY to 0
+            else -> HandoffHost.progress(choice.name)
+        }
+        val states = all.mapIndexed { i, c ->
+            val least = if (c.name == choice?.name) SuccessorPicker.KEEP_FREE_HEAP_MB else SuccessorPicker.MIN_FREE_HEAP_MB
+            val fitness = when {
+                ForeignChunks.present -> Fitness.CHUNKS
+                HandoffHost.isResting(guests[i].uuid) -> if (HandoffHost.lacksDisk(guests[i].uuid)) Fitness.DISK else Fitness.FAILED
+                else -> Fitness.of(SuccessorPicker.obstacle(c, modsHash, least), c.connectedMs < HandoffNews.WAIT_MILLIS)
+            }
+            HandoffOverview.Guest(c.name, fitness)
+        }
+        return HandoffOverview(host, choice?.name, stage, amount, HostController.priorityHosts, states)
+    }
+
+    private fun tellAll(guests: List<net.minecraft.server.level.ServerPlayer>, now: HandoffOverview) {
+        if (now != overview) {
+            overview = now
+            overviewSentTo.clear()
+        }
+        val rest = guests.filter { it.uuid !in overviewSentTo }
+        if (rest.isEmpty()) return
+        val framed = LinkMessages.frame(LinkMessages.OVERVIEW, now.encode())
+        for (guest in rest) if (Link.toGuest(guest, framed)) overviewSentTo.add(guest.uuid)
     }
 
     fun modsOf(id: UUID): HostMods? = mods[id]?.without(HostController.ignoredMods)
@@ -135,6 +179,8 @@ object SuccessorService {
         picker = null
         pickerModsHash = null
         lastStatus = null
+        overview = null
+        overviewSentTo.clear()
         current = null
         recommended = null
     }

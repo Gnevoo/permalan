@@ -48,6 +48,12 @@ object HandoffHost {
         @Volatile var live = false
         @Volatile var behind = Int.MAX_VALUE
 
+        /** Per cent of the base copy. */
+        @Volatile var downloaded = 0
+
+        /** It has loaded the world's data ahead, or is too old to say. */
+        @Volatile var loaded = true
+
         /** Until then what it gets waits there. In a big modpack that is minutes. */
         val opened: Boolean get() = behind != Int.MAX_VALUE
 
@@ -111,6 +117,7 @@ object HandoffHost {
     private var lastSyncRequest = 0L
     private var recorderRetryAt = 0L
     private val retryAt = HashMap<UUID, Long>()
+    private val withoutDisk = HashSet<UUID>()
 
     @Volatile
     var leaving: Leaving? = null
@@ -134,6 +141,12 @@ object HandoffHost {
         }
         LinkRouter.onGuest(LinkMessages.ACK) { player, body ->
             onPeer(player, body) { p -> p.pipe.onAck(ByteIn(body).run { u8(); long8() }) }
+        }
+        LinkRouter.onGuest(LinkMessages.DOWNLOADED) { player, body ->
+            val p = peer
+            if (p != null && p.id == player.uuid && body.size >= 2 && body[0].toInt() and 0xFF == p.session) {
+                p.downloaded = body[1].toInt().coerceIn(0, 100)
+            }
         }
         LinkRouter.onGuest(LinkMessages.GIVE_UP) { player, body ->
             val p = peer
@@ -162,6 +175,21 @@ object HandoffHost {
 
     /** Server thread. This player failed a short while ago: another one may do better. */
     fun isResting(player: UUID): Boolean = (retryAt[player] ?: 0L) > System.currentTimeMillis()
+
+    /** Server thread. Whether that is because its disk is full. */
+    fun lacksDisk(player: UUID): Boolean = player in withoutDisk
+
+    /** Server thread. How far the copy of [name], the next host, is, and the amount that goes with it. */
+    fun progress(name: String): Pair<CopyStage, Int> {
+        val p = peer?.takeIf { it.name == name && it.gone == null } ?: return CopyStage.WAITING to 0
+        return when {
+            !p.live -> CopyStage.DOWNLOADING to p.downloaded
+            !p.opened -> CopyStage.OPENING to 0
+            p.behind > MAX_BEHIND -> CopyStage.CATCHING_UP to p.behind
+            !p.loaded -> CopyStage.SLOW to 0
+            else -> CopyStage.READY to 0
+        }
+    }
 
     private var saves: LiveSaves? = null
 
@@ -212,13 +240,15 @@ object HandoffHost {
                 p.gone != null -> {
                     if (p.gone != LinkMessages.HOST_IS_BACK) {
                         retryAt[p.id] = now + RETRY_MILLIS
+                        if (p.gone == LinkMessages.NO_ROOM) withoutDisk.add(p.id) else withoutDisk.remove(p.id)
                         HandoffNews.failed(p.id, p.name, p.gone)
                     }
                     drop(p, p.gone!!)
                 }
-                choice?.name != p.name -> drop(p, "another successor was chosen")
+                choice?.name != p.name -> drop(p, if (HostController.fastHandoff) "another successor was chosen" else "this world does not want it any more")
                 !p.opened && now - p.since > BASE_TIMEOUT_MILLIS -> {
                     retryAt[p.id] = now + RETRY_MILLIS
+                    withoutDisk.remove(p.id)
                     HandoffNews.failed(p.id, p.name)
                     drop(p, "no copy of the world after ${BASE_TIMEOUT_MILLIS / 60_000} min")
                 }
@@ -236,7 +266,7 @@ object HandoffHost {
             }
         }
         if (choice == null) {
-            if (r != null && now - lastChoiceAt > IDLE_MILLIS) stopRecorder()
+            if (r != null && (!HostController.fastHandoff || now - lastChoiceAt > IDLE_MILLIS)) stopRecorder()
             return
         }
         lastChoiceAt = now
@@ -323,7 +353,10 @@ object HandoffHost {
                     p.gone = "its base copy is too old"
                 }
             }
-            Msg.PROGRESS -> p.behind = input.varInt()
+            Msg.PROGRESS -> {
+                p.behind = input.varInt()
+                if (input.remaining > 0) p.loaded = input.u8() != 0
+            }
             Msg.READY -> p.next = NextHost.decode(input)
             Msg.VERIFIED -> p.verified = true
             Msg.FAILED -> p.gone = input.utf()
@@ -383,6 +416,7 @@ object HandoffHost {
         saves = null
         LiveSaves.watching = false
         retryAt.clear()
+        withoutDisk.clear()
     }
 
     // ---- leaving

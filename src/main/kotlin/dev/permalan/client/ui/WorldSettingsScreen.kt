@@ -16,7 +16,6 @@ import dev.hopline.compat.popPose
 import dev.hopline.compat.translate
 import dev.hopline.compat.blitTexture
 import dev.hopline.compat.colored
-import dev.hopline.compat.cycleBuilder
 import dev.hopline.update.UpdateChecker
 import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
@@ -320,11 +319,11 @@ class WorldSettingsScreen(
     private fun buildAccessTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val onlineBtn = cycleBuilder<Boolean>({ allowNonPremium ->
+        val onlineBtn = cycleOf(listOf(true, false), !draft.onlineMode) { allowNonPremium ->
             Component.translatable(
                 if (allowNonPremium) "permalan.settings.online_mode.allow" else "permalan.settings.online_mode.disallow"
             )
-        }, !draft.onlineMode).withValues(listOf(true, false))
+        }
             .create(
                 0,
                 0,
@@ -410,9 +409,9 @@ class WorldSettingsScreen(
     private fun buildGameTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val difficultyBtn = cycleBuilder<String>({ diff ->
+        val difficultyBtn = cycleOf(WorldSettingsStore.VALID_DIFFICULTIES, draft.difficulty) { diff ->
             Component.translatable("permalan.settings.difficulty.$diff")
-        }, draft.difficulty).withValues(WorldSettingsStore.VALID_DIFFICULTIES)
+        }
             .create(
                 0,
                 0,
@@ -426,9 +425,9 @@ class WorldSettingsScreen(
         difficultyBtn.active = canEdit
         rows.add(listOf(Cell(difficultyBtn, 1)))
 
-        val gameModeBtn = cycleBuilder<String>({ mode ->
+        val gameModeBtn = cycleOf(WorldSettingsStore.VALID_GAME_MODES, draft.defaultGameMode) { mode ->
             Component.translatable("permalan.settings.gamemode.$mode")
-        }, draft.defaultGameMode).withValues(WorldSettingsStore.VALID_GAME_MODES)
+        }
             .create(
                 0,
                 0,
@@ -537,9 +536,9 @@ class WorldSettingsScreen(
     private fun buildCloudTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val intervalBtn = cycleBuilder<Int>({ minutes ->
+        val intervalBtn = cycleOf(WorldSettingsStore.VALID_UPLOAD_INTERVALS, draft.uploadIntervalMinutes) { minutes ->
             Component.translatable("permalan.settings.upload_interval.value", minutes)
-        }, draft.uploadIntervalMinutes).withValues(WorldSettingsStore.VALID_UPLOAD_INTERVALS)
+        }
             .create(
                 0,
                 0,
@@ -553,24 +552,24 @@ class WorldSettingsScreen(
         intervalBtn.active = canEdit
         rows.add(listOf(Cell(intervalBtn, 1)))
 
-        val priorityHostsBtn = Button.builder(Component.translatable("permalan.settings.priority_hosts")) {
+        val nextHostBtn = Button.builder(Component.translatable("permalan.next_host.button")) {
             Minecraft.getInstance().show(
-                NameListScreen(
+                NextHostScreen(
                     parent = this,
                     backend = backend,
                     cloudId = cloudId,
                     server = server,
                     editable = editable && !saving,
-                    kind = NameListScreen.ListKind.PRIORITY_HOSTS,
-                    initialNames = draft.priorityHosts,
-                ) { updated ->
-                    draft = draft.copy(priorityHosts = updated)
+                    enabled = draft.fastHandoff,
+                    preferred = draft.priorityHosts,
+                ) { on, names ->
+                    draft = draft.copy(fastHandoff = on, priorityHosts = names)
                 }
             )
         }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
-        priorityHostsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.priority_hosts")))
-        priorityHostsBtn.active = !saving
-        rows.add(listOf(Cell(priorityHostsBtn, 1)))
+        nextHostBtn.setTooltip(Tooltip.create(Component.translatable("permalan.next_host.button.tooltip")))
+        nextHostBtn.active = !saving
+        rows.add(listOf(Cell(nextHostBtn, 1)))
 
         val striped = backend as? dev.permalan.cloud.StripedBackend
         val cloudsBtn = Button.builder(Component.translatable("permalan.settings.clouds")) {
@@ -795,9 +794,9 @@ class WorldSettingsScreen(
     }
 
     private fun yesNoBuilder(initial: Boolean): CycleButton.Builder<Boolean> =
-        cycleBuilder<Boolean>({ value ->
+        cycleOf(listOf(true, false), initial) { value ->
             Component.translatable(if (value) "permalan.settings.yes" else "permalan.settings.no")
-        }, initial).withValues(listOf(true, false))
+        }
 
     private fun motdCounterWidget(width: Int, text: () -> String): DrawWidget =
         DrawWidget(width, BUTTON_HEIGHT) { g, x, y, w, _ ->

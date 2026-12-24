@@ -24,12 +24,11 @@ class EstimatesTest {
     @Test
     fun `loading ahead takes what the copy has taken and some room, never more than before`() {
         val mb = 1L shl 20
-        val settled = MemoryUse.SETTLED_MS
         val data = EarlyLoad(before = 3_000 * mb)
-        assertEquals(1_012 * mb, data.needed(3_500 * mb, settled)) // Cobbleverse and All the Mods 11
-        assertEquals(576 * mb, data.needed(3_064 * mb, settled)) // hardly any mods
-        assertEquals(1_536 * mb, data.needed(4_200 * mb, settled)) // bigger than any known
-        assertEquals(1_536 * mb, data.needed(6_000 * mb, settled))
+        assertEquals(1_012 * mb, data.needed(3_500 * mb)) // Cobbleverse and All the Mods 11
+        assertEquals(576 * mb, data.needed(3_064 * mb)) // hardly any mods
+        assertEquals(1_536 * mb, data.needed(4_200 * mb)) // bigger than any known
+        assertEquals(1_536 * mb, data.needed(6_000 * mb))
     }
 
     @Test
@@ -43,14 +42,28 @@ class EstimatesTest {
     }
 
     @Test
+    fun `right after the copy has opened its garbage can only make loading ahead wait`() {
+        val mb = 1L shl 20
+        val data = EarlyLoad(before = 3_000 * mb)
+        var used = 4_300 * mb // 800 of it not collected yet
+        val memory = MemoryUse { used }
+        fun room() = memory.run { sample(1_000_000); fitsInMemory(data.needed(this.used), this.used, 4_700 * mb, 4_700 * mb) { 0 } }
+        assertEquals(Long.MAX_VALUE, memory.used) // not a number from before the copy
+        assertFalse(room())
+        used = 3_500 * mb // a second later
+        assertTrue(room())
+        used = 4_300 * mb
+        assertTrue(room())
+    }
+
+    @Test
     fun `without a number to rely on loading ahead takes as much as ever`() {
         val mb = 1L shl 20
         val data = EarlyLoad(before = 3_000 * mb)
-        assertEquals(EarlyLoad.MOST_BYTES, data.needed(3_500 * mb, MemoryUse.SETTLED_MS - 1)) // may be from while it was opening
-        assertEquals(EarlyLoad.MOST_BYTES, data.needed(3_063 * mb, MemoryUse.SETTLED_MS))
-        assertEquals(EarlyLoad.MOST_BYTES, data.needed(2_500 * mb, MemoryUse.SETTLED_MS)) // the game has got smaller
-        assertEquals(EarlyLoad.MOST_BYTES, data.needed(Long.MAX_VALUE, MemoryUse.SETTLED_MS)) // nothing measured
-        assertEquals(EarlyLoad.MOST_BYTES, EarlyLoad(Long.MAX_VALUE).needed(3_500 * mb, MemoryUse.SETTLED_MS))
+        assertEquals(EarlyLoad.MOST_BYTES, data.needed(3_063 * mb))
+        assertEquals(EarlyLoad.MOST_BYTES, data.needed(2_500 * mb)) // the game has got smaller
+        assertEquals(EarlyLoad.MOST_BYTES, data.needed(Long.MAX_VALUE)) // nothing measured
+        assertEquals(EarlyLoad.MOST_BYTES, EarlyLoad(Long.MAX_VALUE).needed(3_500 * mb))
     }
 
     @Test

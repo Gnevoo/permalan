@@ -30,6 +30,7 @@ class WorldSettingsStoreTest {
             pvp = false,
             commandsForPlayers = true,
             priorityHosts = listOf("Alice", "Charlie"),
+            fastHandoff = false,
             uploadIntervalMinutes = 10,
         )
 

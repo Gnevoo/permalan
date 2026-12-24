@@ -101,6 +101,7 @@ internal object SettingsSync {
                             server.execute {
                                 val unresolved = WorldSettingsApplier.apply(server, toSave)
                                 dev.permalan.client.HostController.priorityHosts = toSave.priorityHosts
+                                dev.permalan.client.HostController.fastHandoff = toSave.fastHandoff
                                 dev.permalan.client.HostController.ignoredMods = toSave.ignoredMods
                                 SkinService.applySettings(server, toSave.toSkinSettings())
                                 mc.execute {
@@ -119,6 +120,7 @@ internal object SettingsSync {
                         val (reloaded, newEtag) = WorldSettingsStore.read(backend, cloudId)
                         if (server != null && !server.isStopped) {
                             dev.permalan.client.HostController.priorityHosts = reloaded.priorityHosts
+                            dev.permalan.client.HostController.fastHandoff = reloaded.fastHandoff
                             dev.permalan.client.HostController.ignoredMods = reloaded.ignoredMods
                         }
                         onStored(reloaded)

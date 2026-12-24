@@ -22,9 +22,6 @@ class MemoryUse(private val read: () -> Long) {
 
     companion object {
         private const val WINDOW_MS = 30_000L
-
-        /** After this time [used] says nothing about before any more. */
-        const val SETTLED_MS = 2 * WINDOW_MS
     }
 }
 
@@ -46,10 +43,13 @@ private const val COMPUTER_SPARE_BYTES = 512L shl 20
  * Mods 11. What is thrown away while loading needs some room as well.
  */
 class EarlyLoad(private val before: Long) {
-    /** With [now] in use, [openMs] after the copy was opened. Without a number to rely on, what is enough for any modpack. */
-    fun needed(now: Long, openMs: Long): Long {
+    /**
+     * With [now] in use, seen since the copy is open and not before. Garbage in it only makes this more, so it can be
+     * relied on from the first moment. Without a number to rely on, what is enough for any modpack.
+     */
+    fun needed(now: Long): Long {
         val copy = now - before
-        return if (openMs < MemoryUse.SETTLED_MS || copy !in LEAST_BYTES..MOST_BYTES) MOST_BYTES else minOf(copy + ROOM_BYTES, MOST_BYTES)
+        return if (copy !in LEAST_BYTES..MOST_BYTES) MOST_BYTES else minOf(copy + ROOM_BYTES, MOST_BYTES)
     }
 
     companion object {

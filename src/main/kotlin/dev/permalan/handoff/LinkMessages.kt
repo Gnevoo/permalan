@@ -44,6 +44,12 @@ object LinkMessages {
     /** Host -> everybody, twice a second: it is there. 1 if the next host could go on right now, and its id. */
     const val ALIVE = 13
 
+    /** Host -> everybody, when it changes: [HandoffOverview]. */
+    const val OVERVIEW = 14
+
+    /** Successor -> host, while it downloads the base copy: session (1 byte), per cent (1 byte). */
+    const val DOWNLOADED = 15
+
     /** Reason of a [GIVE_UP]: a copy of the world does not fit on its disk. */
     const val NO_ROOM = "no room"
 

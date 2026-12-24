@@ -251,15 +251,33 @@ object HandoffSuccessor {
             settings = readSettings(backend)
             val t0 = System.nanoTime()
             WorldDownloader(backend, offer.cloudId, cacheDir, recordHead = false, beforeWriting = ::makeSureItFits)
-                .download(offer.head, mc.levelSource.baseDir.resolve(levelId)) { _, _ -> if (isStopped()) throw InterruptedException() }
+                .download(offer.head, mc.levelSource.baseDir.resolve(levelId)) { done, total ->
+                    if (isStopped()) throw InterruptedException()
+                    tellDownloaded(done, total)
+                }
             PermaLan.LOG.info("Handoff: base copy of the world ready in {} ms", (System.nanoTime() - t0) / 1_000_000)
             val data = EarlyLoad(PeerReporter.usedBytes)
+            val memory = PeerReporter.newMeasure()
+            var fitted: Boolean? = null
             val r = SuccessorReplica(
                 mc, levelId,
                 transmit = { Link.toHost(LinkMessages.data(offer.session, it)) },
                 acknowledge = { Link.toHost(LinkMessages.ack(offer.session, it)) },
                 events = events,
-                roomy = { PeerReporter.hasRoom(data.needed(PeerReporter.usedBytes, openMs)) },
+                // Asked again and again, but only once the copy is open.
+                roomy = {
+                    memory.sample(System.currentTimeMillis())
+                    val needed = data.needed(memory.used)
+                    PeerReporter.hasRoom(needed, memory.used).also { fits ->
+                        if (fitted != true && fitted != fits) {
+                            fitted = fits
+                            PermaLan.LOG.info(
+                                "Handoff: loading the world's data ahead {}: {} MB in use, up to {} MB more, {} MB at most",
+                                if (fits) "fits in memory" else "has to wait for memory", memory.used shr 20, needed shr 20, Runtime.getRuntime().maxMemory() shr 20,
+                            )
+                        }
+                    }
+                },
             )
             synchronized(lock) {
                 if (stopped) return
@@ -268,6 +286,20 @@ object HandoffSuccessor {
             }
             // Not only when it is open: whatever happens to the host until then, what has been played is here.
             send(Msg.BASE_READY) { utf(offer.head) }
+        }
+
+        private var downloadedPercent = 0
+        private var toldDownloadedAt = 0L
+
+        /** For the players to see. Not too often, it shares the connection with the game. */
+        @Synchronized
+        private fun tellDownloaded(done: Long, total: Long) {
+            val percent = if (total <= 0) return else (done * 100 / total).coerceIn(0, 100).toInt()
+            val now = System.nanoTime()
+            if (percent <= downloadedPercent || now - toldDownloadedAt < 500_000_000L) return
+            downloadedPercent = percent
+            toldDownloadedAt = now
+            Link.toHost(byteArrayOf(LinkMessages.DOWNLOADED.toByte(), offer.session.toByte(), percent.toByte()))
         }
 
         /** All of it, also what it takes to save the world in the cloud from here: that is what a host is for. */
@@ -287,18 +319,12 @@ object HandoffSuccessor {
             WorldSettingsStore.readCache(mc.gameDirectory.toPath(), offer.cloudId)
         }
 
-        /** When the copy was opened. */
-        @Volatile
-        private var openedAt = 0L
-        private val openMs: Long get() = if (openedAt == 0L) 0L else (System.nanoTime() - openedAt) / 1_000_000
-
         private val events = object : SuccessorReplica.Events {
             override fun opened() {
-                openedAt = System.nanoTime()
                 background("PermaLAN-ReplicaProgress") {
                     while (!isStopped()) {
                         val r = replica ?: break
-                        send(Msg.PROGRESS) { varInt(r.backlog) }
+                        send(Msg.PROGRESS) { varInt(r.backlog).u8(if (r.loadedAhead) 1 else 0) }
                         Thread.sleep(if (routes == null) 1_000 else 100)
                     }
                 }

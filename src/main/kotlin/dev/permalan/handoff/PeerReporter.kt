@@ -17,6 +17,11 @@ object PeerReporter {
     var status: SuccessorStatus? = null
         private set
 
+    /** What the host says about the next one. Null in other worlds, and with a host that does not say. */
+    @Volatile
+    var overview: HandoffOverview? = null
+        private set
+
     @Volatile
     private var cachedModsHash: String? = null
     private val hashing = AtomicBoolean(false)
@@ -24,11 +29,14 @@ object PeerReporter {
     private var nextSendAtMs = 0L
     private var wasGuestInWorld = false
     private var modsSent = false
-    private val memory = MemoryUse { Runtime.getRuntime().run { totalMemory() - freeMemory() } }
+    private val memory = newMeasure()
 
     fun register() {
         LinkRouter.onHost(LinkMessages.STATUS) { body ->
             status = SuccessorStatus.decode(body)
+        }
+        LinkRouter.onHost(LinkMessages.OVERVIEW) { body ->
+            overview = HandoffOverview.decode(body)
         }
     }
 
@@ -40,7 +48,8 @@ object PeerReporter {
             mc.level != null &&
             !mc.isLocalServer
         if (!inGuestWorld) {
-            if (wasGuestInWorld || status != null) {
+            // The host may say who is next before this game counts as being in its world, and says it only once.
+            if (wasGuestInWorld || (mc.level == null || mc.isLocalServer) && (status != null || overview != null)) {
                 clear()
             }
             return
@@ -79,6 +88,9 @@ object PeerReporter {
         nextSendAtMs = now + if (sent) SEND_INTERVAL_MS else RETRY_INTERVAL_MS
     }
 
+    /** Of the memory in use, by somebody who does not want to know what it was before. */
+    fun newMeasure() = MemoryUse { Runtime.getRuntime().run { totalMemory() - freeMemory() } }
+
     /** Memory in use, as of the last seconds. */
     val usedBytes: Long get() = memory.used
 
@@ -86,14 +98,15 @@ object PeerReporter {
     val freeBytes: Long get() = (Runtime.getRuntime().maxMemory() - memory.used).coerceAtLeast(0L)
 
     /**
-     * Whether [bytes] more fit in this game, and also in the computer: what the game may use and has not asked for yet
-     * may be long gone to other programs, and then everything there comes to a halt.
+     * Whether [bytes] more fit in this game, which uses [used], and also in the computer: what the game may use and has
+     * not asked for yet may be long gone to other programs, and then everything there comes to a halt.
      */
-    fun hasRoom(bytes: Long): Boolean =
-        Runtime.getRuntime().let { fitsInMemory(bytes, memory.used, it.totalMemory(), it.maxMemory()) { ComputerMemory.free } }
+    fun hasRoom(bytes: Long, used: Long): Boolean =
+        Runtime.getRuntime().let { fitsInMemory(bytes, used, it.totalMemory(), it.maxMemory()) { ComputerMemory.free } }
 
     fun clear() {
         status = null
+        overview = null
         wasGuestInWorld = false
         nextSendAtMs = 0L
     }
