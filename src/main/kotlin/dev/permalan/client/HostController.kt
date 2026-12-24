@@ -525,7 +525,10 @@ object HostController {
         // world: automatic uploads raced the slow shutdown save in the Xtroz98 log.
         synchronized(lock) { currentSession }?.pausePeriodicUploads()
         val playerList = server.playerListOrNull ?: return
-        val hasGuests = playerList.players.any { !isOwner(server, it) }
+        // Not only the player list: when the host leaves through the menu, Minecraft takes the guests off it
+        // before this runs, while they are still connected.
+        val hasGuests = playerList.players.any { !isOwner(server, it) } ||
+            server.connection?.connections?.toTypedArray().orEmpty().any { it.isConnected && !it.isMemoryConnection }
         if (hasGuests) {
             playerList.broadcastSystemMessage(Component.translatable("permalan.handoff.host_leaving"), false)
             // B46: publish "closing" before the players are kicked, so their first lease read already
