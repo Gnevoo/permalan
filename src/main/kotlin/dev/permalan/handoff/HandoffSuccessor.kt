@@ -55,6 +55,12 @@ object HandoffSuccessor {
 
     /** How often the next host looks at the lease while its copy is not ready. */
     private const val LOOK_MILLIS = 2_000L
+
+    /** The host's connection may only have been gone for a while. */
+    private const val ASK_AGAIN_MILLIS = 8_000L
+
+    /** Closing the game does not wait any longer than this for the cloud. */
+    private const val GIVE_BACK_MILLIS = 5_000L
     private const val PRELOAD_MILLIS = 12_000L
     private const val DROPPED_MILLIS = 120_000L
 
@@ -126,8 +132,27 @@ object HandoffSuccessor {
     /** False when it is too late for the host. */
     fun hostIsBack(): Boolean = run?.hostIsBack() ?: true
 
+    /** Copies the world is being kept for: until they have it, or have given it back. */
+    private val keeping = java.util.concurrent.atomic.AtomicInteger()
+    private var closingSince: Long? = null
+    private var mayClose = false
+
+    /** Client thread: the game is closing. True while it has to give a world back that the others are waiting for. */
+    fun delaysClosing(): Boolean {
+        if (mayClose || keeping.get() == 0) return false
+        val since = closingSince ?: System.nanoTime().also {
+            closingSince = it
+            run?.stop("the game is closing")
+        }
+        return (System.nanoTime() - since) / 1_000_000 < GIVE_BACK_MILLIS
+    }
+
     /** Client thread, every tick. */
     fun tick(mc: Minecraft) {
+        if (closingSince != null && !mayClose && !delaysClosing()) {
+            mayClose = true
+            return mc.stop()
+        }
         val r = run ?: return
         if (mc.level == null || mc.isLocalServer) r.connectionLost()
     }
@@ -459,11 +484,14 @@ object HandoffSuccessor {
             val over = { synchronized(lock) { stopped || opened || absence != away } }
             val canOpen = { synchronized(lock) { ready != null } && routes != null && HostLoss.isSure }
             val manager = LeaseManager(backend ?: return, "worlds/${offer.cloudId}/lease.json", self)
+            var claimed = false
             try {
                 val wait = TakeOverWait()
                 val mustReserve = { HostLoss.isSure && wait.shouldReserve }
                 var asked = false
-                var claimed = false
+                var askedAt = 0L
+                var again: CompletableFuture<Boolean>? = null
+                var returned = false
                 var last: Lease? = null
                 while (!over()) {
                     if (wait.isCloudSilent) return stop("the cloud did not answer")
@@ -496,17 +524,29 @@ object HandoffSuccessor {
                         }
                         if (last != null && last.epoch != lease.epoch) {
                             if (lease.state != LeaseState.HOSTING) return stop("the host is opening the world again")
+                            // Written after it was lost here: it is alive, even if there should be no way to it.
+                            returned = true
                             asked = false
                         }
                         last = lease
                     }
                     if (!asked) {
-                        if (HostLoss.answers(active, lease.transports, over)) {
-                            if (synchronized(lock) { absence != away || !HostLoss.isCutOff && goOn() }) return
-                            return stop("the host still answers")
-                        }
+                        if (HostLoss.answers(active, lease.transports, over)) return stillThere(away)
+                        if (over()) return
+                        if (returned) return stop("the host has the world again, and there is no way to it from here")
                         PermaLan.LOG.info("Handoff: the host does not answer in any way, {} ms", wait.elapsed)
                         asked = true
+                        askedAt = wait.elapsed
+                        again = null
+                    }
+                    if (!claimed) {
+                        if (again?.getNow(false) == true) return stillThere(away)
+                        if (wait.elapsed - askedAt > ASK_AGAIN_MILLIS) {
+                            askedAt = wait.elapsed
+                            again = CompletableFuture<Boolean>().also { answer ->
+                                background("PermaLAN-HandoffAsk") { answer.complete(HostLoss.answers(active, lease.transports, over)) }
+                            }
+                        }
                     }
                     val until = System.nanoTime() + LOOK_MILLIS * 1_000_000
                     while (true) {
@@ -524,6 +564,7 @@ object HandoffSuccessor {
                         if (stopped || hostIsBack || absence != away) return
                         claiming = true
                     }
+                    if (!claimed) keeping.incrementAndGet()
                     claimed = true
                     val result = try {
                         if (open) manager.takeOver(last!!, routes!!.transports(), PermaLan.modsHash(), mcVersionName())
@@ -548,15 +589,22 @@ object HandoffSuccessor {
                 }
             } finally {
                 // Nobody should wait for a world that does not come.
-                if (manager.currentLease != null && synchronized(lock) { stopped }) {
+                if (claimed && synchronized(lock) { stopped }) {
                     try {
-                        manager.release()
+                        if (manager.release()) PermaLan.LOG.info("Handoff: the world is free for the others")
                     } catch (e: Exception) {
                         PermaLan.LOG.warn("Handoff: the world could not be given back: {}", e.message)
                     }
                 }
+                if (claimed) keeping.decrementAndGet()
                 if (synchronized(lock) { absence == away }) leaseSettled.countDown()
             }
+        }
+
+        /** It answers another way: it was only quiet, or it was this player's connection. */
+        private fun stillThere(away: Int) {
+            if (synchronized(lock) { absence != away || !HostLoss.isCutOff && goOn() }) return
+            stop("the host still answers")
         }
 
         fun onSwitch(): Boolean {

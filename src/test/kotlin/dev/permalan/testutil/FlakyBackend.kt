@@ -19,6 +19,8 @@ class FlakyBackend(val delegate: StorageBackend) : StorageBackend {
 
     @Volatile var failUploadsMatching: (String) -> Boolean = { false }
     @Volatile var failWriteIfMatchMatching: (String) -> Boolean = { false }
+    /** Written, but whoever wrote it only sees an error. */
+    @Volatile var loseAnswersMatching: (String) -> Boolean = { false }
     @Volatile var truncateDownloads: (String) -> Boolean = { false }
     @Volatile var corruptDownloads: (String) -> Boolean = { false }
     @Volatile var uploadDelayMillis: Long = 0L
@@ -36,6 +38,7 @@ class FlakyBackend(val delegate: StorageBackend) : StorageBackend {
     fun clearFaults() {
         failUploadsMatching = { false }
         failWriteIfMatchMatching = { false }
+        loseAnswersMatching = { false }
         truncateDownloads = { false }
         corruptDownloads = { false }
         uploadDelayMillis = 0L
@@ -62,7 +65,9 @@ class FlakyBackend(val delegate: StorageBackend) : StorageBackend {
     override fun writeIfMatch(path: String, bytes: ByteArray, expectedEtag: String?): CasResult {
         tally(Op.WRITE_IF_MATCH, path)
         if (failWriteIfMatchMatching(path)) throw IOException("injected writeIfMatch: $path")
-        return delegate.writeIfMatch(path, bytes, expectedEtag)
+        val result = delegate.writeIfMatch(path, bytes, expectedEtag)
+        if (loseAnswersMatching(path)) throw IOException("injected lost answer: $path")
+        return result
     }
 
     override fun upload(path: String, file: Path, progress: (Long) -> Unit) {

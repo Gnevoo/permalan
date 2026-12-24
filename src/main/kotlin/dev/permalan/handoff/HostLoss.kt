@@ -206,6 +206,8 @@ object HostLoss {
             when {
                 lease == null || holder == null -> Unit
                 lease.state == LeaseState.IDLE -> return onClient(l) { giveUp(it) }
+                // Whoever was going on with it has gone as well.
+                status is LeaseStatus.Expired && holder.id != l.active.hostId -> return onClient(l) { giveUp(it) }
                 // The next one has the world and needs a while to open it, in a big modpack more than a minute.
                 lease.state == LeaseState.STARTING && status is LeaseStatus.Alive && holder.id != l.active.hostId && holder.id != self.id ->
                     l.hopeAt = System.nanoTime()

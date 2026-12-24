@@ -29,8 +29,22 @@ object WorldgenAtStart {
     private const val BLUEPRINT = "com.teamabnormals.blueprint.common.world.modification"
     private const val BIOLITH = "com.terraformersmc.biolith.impl.biome.BiomeCoordinator"
 
-    /** On the thread of [server], right before it creates its levels. */
-    fun run(server: MinecraftServer) {
+    /** The copy that has changed what some mods keep once for the whole game. */
+    private var changedBy: MinecraftServer? = null
+
+    /** On the thread of [server]: right before it creates its levels, which is what [create] does. */
+    fun with(server: MinecraftServer, create: () -> Unit) {
+        synchronized(this) { changedBy = server }
+        try {
+            run(server)
+            create()
+        } catch (t: Throwable) {
+            ended(server)
+            throw t
+        }
+    }
+
+    private fun run(server: MinecraftServer) {
         //? if forge || neoforge {
         /*events(server)
         *///?}
@@ -45,7 +59,19 @@ object WorldgenAtStart {
 
     /** The levels of [server] are closed. What is kept once for the whole game must not stay for the next world. */
     fun ended(server: MinecraftServer) {
-        call(BIOLITH, "handleServerStopped", server)
+        synchronized(this) {
+            if (changedBy !== server) return
+            changedBy = null
+            call(BIOLITH, "handleServerStopped", server)
+        }
+    }
+
+    /**
+     * A world that somebody plays in is about to start, and a copy nobody needs any more may still be closing: that must
+     * not take from this world later what its mods set up now.
+     */
+    fun beforeWorld() {
+        synchronized(this) { changedBy }?.let(::ended)
     }
 
     //? if forge || neoforge {

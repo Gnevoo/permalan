@@ -1,13 +1,18 @@
 package dev.permalan.lease
 
+import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.LocalFolderBackend
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.testutil.FlakyBackend
 import org.junit.jupiter.api.io.TempDir
+import java.io.IOException
 import java.nio.file.Path
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -149,6 +154,67 @@ class LeaseManagerTest {
         assertTrue(next.release())
         assertIs<LeaseStatus.Idle>(manager(c).status())
         assertIs<AcquireResult.Acquired>(acquire(manager(c)))
+    }
+
+    @Test
+    fun `a world that was taken without ever hearing so can be given back`() {
+        acquire(manager(a))
+        val cloud = FlakyBackend(backend())
+        val next = LeaseManager(cloud, leasePath, b, ttl) { now }
+        val seen = storedLease()
+
+        cloud.loseAnswersMatching = { true }
+        assertFailsWith<IOException> { next.reserve(seen, "mods-hash", "1.21.1") }
+        assertEquals(b, storedLease().holder)
+        cloud.clearFaults()
+        assertTrue(next.release())
+        assertIs<LeaseStatus.Idle>(manager(c).status())
+    }
+
+    @Test
+    fun `the same when it was only to be renewed`() {
+        acquire(manager(a))
+        val cloud = FlakyBackend(backend())
+        val next = LeaseManager(cloud, leasePath, b, ttl) { now }
+        val seen = storedLease()
+        assertIs<AcquireResult.Acquired>(next.reserve(seen, "mods-hash", "1.21.1"))
+
+        now += 1_000L
+        cloud.loseAnswersMatching = { true }
+        assertFailsWith<IOException> { next.reserve(seen, "mods-hash", "1.21.1") }
+        cloud.clearFaults()
+        assertTrue(next.release())
+        assertIs<LeaseStatus.Idle>(manager(c).status())
+    }
+
+    @Test
+    fun `a world that could not be taken stays with its host`() {
+        val host = manager(a)
+        acquire(host)
+        val cloud = FlakyBackend(backend())
+        val next = LeaseManager(cloud, leasePath, b, ttl) { now }
+
+        cloud.failWriteIfMatchMatching = { true }
+        assertFailsWith<IOException> { next.reserve(storedLease(), "mods-hash", "1.21.1") }
+        cloud.clearFaults()
+        assertFalse(next.release())
+        assertEquals(a, storedLease().holder)
+        assertTrue(host.heartbeat())
+    }
+
+    @Test
+    fun `a write that the cloud repeats by itself is no lost race`() {
+        acquire(manager(a))
+        val files = backend()
+        val twice = object : StorageBackend by files {
+            override fun writeIfMatch(path: String, bytes: ByteArray, expectedEtag: String?): CasResult {
+                files.writeIfMatch(path, bytes, expectedEtag)
+                return files.writeIfMatch(path, bytes, expectedEtag)
+            }
+        }
+        val next = LeaseManager(twice, leasePath, b, ttl) { now }
+        assertIs<AcquireResult.Acquired>(next.reserve(storedLease(), "mods-hash", "1.21.1"))
+        assertEquals(b, storedLease().holder)
     }
 
     @Test

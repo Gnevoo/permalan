@@ -422,6 +422,7 @@ object PermaLanClient {
     fun shouldDeferStop(mc: Minecraft): Boolean {
         if (allowingStop) return false
         if (dev.permalan.handoff.Seamless.delaysClosing()) return true
+        if (dev.permalan.handoff.HandoffSuccessor.delaysClosing()) return true
         if (dev.permalan.handoff.HandoffHost.tryLeave(mc, quit = true)) return true
         val hosting = HostController.isHosting()
         val sync = ExitSync.snapshot()
@@ -520,6 +521,7 @@ object PermaLanClient {
     @JvmStatic
     fun onIntegratedServerCreated(server: IntegratedServer) {
         if (dev.permalan.replica.ShadowServer.isCreating()) return
+        dev.permalan.compat.WorldgenAtStart.beforeWorld()
         SlowSaveHint.end() // in case the previous server never reached onServerStopped
         // Any world opened locally starts a new session.
         resetWorldSession()

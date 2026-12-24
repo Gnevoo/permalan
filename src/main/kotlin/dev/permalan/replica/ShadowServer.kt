@@ -129,8 +129,7 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
                 //java.util.Optional.empty(),
                 mc.services(), progress,
             )
-            dev.permalan.compat.WorldgenAtStart.run(server)
-            (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$createLevels`()
+            dev.permalan.compat.WorldgenAtStart.with(server) { (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$createLevels`() }
             *///?} else {
             val services = net.minecraft.server.Services.create((mc as dev.permalan.mixin.MinecraftAuthAccessor).`permalan$authentication`(), mc.gameDirectory)
             val progress = object : net.minecraft.server.level.progress.ChunkProgressListener {
@@ -140,8 +139,7 @@ class ShadowServer(private val mc: Minecraft, levelId: String) : AutoCloseable {
                 override fun stop() = Unit
             }
             val server = IntegratedServer(Thread.currentThread(), mc, access, packs, loaded.stem, services) { progress }
-            dev.permalan.compat.WorldgenAtStart.run(server)
-            (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$createLevels`(progress)
+            dev.permalan.compat.WorldgenAtStart.with(server) { (server as dev.permalan.mixin.MinecraftServerAccessor).`permalan$createLevels`(progress) }
             //?}
             shadows[server] = true
             return server

@@ -77,7 +77,7 @@ object Between {
             if (System.currentTimeMillis() - spotAt > PLACE_MILLIS || sendSpot(mc, s)) spot = null
         }
         if (!isOn) return
-        if (mc.level == null || mc.isLocalServer || System.currentTimeMillis() - since > LONGEST_MILLIS && !HostLoss.isWaiting) return end()
+        if (mc.level == null || mc.isLocalServer || System.currentTimeMillis() - since > LONGEST_MILLIS && !HostLoss.isWaiting && !FastRejoin.moving) return end()
         if (ticks++ % NOTICE_TICKS == 0) mc.overlayMessage(notice, false)
     }
 

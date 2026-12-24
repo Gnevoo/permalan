@@ -51,8 +51,9 @@ object HandoffHost {
         /** Until then what it gets waits there. In a big modpack that is minutes. */
         val opened: Boolean get() = behind != Int.MAX_VALUE
 
-        /** Everything up to some moment is on its way there. */
+        /** It has everything up to some moment. */
         @Volatile var pointed = false
+        var points = 0
 
         /** What has not left this computer yet. */
         @Volatile var queued = 0L
@@ -178,13 +179,15 @@ object HandoffHost {
         LiveSaves.watching = true
         if (p.queued > MAX_QUEUED) return // a slow connection
         if (s.tick()) r.saved()
-        if (s.pointDue(p.pointGone && p.queued < FEW_BYTES, !p.opened)) {
+        val free = p.pointGone && p.queued < FEW_BYTES
+        if (s.pointDue(free, !p.opened)) {
+            if (free && p.points > 0) p.pointed = true // the one before has left this computer
+            p.points++
             p.pointGone = false
             r.point(s.point(), s.stores)
             r.post {
                 p.queued = p.pipe.queuedBytes
                 p.pointGone = true
-                p.pointed = true
             }
         }
         p.tell(s)

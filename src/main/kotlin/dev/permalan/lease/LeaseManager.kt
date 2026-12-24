@@ -27,6 +27,9 @@ class LeaseManager(
     private var heldLease: Lease? = null
     private var heldEtag: String? = null
 
+    /** Written, but the answer never came: it may be there or not. */
+    private var unanswered: Lease? = null
+
     val currentLease: Lease?
         get() = heldLease
 
@@ -82,14 +85,7 @@ class LeaseManager(
                 startPhase = startPhase,
                 startProgress = null,
             )
-            return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(lease), null)) {
-                is CasResult.Ok -> {
-                    heldLease = lease
-                    heldEtag = r.etag
-                    AcquireResult.Acquired(lease)
-                }
-                is CasResult.Conflict -> AcquireResult.LostRace
-            }
+            return take(lease, null)
         }
         val current = LeaseJson.fromJson(v.bytes)
         val status = classify(current)
@@ -116,18 +112,14 @@ class LeaseManager(
             startPhase = startPhase,
             startProgress = null,
         )
-        return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(next), v.etag)) {
-            is CasResult.Ok -> {
-                heldLease = next
-                heldEtag = r.etag
-                AcquireResult.Acquired(next)
-            }
-            is CasResult.Conflict -> {
-                heldLease = null
-                heldEtag = null
-                AcquireResult.LostRace
-            }
-        }
+        return take(next, v.etag)
+    }
+
+    private fun take(next: Lease, etag: String?): AcquireResult {
+        unanswered = next
+        if (writeCas(next, etag)) return AcquireResult.Acquired(next)
+        forget()
+        return AcquireResult.LostRace
     }
 
     @Synchronized
@@ -182,27 +174,31 @@ class LeaseManager(
     /**
      * Reads the lease and runs [update] with it and its etag only while this manager still holds it
      * (same epoch and holder); otherwise forgets the held lease and returns false. Call under the monitor.
+     * A lease that was taken without ever hearing so is held as well.
      */
     private inline fun withHeldLease(update: (current: Lease, etag: String) -> Boolean): Boolean {
-        val held = heldLease ?: return false
+        val held = heldLease
+        val taken = unanswered
+        if (held == null && taken == null) return false
         val v = backend.readSmall(leasePath)
         if (v == null) {
             forget()
             return false
         }
         val current = LeaseJson.fromJson(v.bytes)
-        if (current.epoch != held.epoch || current.holder?.id != self.id) {
+        if (current != taken && (current.epoch != held?.epoch || current.holder?.id != self.id)) {
             forget()
             return false
         }
         return update(current, v.etag)
     }
 
-    private fun writeCas(next: Lease, expectedEtag: String): Boolean {
+    private fun writeCas(next: Lease, expectedEtag: String?): Boolean {
         return when (val r = backend.writeIfMatch(leasePath, LeaseJson.toJson(next), expectedEtag)) {
             is CasResult.Ok -> {
                 heldLease = next
                 heldEtag = r.etag
+                unanswered = null
                 true
             }
             is CasResult.Conflict -> {
@@ -212,6 +208,7 @@ class LeaseManager(
                 if (stored != null && runCatching { LeaseJson.fromJson(stored.bytes) }.getOrNull() == next) {
                     heldLease = next
                     heldEtag = stored.etag
+                    unanswered = null
                     true
                 } else {
                     false
@@ -232,6 +229,7 @@ class LeaseManager(
     private fun forget() {
         heldLease = null
         heldEtag = null
+        unanswered = null
     }
 
     companion object {
