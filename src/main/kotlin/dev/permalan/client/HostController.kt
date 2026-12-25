@@ -744,6 +744,8 @@ object HostController {
                 resume
             },
             settle = {
+                //? if <1.13
+                //dev.permalan.compat.finishChunkWrites(server)
                 WorldSettle(
                     lastWrite = { WorldSettle.scan(worldDir) },
                     // Stop waiting once the server stops: its own save keeps the files busy, and the

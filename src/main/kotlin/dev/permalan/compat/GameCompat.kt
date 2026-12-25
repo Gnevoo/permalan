@@ -99,3 +99,16 @@ fun worldIconFile(server: MinecraftServer): java.nio.file.Path? = server.worldSc
 /^* Whoever plays on this computer, who is the host. ^/
 fun hostProfileOf(@Suppress("UNUSED_PARAMETER") server: IntegratedServer): GameProfile? = Minecraft.getInstance().user.gameProfile
 *///?}
+
+//? if <26.3 {
+/** The system's own dialog to open an image: its path, or null. Never on the render thread, it waits for the player. */
+fun chooseImageFile(title: String, kind: String): String? =
+    org.lwjgl.system.MemoryStack.stackPush().use { stack ->
+        val patterns = stack.pointers(
+            org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.png")),
+            org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.jpg")),
+            org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.jpeg")),
+        )
+        org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(title, null, patterns, kind, false)
+    }
+//?}

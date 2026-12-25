@@ -84,7 +84,7 @@ jobs:
 
       - name: Publish Hopline to Maven Local
         working-directory: hopline
-        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.16.5,1.18.2,1.19.2,1.20.1,1.21,26 --stacktrace
+        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.12.2,1.16.5,1.18.2,1.19.2,1.20.1,1.21,26 --stacktrace
 
       # The plugin repositories sometimes fail for a moment, so retry before the real build.
       - name: Download the Gradle plugins
