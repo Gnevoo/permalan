@@ -95,7 +95,7 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 
 ## Requirements
 
-- **Minecraft Java Edition** 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge 26.4.1 is still a beta)
+- **Minecraft Java Edition** 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 or 26.4.1
 - **Fabric** (Fabric API, Fabric Language Kotlin and Hopline, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge and Hopline) or **Forge** 1.20.1 (with Kotlin for Forge 4.13 or newer and Hopline)
 - **Java 17** for 1.20.1, **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
 - Every player needs the mod

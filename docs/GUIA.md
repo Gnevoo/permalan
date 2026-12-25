@@ -4,7 +4,7 @@ Esta guía es para amigos que solo quieren jugar: explica paso a paso cómo inst
 
 ## 1. Instalar el mod
 
-1. Usad todos la misma versión de **Minecraft Java**: 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 o 26.4.1.
+1. Usad todos la misma versión de **Minecraft Java**: 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 o 26.4.1.
 2. Instala el cargador de mods que uséis el grupo:
    - **Fabric**: Fabric Loader, **Fabric API**, **Fabric Language Kotlin** y **Hopline**.
    - **NeoForge** (de la 1.21.1 a la 26.3): **Kotlin for Forge** y **Hopline**.

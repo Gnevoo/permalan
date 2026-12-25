@@ -114,7 +114,9 @@ tasks {
             "license" to sc.properties["mod.license"],
             "credits" to "",
             "minecraft_version_range" to sc.properties["mod.mc_compat"],
-            "neoforge_version" to sc.properties["deps.neo_loader"],
+            // The 26.4.1 jar also runs on 26.4, so it accepts the NeoForge builds of both.
+            "neoforge_version" to
+                if (sc.current.version == "26.4.1") "26.4.0.0-beta" else sc.properties["deps.neo_loader"],
             "neoforge_loader_version_range" to "[1,)",
             "mixin_java" to "JAVA_${requiredJava.majorVersion}",
             "pack_fields" to packFields,
