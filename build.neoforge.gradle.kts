@@ -35,7 +35,7 @@ repositories {
 
 // Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
 // repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
-val hoplineArtifact = "dev.hopline:hopline-neoforge-${sc.current.version}:${libs.versions.hopline.asProvider().get()}"
+val hoplineArtifact = "dev.hopline:hopline-neoforge-${sc.current.version}:${libs.versions.hopline.get()}"
 
 dependencies {
     implementation("thedarkcolour:kotlinforforge-neoforge:${sc.properties["deps.kff"]}")
