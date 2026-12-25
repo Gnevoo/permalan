@@ -3,12 +3,12 @@ package dev.permalan.client
 import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.colored
 import dev.hopline.compat.drawCentered
+import dev.permalan.compat.translationKey
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.MultiLineLabel
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
-import net.minecraft.network.chat.contents.TranslatableContents
 
 /**
  * A plain-words hint on Minecraft's "Saving world" screen while the shutdown save of a hosted
@@ -54,7 +54,7 @@ object SlowSaveHint {
     @JvmStatic
     fun draw(screen: Screen, guiGraphics: GuiGraphics) {
         val seconds = secondsToShow() ?: return
-        if (!isSavingTitleKey((screen.title.contents as? TranslatableContents)?.key)) return
+        if (!isSavingTitleKey(translationKey(screen.title))) return
         val font = Minecraft.getInstance().font
         val hint = Component.translatable("permalan.saving_slow", seconds)
         val wrapWidth = (screen.width - 40).coerceAtMost(360).coerceAtLeast(80)

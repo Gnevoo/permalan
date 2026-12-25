@@ -4,6 +4,7 @@ import dev.hopline.client.ui.HoplineUi
 import dev.hopline.compat.colored
 import dev.hopline.compat.drawCentered
 import dev.hopline.compat.show
+import dev.permalan.compat.PlainScreen
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.MultiLineLabel
@@ -13,7 +14,7 @@ import java.util.Locale
 
 class CloudSaveScreen(
     private val next: Screen?,
-) : Screen(Component.translatable("permalan.exit.title")) {
+) : PlainScreen(Component.translatable("permalan.exit.title")) {
 
     override fun shouldCloseOnEsc(): Boolean = false
 

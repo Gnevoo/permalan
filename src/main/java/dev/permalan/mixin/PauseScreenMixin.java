@@ -2,7 +2,10 @@ package dev.permalan.mixin;
 
 import dev.permalan.client.PermaLanClient;
 import net.minecraft.client.Minecraft;
+//? if >=1.19.4 {
 import net.minecraft.client.gui.components.Button;
+//?} else
+/*import dev.hopline.compat.legacy.Button;*/
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;

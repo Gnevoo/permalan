@@ -166,6 +166,54 @@ class WorldDownloaderTest {
     }
 
     @Test
+    fun `level dat is handed over before anything is replaced, and can stop the download`() {
+        val cloudDir = tmp.resolve("cloud")
+        val hostWorld = createTinyWorld(tmp.resolve("host-world"), seed = 5)
+        val now = 1_000_000L
+        val backend = LocalFolderBackend(cloudDir, clock = { now })
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(backend, tmp.resolve("host-cache"), hostWorld, events) { now }
+        val head: String
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            head = assertNotNull(LeaseJson.fromJson(backend.readSmall("worlds/$cloudId/lease.json")!!.bytes).head)
+        } finally {
+            session.stop(finalSync = false)
+        }
+        val before = createTinyWorld(tmp.resolve("expected"), seed = 6)
+        val targetDir = createTinyWorld(tmp.resolve("saves/world"), seed = 6)
+        val joinerCache = tmp.resolve("joiner-cache")
+
+        assertThrows<IllegalStateException> {
+            WorldDownloader(backend, cloudId, joinerCache, onLevelDat = { error("another version") })
+                .download(head, targetDir) { _, _ -> }
+        }
+        assertDirectoriesEqualByteForByte(before, targetDir)
+        assertFalse(Files.exists(joinerCache.resolve("state.json")))
+
+        var seen: ByteArray? = null
+        val progress = ArrayList<Pair<Long, Long>>()
+        fun download() = WorldDownloader(backend, cloudId, joinerCache, onLevelDat = { seen = it })
+            .download(head, targetDir) { done, total -> progress.add(done to total) }
+        download()
+        assertContentEquals(Files.readAllBytes(hostWorld.resolve("level.dat")), seen)
+        assertDirectoriesEqualByteForByte(hostWorld, targetDir)
+        assertEquals(progress.last().second, progress.last().first)
+
+        // A damaged pack in the cache is downloaded again, also when only level.dat was read from it.
+        Files.list(joinerCache.resolve("packs")).use { it.toList() }.forEach { pack ->
+            Files.write(pack, Files.readAllBytes(pack).also { bytes -> for (i in bytes.indices) bytes[i] = (bytes[i] + 1).toByte() })
+        }
+        seen = null
+        progress.clear()
+        download()
+        assertContentEquals(Files.readAllBytes(hostWorld.resolve("level.dat")), seen)
+        assertDirectoriesEqualByteForByte(hostWorld, targetDir)
+        assertEquals(progress.last().second, progress.last().first)
+    }
+
+    @Test
     fun `corrupt cached pack is detected, re-downloaded and download still succeeds`() {
         val cloudDir = tmp.resolve("cloud")
         val hostWorld = createTinyWorld(tmp.resolve("host-world"), seed = 3)

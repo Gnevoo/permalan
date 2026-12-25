@@ -2,6 +2,7 @@ package dev.permalan.world
 
 import dev.hopline.compat.nameOrNull
 import dev.hopline.compat.setCommandsForEveryone
+import dev.permalan.compat.setServerIcon
 import dev.permalan.PermaLan
 import dev.hopline.compat.PlayerKey
 import dev.hopline.compat.isOwner
@@ -17,11 +18,9 @@ import dev.permalan.client.PermaLanClient
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.mixin.MinecraftServerAccessor
-import dev.permalan.mixin.MinecraftServerStatusIconAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
-import net.minecraft.network.protocol.status.ServerStatus
 import net.minecraft.world.Difficulty
 import net.minecraft.world.level.GameType
 import java.lang.ref.WeakReference
@@ -66,7 +65,10 @@ object WorldSettingsApplier {
             whiteList.remove(entry)
         }
 
+        //? if >=1.19 {
         val hostProfile = server.singleplayerProfile
+        //?} else
+        /*val hostProfile = dev.permalan.compat.hostProfileOf(server)*/
         if (hostProfile != null) {
             whiteList.add(whitelistEntry(keyOf(hostProfile)))
             val hostName = hostProfile.nameOrNull
@@ -148,7 +150,7 @@ object WorldSettingsApplier {
                 }
                 server.execute {
                     if (latestIconHash == hash) {
-                        (server as MinecraftServerStatusIconAccessor).setStatusIcon(ServerStatus.Favicon(bytes))
+                        setServerIcon(server, bytes)
                     }
                 }
             } catch (e: Exception) {

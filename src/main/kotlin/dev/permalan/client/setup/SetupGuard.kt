@@ -13,10 +13,18 @@ import net.minecraft.network.chat.Component
  * invulnerable, and the previous state is restored once the wizard is left.
  */
 abstract class WizardScreen(title: Component) : HoplineScreen(title) {
+    //? if >=1.20 {
     override fun added() {
         super.added()
         SetupGuard.engage()
     }
+    //?} else {
+    /*// Older screens are not told when they are shown: the first frame does it.
+    override fun render(guiGraphics: dev.hopline.compat.legacy.GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
+        SetupGuard.engage()
+        super.render(guiGraphics, mouseX, mouseY, partialTick)
+    }
+    *///?}
 
     override fun removed() {
         super.removed()

@@ -22,7 +22,14 @@ import java.util.concurrent.CompletableFuture;
  */
 @Mixin(LevelStorageSource.class)
 public abstract class LevelStorageSourceMixin {
-    //? if forge {
+    //? if <1.19 {
+    /*@Inject(method = "getLevelList", at = @At("RETURN"), cancellable = true)
+    private void permalan$dropPermanent(CallbackInfoReturnable<List<LevelSummary>> cir) {
+        List<LevelSummary> kept = new ArrayList<>(cir.getReturnValue());
+        kept.removeIf(summary -> ServerListBridge.isPermanentWorld(summary.getLevelId()));
+        cir.setReturnValue(kept);
+    }
+    *///?} else if forge {
     /*// Forge 1.20.1 does not bundle MixinExtras: modify the return value with core Mixin.
     @Inject(method = "loadLevelSummaries", at = @At("RETURN"), cancellable = true)
     private void permalan$dropPermanent(CallbackInfoReturnable<CompletableFuture<List<LevelSummary>>> cir) {

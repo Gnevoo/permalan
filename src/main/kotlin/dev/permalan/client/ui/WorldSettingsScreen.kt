@@ -24,6 +24,7 @@ import dev.permalan.client.PermaLanClient
 import dev.permalan.client.setup.GoogleDriveOneClickScreen
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.cloud.gdrive.revokeGoogleToken
+import dev.permalan.compat.DrawnWidget
 import dev.permalan.config.CloudAccount
 import dev.permalan.world.ServerAppearance
 import dev.permalan.world.WorldSettings
@@ -320,11 +321,11 @@ class WorldSettingsScreen(
     private fun buildAccessTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val onlineBtn = cycleBuilder<Boolean>({ allowNonPremium ->
+        val onlineBtn = choiceBuilder<Boolean>({ allowNonPremium ->
             Component.translatable(
                 if (allowNonPremium) "permalan.settings.online_mode.allow" else "permalan.settings.online_mode.disallow"
             )
-        }, !draft.onlineMode).withValues(listOf(true, false))
+        }, !draft.onlineMode, listOf(true, false))
             .create(
                 0,
                 0,
@@ -410,9 +411,9 @@ class WorldSettingsScreen(
     private fun buildGameTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val difficultyBtn = cycleBuilder<String>({ diff ->
+        val difficultyBtn = choiceBuilder<String>({ diff ->
             Component.translatable("permalan.settings.difficulty.$diff")
-        }, draft.difficulty).withValues(WorldSettingsStore.VALID_DIFFICULTIES)
+        }, draft.difficulty, WorldSettingsStore.VALID_DIFFICULTIES)
             .create(
                 0,
                 0,
@@ -426,9 +427,9 @@ class WorldSettingsScreen(
         difficultyBtn.active = canEdit
         rows.add(listOf(Cell(difficultyBtn, 1)))
 
-        val gameModeBtn = cycleBuilder<String>({ mode ->
+        val gameModeBtn = choiceBuilder<String>({ mode ->
             Component.translatable("permalan.settings.gamemode.$mode")
-        }, draft.defaultGameMode).withValues(WorldSettingsStore.VALID_GAME_MODES)
+        }, draft.defaultGameMode, WorldSettingsStore.VALID_GAME_MODES)
             .create(
                 0,
                 0,
@@ -537,9 +538,9 @@ class WorldSettingsScreen(
     private fun buildCloudTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
         val rows = mutableListOf<List<Cell>>()
 
-        val intervalBtn = cycleBuilder<Int>({ minutes ->
+        val intervalBtn = choiceBuilder<Int>({ minutes ->
             Component.translatable("permalan.settings.upload_interval.value", minutes)
-        }, draft.uploadIntervalMinutes).withValues(WorldSettingsStore.VALID_UPLOAD_INTERVALS)
+        }, draft.uploadIntervalMinutes, WorldSettingsStore.VALID_UPLOAD_INTERVALS)
             .create(
                 0,
                 0,
@@ -794,10 +795,22 @@ class WorldSettingsScreen(
         return SettingsTab("permalan.settings.tab.appearance", columns, rows, topOffset)
     }
 
+    /**
+     * A button that goes through [values]. Before Minecraft 1.21.11 the builder looks up where [initial] is only
+     * in the values it already has: set the other way round, the first click starts from the first value and
+     * can leave the button as it was.
+     */
+    private fun <T : Any> choiceBuilder(label: (T) -> Component, initial: T, values: List<T>): CycleButton.Builder<T> {
+        val builder = cycleBuilder(label, initial).withValues(values)
+        //? if <1.21.11
+        builder.withInitialValue(initial)
+        return builder
+    }
+
     private fun yesNoBuilder(initial: Boolean): CycleButton.Builder<Boolean> =
-        cycleBuilder<Boolean>({ value ->
+        choiceBuilder<Boolean>({ value ->
             Component.translatable(if (value) "permalan.settings.yes" else "permalan.settings.no")
-        }, initial).withValues(listOf(true, false))
+        }, initial, listOf(true, false))
 
     private fun motdCounterWidget(width: Int, text: () -> String): DrawWidget =
         DrawWidget(width, BUTTON_HEIGHT) { g, x, y, w, _ ->
@@ -829,7 +842,7 @@ class WorldSettingsScreen(
                 favicon.clear()
             } else {
                 try {
-                    favicon.upload(NativeImage.read(bytes))
+                    favicon.upload(NativeImage.read(java.io.ByteArrayInputStream(bytes)))
                 } catch (e: Exception) {
                     PermaLan.LOG.warn("Failed to decode settings icon preview: {}", e.message)
                     favicon.clear()
@@ -1011,7 +1024,10 @@ class WorldSettingsScreen(
         if (saving || iconBusy || !editable) return
         iconBusy = true
         val iconPath: Path? = try {
+            //? if >=1.19 {
             srv.getWorldPath(LevelResource.ICON_FILE)
+            //?} else
+            /*srv.worldScreenshotFile.orElse(null)*/
         } catch (e: Exception) {
             PermaLan.LOG.warn("Failed to resolve world icon path: {}", e.message)
             null
@@ -1256,7 +1272,7 @@ class WorldSettingsScreen(
         width: Int,
         height: Int,
         private val drawer: (GuiGraphics, Int, Int, Int, Int) -> Unit,
-    ) : AbstractWidget(0, 0, width, height, Component.empty()) {
+    ) : DrawnWidget(0, 0, width, height, Component.empty()) {
         init {
             active = false
         }
@@ -1315,7 +1331,7 @@ class WorldSettingsScreen(
     private val warningLabel = CachedLabel()
     private val onlineModeWarning: Component = Component.translatable("permalan.settings.online_mode.warning")
 
-    private companion object {
+    internal companion object {
         private const val COLUMN_WIDTH = 360
         private const val FOOTER_GAP = 8
         private const val COLUMN_GAP = 6
@@ -1324,7 +1340,7 @@ class WorldSettingsScreen(
         private const val WARNING_HEIGHT = 20
         private const val PREVIEW_HEIGHT = 42
         private const val MOTD_MAX_RAW = 200
-        private const val TITLE_BAND = 20
+        const val TITLE_BAND = 20
         private const val TAB_BAR_HEIGHT = 24
         private const val FOOTER_HEIGHT = 50
         private const val TAB_TOP_OFFSET_EDITABLE = 6

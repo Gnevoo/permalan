@@ -71,13 +71,21 @@ object ChunkPosCheck {
         else -> null
     }
 
-    /** Root-level chunk position from an NBT payload, or null when the position tags are missing. */
+    /**
+     * Chunk position from an NBT payload, or null when the position tags are missing. It is at the root of the
+     * chunk since Minecraft 1.18, and inside its "Level" compound before.
+     */
     private fun readPosition(nbt: ByteArray, kind: String): Pair<Int, Int>? {
         val input = DataInputStream(ByteArrayInputStream(nbt))
         val rootType = input.readUnsignedByte()
         if (rootType != 10) throw IOException("root tag is not a compound (type $rootType)")
         skipString(input)
+        return readPositionTags(input, kind, root = true)
+    }
 
+    /** Reads the rest of the compound [input] is in. */
+    private fun readPositionTags(input: DataInputStream, kind: String, root: Boolean): Pair<Int, Int>? {
+        var inLevel: Pair<Int, Int>? = null
         var posX: Int? = null
         var posZ: Int? = null
         var position: IntArray? = null
@@ -100,6 +108,11 @@ object ChunkPosCheck {
                         input.skipNBytes(len.toLong() * 4L)
                     }
                 }
+                10 -> if (root && name == "Level" && kind == "region") {
+                    inLevel = readPositionTags(input, kind, root = false)
+                } else {
+                    skipCompound(input)
+                }
                 else -> skipPayload(input, type)
             }
         }
@@ -109,8 +122,8 @@ object ChunkPosCheck {
             if (p.size != 2) throw IOException("Position has ${p.size} int(s), expected 2")
             p[0] to p[1]
         } else {
-            val x = posX ?: return null
-            val z = posZ ?: return null
+            val x = posX ?: return inLevel
+            val z = posZ ?: return inLevel
             x to z
         }
     }

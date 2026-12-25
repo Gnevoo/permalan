@@ -3,6 +3,7 @@ package dev.permalan.forge;
 import dev.permalan.PermaLan;
 
 import dev.permalan.client.PermaLanClient;
+import dev.permalan.client.ui.CloudIndicator;
 import net.minecraft.commands.Commands;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
@@ -46,7 +47,10 @@ public class PermaLanForge {
         PermaLan.nestedModIdsProvider = () -> ModList.get().getMods().stream()
             .filter(mod -> {
                 try {
+                    //? if >=1.19 {
                     return "JarInJar".equals(mod.getOwningFile().getFile().getProvider().name());
+                    //?} else
+                    /*return "JarInJar".equals(mod.getOwningFile().getFile().getLocator().name());*/
                 } catch (RuntimeException e) {
                     return false;
                 }
@@ -58,6 +62,7 @@ public class PermaLanForge {
         PermaLan.INSTANCE.init("forge");
         PermaLanForgeNet.register();
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
+        MinecraftForge.EVENT_BUS.addListener(PermaLanForge::onHud);
     }
 
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
@@ -66,7 +71,7 @@ public class PermaLanForge {
                 // Only whoever runs the world (the current host) may use /permalan; guests don't see it.
                 .requires(src -> PermaLanClient.isLocalHost())
                 .then(Commands.literal("enable").executes(ctx -> {
-                    ctx.getSource().sendSuccess(() -> PermaLanClient.enable(), false);
+                    reply(ctx.getSource(), PermaLanClient.enable());
                     return 1;
                 }))
                 .then(Commands.literal("status").executes(ctx -> {
@@ -82,9 +87,34 @@ public class PermaLanForge {
                     return 1;
                 }))
                 .then(Commands.literal("sync").executes(ctx -> {
-                    ctx.getSource().sendSuccess(() -> PermaLanClient.syncNow(), false);
+                    reply(ctx.getSource(), PermaLanClient.syncNow());
                     return 1;
                 }))
         );
+    }
+
+    // Forge draws the HUD with a class of its own that never calls Gui.render, where GuiMixin draws the cloud
+    // icon everywhere else.
+    //? if >=1.20 {
+    private static void onHud(net.minecraftforge.client.event.RenderGuiEvent.Post event) {
+        CloudIndicator.draw(event.getGuiGraphics());
+    }
+    //?} else if >=1.19 {
+    /*private static void onHud(net.minecraftforge.client.event.RenderGuiEvent.Post event) {
+        CloudIndicator.draw(new dev.hopline.compat.legacy.GuiGraphics(event.getPoseStack()));
+    }
+    *///?} else {
+    /*private static void onHud(net.minecraftforge.client.event.RenderGameOverlayEvent.Post event) {
+        if (event.getType() == net.minecraftforge.client.event.RenderGameOverlayEvent.ElementType.ALL) {
+            CloudIndicator.draw(new dev.hopline.compat.legacy.GuiGraphics(event.getMatrixStack()));
+        }
+    }
+    *///?}
+
+    private static void reply(net.minecraft.commands.CommandSourceStack source, net.minecraft.network.chat.Component text) {
+        //? if >=1.20 {
+        source.sendSuccess(() -> text, false);
+        //?} else
+        /*source.sendSuccess(text, false);*/
     }
 }

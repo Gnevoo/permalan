@@ -14,6 +14,7 @@ import dev.permalan.cloud.Backends
 import dev.permalan.cloud.gboxes.BoxWorld
 import dev.permalan.cloud.gdrive.DriveFailure
 import dev.permalan.cloud.gdrive.DriveProblems
+import dev.permalan.compat.PlainScreen
 import dev.permalan.invite.Invite
 import dev.permalan.invite.InviteCodec
 import dev.permalan.join.JoinDecision
@@ -41,7 +42,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     /** Set when opened for a local PermaLAN world from the singleplayer list: starts at once, never shown. */
     private val autoInvite: Invite? = null,
     private val localLevelId: String? = null,
-) : Screen(Component.translatable("permalan.join.title")) {
+) : PlainScreen(Component.translatable("permalan.join.title")) {
 
     private var addressText: String = ""
     private var autoStarted: Boolean = false

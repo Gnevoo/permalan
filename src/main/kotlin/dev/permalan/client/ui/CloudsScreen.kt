@@ -16,6 +16,7 @@ import dev.permalan.config.CloudAccount
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
+import net.minecraft.client.gui.components.Tooltip
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import java.util.Locale
@@ -65,7 +66,7 @@ class CloudsScreen(
             Minecraft.getInstance().show(PickCloudScreen("permalan.clouds.move.title") { confirmMove(it) })
         }.bounds(left + buttonWidth + GAP, bottomY, buttonWidth, HoplineUi.BUTTON_HEIGHT).build()
         move.active = editable && !busy
-        move.setTooltip(net.minecraft.client.gui.components.Tooltip.create(Component.translatable("permalan.clouds.move.tooltip")))
+        move.setTooltip(Tooltip.create(Component.translatable("permalan.clouds.move.tooltip")))
         addRenderableWidget(move)
         addRenderableWidget(
             Button.builder(Component.translatable("gui.done")) { onClose() }

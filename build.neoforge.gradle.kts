@@ -17,6 +17,9 @@ sourceSets.main {
     java.exclude("dev/permalan/forge/**")
 }
 
+// Stand-ins for what Minecraft has from 1.20 on.
+kotlin.sourceSets.main { kotlin.exclude("dev/permalan/compat/legacy/**") }
+
 repositories {
     // dev.hopline comes only from these (never Maven Central etc.: CI got 429s asking there).
     val hoplineRepos = listOfNotNull(

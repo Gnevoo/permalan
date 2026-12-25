@@ -179,6 +179,7 @@
   "permalan.join.world_moved": "Este mundo se acaba de mover a otra nube. Vuelve a entrar para seguirlo.",
   "permalan.join.empty_world": "El creador todavía no ha subido el mundo: tiene que abrirlo una vez y esperar a que termine la primera subida.",
   "permalan.join.update_required": "Este mundo lo guardó un PermaLAN más nuevo. Actualiza el mod para entrar.",
+  "permalan.join.other_version": "Este mundo es de Minecraft %1$s y estás jugando en %2$s. Ábrelo con Minecraft %1$s para no estropearlo.",
   "permalan.join.invalid": "Eso no es una invitación de PermaLAN válida.",
   "permalan.indicator.uploading": "Subiendo a la nube… %s%%",
   "permalan.indicator.done": "Guardado en la nube",

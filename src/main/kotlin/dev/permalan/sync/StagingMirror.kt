@@ -2,6 +2,7 @@ package dev.permalan.sync
 
 import dev.permalan.sync.region.ChunkPosCheck
 import dev.permalan.util.AtomicFiles
+import dev.permalan.util.FileTimes
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -120,6 +121,8 @@ object StagingMirror {
         val kind = ChunkPosCheck.kindOf(rel)
         var lastProblems: List<String>? = null
         for (attempt in 1..MAX_COPY_ATTEMPTS) {
+            // Or what is written right after the copy could have the same time, and would never be copied.
+            FileTimes.millisUntilSure(Files.getLastModifiedTime(src)).let { if (it > 0) Thread.sleep(it) }
             val beforeSize = Files.size(src)
             val beforeMtime = Files.getLastModifiedTime(src)
             dst.parent?.let { Files.createDirectories(it) }

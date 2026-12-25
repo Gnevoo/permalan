@@ -83,6 +83,7 @@ class HandoffScreen(
                             ).status()
                             val hostStillOnline = leaseStatus is LeaseStatus.Alive &&
                                 leaseStatus.lease.state == LeaseState.HOSTING &&
+                                leaseStatus.lease.startPhase != LeaseManager.PHASE_CLOSING &&
                                 leaseStatus.lease.holder?.id == activeJoin.hostId &&
                                 leaseStatus.lease.transports.isNotEmpty()
                             mc.execute {
