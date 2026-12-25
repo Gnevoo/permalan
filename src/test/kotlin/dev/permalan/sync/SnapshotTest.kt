@@ -68,6 +68,7 @@ class SnapshotTest {
         writeFile(dir.resolve("data/raids.dat"), raidsDat)
         writeFile(dir.resolve("session.lock"), randomBytes(rng, 100))
         writeFile(dir.resolve("foo.tmp"), randomBytes(rng, 100))
+        writeFile(dir.resolve("data/lootr/1/1b/tmp_1b291948-ac4b-4773-83b7-063085beba58.dat"), randomBytes(rng, 100))
         writeFile(dir.resolve("permalan/state.json"), "{\"x\":1}".toByteArray())
         writeFile(dir.resolve("data/DistantHorizons.sqlite"), randomBytes(rng, 300))
         writeFile(dir.resolve("data/DistantHorizons.sqlite-wal"), randomBytes(rng, 300))

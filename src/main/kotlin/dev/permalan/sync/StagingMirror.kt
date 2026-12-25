@@ -3,6 +3,7 @@ package dev.permalan.sync
 import dev.permalan.sync.region.ChunkPosCheck
 import dev.permalan.util.AtomicFiles
 import java.nio.file.Files
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.util.Comparator
@@ -59,14 +60,16 @@ object StagingMirror {
                 if (!Files.isRegularFile(src)) return@forEach
                 if (src.fileName.toString() == "session.lock") return@forEach
 
-                worldFiles.add(rel)
                 val dst = staging.resolve(rel)
+                val (srcSize, srcMtime) = try {
+                    Files.size(src) to Files.getLastModifiedTime(src)
+                } catch (_: NoSuchFileException) {
+                    return@forEach
+                }
                 if (Files.isDirectory(dst)) {
                     AtomicFiles.deleteRecursively(dst)
                 }
 
-                val srcSize = Files.size(src)
-                val srcMtime = Files.getLastModifiedTime(src)
                 val same = Files.isRegularFile(dst) &&
                     Files.size(dst) == srcSize &&
                     // Millisecond precision: a copy keeps fewer timestamp digits on some filesystems
@@ -76,9 +79,15 @@ object StagingMirror {
                 if (same && !(verifyAll && ChunkPosCheck.kindOf(rel) != null)) {
                     unchanged++
                 } else {
-                    bytesCopied += copyStable(src, dst, rel, warnings)
+                    try {
+                        bytesCopied += copyStable(src, dst, rel, warnings)
+                    } catch (_: NoSuchFileException) {
+                        Files.deleteIfExists(dst)
+                        return@forEach
+                    }
                     copied++
                 }
+                worldFiles.add(rel)
             }
         }
 
