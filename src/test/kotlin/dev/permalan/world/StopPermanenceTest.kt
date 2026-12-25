@@ -2,6 +2,7 @@ package dev.permalan.world
 
 import dev.permalan.cloud.LocalFolderBackend
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.config.CloudAccount
 import dev.permalan.lease.Holder
 import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseState
@@ -193,5 +194,34 @@ class StopPermanenceTest {
         assertFailsWith<IllegalArgumentException> { StopPermanence.deleteCloudCopy(backend, "a/b") }
         assertFailsWith<IllegalArgumentException> { StopPermanence.deleteCloudCopy(backend, "") }
         assertNotNull(backend.readSmall("worlds/other/lease.json"))
+    }
+
+    private val cloud = "0a1b2c3d-1111-2222-3333-444455556666"
+
+    private fun account(provider: String = "dropbox", appKey: String = "key", fromInvite: Boolean = false) =
+        CloudAccount("id", provider, appKey, "tok", "label", 0L, fromInvite)
+
+    @Test
+    fun `only the PC that created the world may delete its cloud copy`() {
+        assertEquals(true, StopPermanence.mayDeleteCloud(account(), "My World", cloud))
+        assertEquals(true, StopPermanence.mayDeleteCloud(account("gboxes", "c:index"), "My World", cloud))
+        assertEquals(false, StopPermanence.mayDeleteCloud(null, "My World", cloud))
+        assertEquals(false, StopPermanence.mayDeleteCloud(account(fromInvite = true), "My World", cloud))
+        assertEquals(false, StopPermanence.mayDeleteCloud(account("gboxes", "m:index"), "My World", cloud))
+    }
+
+    @Test
+    fun `a joined world is recognised even if its account was saved as one's own`() {
+        // What versions up to 1.3.7 left behind on a guest's PC after the world moved to another cloud.
+        val joined = StopPermanence.downloadedLevelId("My_World", cloud)
+        assertEquals("PermaLAN-My_World-0a1b2c3d", joined)
+        assertEquals(false, StopPermanence.mayDeleteCloud(account(), joined, cloud))
+        assertEquals(false, StopPermanence.mayDeleteCloud(account(), "$joined-2", cloud))
+    }
+
+    @Test
+    fun `a downloaded world made permanent again belongs to whoever did it`() {
+        val oldFolder = StopPermanence.downloadedLevelId("My_World", "ffffffff-1111-2222-3333-444455556666")
+        assertEquals(true, StopPermanence.mayDeleteCloud(account(), oldFolder, cloud))
     }
 }

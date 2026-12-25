@@ -103,7 +103,7 @@ class PermanentWorldsScreen(private val parent: Screen?) :
                 levelId = levelId,
                 cloudId = cloudId,
                 name = prettyWorldName(levelId),
-                yours = account != null && !account.fromInvite,
+                yours = account?.isOwn == true,
             )
         }
     }
