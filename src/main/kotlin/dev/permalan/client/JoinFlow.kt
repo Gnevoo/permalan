@@ -268,7 +268,7 @@ object JoinFlow {
         val existingBinding = store.bindingForCloud(cloudId)
         val levelId = existingBinding?.levelId ?: uniqueLevelId(
             savesDir,
-            "PermaLAN-${sanitizeWorldName(worldName)}-${cloudId.take(8)}",
+            dev.permalan.world.StopPermanence.downloadedLevelId(sanitizeWorldName(worldName), cloudId),
         )
         val targetDir = savesDir.resolve(levelId)
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)

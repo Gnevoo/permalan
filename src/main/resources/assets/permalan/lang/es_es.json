@@ -673,6 +673,7 @@
   "permalan.stop.warn.invite": "La invitación de tus amigos deja de funcionar: ya no podrán abrir ni alojar este mundo.",
   "permalan.stop.warn.local": "El mundo se queda solo en este PC, en Un jugador, y deja de sincronizarse con la nube.",
   "permalan.stop.warn.cloud_kept": "La copia de la nube NO se borra (%s, carpeta %s). Puedes borrarla tú.",
+  "permalan.stop.warn.cloud_not_created_here": "La copia de la nube NO se borra: este PC se unió a este mundo, no lo creó. Solo puede borrarla quien lo creó, desde el PC donde lo hizo.",
   "permalan.stop.warn.server_list": "Tus amigos conservan este mundo en su lista de servidores; fallará hasta que lo quiten.",
   "permalan.stop.warn.new_invite": "Si vuelves a hacerlo permanente, se creará un mundo nuevo en la nube con una invitación NUEVA.",
   "permalan.stop.warn.backups": "Las copias de PermaLAN de este mundo se conservan.",

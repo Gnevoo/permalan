@@ -673,6 +673,7 @@
   "permalan.stop.warn.invite": "Your friends' invite stops working: they can no longer open or host this world.",
   "permalan.stop.warn.local": "The world stays only on this PC, in Singleplayer, and no longer syncs to the cloud.",
   "permalan.stop.warn.cloud_kept": "The copy in the cloud is NOT deleted (%s, folder %s). You can delete it yourself.",
+  "permalan.stop.warn.cloud_not_created_here": "The copy in the cloud is NOT deleted: this PC joined this world, it did not create it. Only its creator can delete it, on the PC where it was created.",
   "permalan.stop.warn.server_list": "Friends keep this world in their server list; it will fail until they remove it.",
   "permalan.stop.warn.new_invite": "Making it permanent again later creates a new cloud world with a NEW invite.",
   "permalan.stop.warn.backups": "PermaLAN backups of this world are kept.",
