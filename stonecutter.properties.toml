@@ -107,11 +107,17 @@ deps.neo_loader = "26.3.0.119"
 deps.kff = "6.6.0"
 
 ["26.4.1"]
-mod.mc_releases = ["26.4.1"]
+mod.mc_releases = ["26.4", "26.4.1"]
 mod.pack_resource = "104.0"
 mod.pack_data = "129.0"
 
 [fabric."26.4.1"]
-mod.mc_compat = "26.4.1"
+mod.mc_compat = ">=26.4 <=26.4.1"
 deps.fabric_api = "0.169.5+26.4.1"
 deps.flk = "1.14.4+kotlin.2.5.0"
+
+[neoforge."26.4.1"]
+mod.mc_compat = "[26.4.1]"
+mod.mc_releases = ["26.4.1"]
+deps.neo_loader = "26.4.1.5-beta"
+deps.kff = "6.6.0"
