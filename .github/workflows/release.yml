@@ -42,7 +42,7 @@ jobs:
 
       - uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: |
             17
             21
@@ -79,30 +79,18 @@ jobs:
       # The plugin repositories sometimes fail for a moment, so retry before the real build.
       - name: Download the Gradle plugins (Hopline)
         working-directory: hopline
-        run: |
-          for attempt in 1 2 3 4; do
-            if bash gradlew help --quiet; then exit 0; fi
-            echo "::warning::Gradle could not start (attempt $attempt)"
-            sleep $((attempt * 30))
-          done
-          exit 1
+        run: bash .github/gradle/run.sh help --quiet
 
       - name: Publish Hopline to Maven Local
         working-directory: hopline
-        run: ./gradlew publishToMavenLocal --stacktrace
+        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.20.1,1.21,26 --stacktrace
 
       # The plugin repositories sometimes fail for a moment, so retry before the real build.
       - name: Download the Gradle plugins
-        run: |
-          for attempt in 1 2 3 4; do
-            if bash gradlew help --quiet; then exit 0; fi
-            echo "::warning::Gradle could not start (attempt $attempt)"
-            sleep $((attempt * 30))
-          done
-          exit 1
+        run: bash .github/gradle/run.sh help --quiet
 
       - name: Build all versions
-        run: ./gradlew build buildAndCollect --stacktrace
+        run: bash .github/gradle/run.sh build buildAndCollect --stacktrace
 
       - name: Publish to Modrinth and CurseForge
         if: inputs.publish_stores
