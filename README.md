@@ -95,10 +95,10 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 
 ## Requirements
 
-- **Minecraft Java Edition** 1.16.5, 1.18.2, 1.19.2 or 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge: up to 26.3, until NeoForge supports 26.4)
+- **Minecraft Java Edition** 1.16.5, 1.18.2, 1.19.2 or 1.20.1 (Fabric, Forge), 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1 (NeoForge 26.4.1 is still a beta)
 - **Fabric** (Fabric API, Fabric Language Kotlin and Hopline, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge and Hopline) or **Forge** (Hopline; on 1.20.1 also Kotlin for Forge 4.13 or newer)
 - **Java 8** for 1.16.5, **Java 17** for 1.18.2, 1.19.2 and 1.20.1, **Java 21** for 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
-- Hopline 1.2.2 or newer on 1.16.5, 1.18.2 and 1.19.2
+- Hopline 1.2.2 or newer
 - Every player needs the mod and the same Minecraft version: a world is only opened with the version it was saved with
 - A Google Drive account (one click; an Apps Script bridge is also available), a Dropbox account or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
 

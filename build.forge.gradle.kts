@@ -37,8 +37,7 @@ repositories {
 
 // Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
 // repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
-// Hopline has Minecraft versions before 1.20.1 since 1.2.0; the others keep asking for the version they work with.
-val hoplineVersion: String = if (sc.current.parsed < "1.20.1") libs.versions.hopline.legacy.get() else libs.versions.hopline.asProvider().get()
+val hoplineVersion: String = libs.versions.hopline.get()
 val hoplineArtifact = "dev.hopline:hopline-forge-${sc.current.version}:$hoplineVersion"
 
 // The tests use Hopline's helpers too: put the same remapped (SRG -> official) artifact on the
