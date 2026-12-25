@@ -5,7 +5,7 @@ This guide is for friends who just want to play: it explains step by step how to
 
 ## 1. Install the mod
 
-1. Everyone needs the same **Minecraft Java** version: 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 or 26.4.1.
+1. Everyone needs the same **Minecraft Java** version: 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 or 26.4.1.
 2. Install the mod loader your group uses:
    - **Fabric**: Fabric Loader, **Fabric API**, **Fabric Language Kotlin** and **Hopline**.
    - **NeoForge** (1.21.1 to 26.3): **Kotlin for Forge** and **Hopline**.
