@@ -74,4 +74,50 @@ class PermaLanStoreGuestTest {
         kotlin.test.assertFalse(mine.fromInvite)
         assertEquals(1, store.ownAccounts().size)
     }
+
+    @Test
+    fun `a folder somebody else shared through Google is not one's own`() {
+        val store = PermaLanStore(dir)
+        val shared = store.addAccount("gboxes", "m:their-index", "my-token", "Google Drive")
+        val mine = store.addAccount("gboxes", "c:my-index", "my-token", "Google Drive")
+        assertEquals(false, shared.isOwn)
+        assertEquals(true, mine.isOwn)
+        assertEquals(listOf(mine.id), store.ownAccounts().map { it.id })
+    }
+
+    @Test
+    fun `a guest does not become the owner of a world that moves to another cloud`() {
+        val store = PermaLanStore(dir)
+        val guest = store.addInviteAccount("dropbox", "hostKey", "hostTok", "Dropbox")
+        store.rememberGuestWorld("c1", guest.id)
+        store.bindRemote("PermaLAN-World-c1", guest.id, "c1")
+
+        store.followMovedWorld("c1", "gdrive", "hostRoot", "hostTok2", "Google Drive")
+
+        val now = store.account(store.accountForCloud("c1")!!)!!
+        assertEquals("gdrive", now.provider)
+        assertEquals(now.id, store.binding("PermaLAN-World-c1")!!.accountId)
+        assertEquals(false, now.isOwn)
+        assertEquals(emptyList(), store.ownAccounts())
+    }
+
+    @Test
+    fun `a world of nobody known that moves is not taken for one's own`() {
+        val store = PermaLanStore(dir)
+        store.followMovedWorld("c1", "gdrive", "hostRoot", "hostTok", "Google Drive")
+        assertEquals(false, store.account(store.accountForCloud("c1")!!)!!.isOwn)
+    }
+
+    @Test
+    fun `the owner keeps its world when it moves to another cloud`() {
+        val store = PermaLanStore(dir)
+        val own = store.addAccount("dropbox", "myKey", "myTok", "Dropbox")
+        store.bindRemote("World", own.id, "c1")
+
+        store.followMovedWorld("c1", "gdrive", "myRoot", "myTok2", "Google Drive")
+
+        val now = store.account(store.binding("World")!!.accountId)!!
+        assertEquals("gdrive", now.provider)
+        assertEquals(true, now.isOwn)
+    }
 }
