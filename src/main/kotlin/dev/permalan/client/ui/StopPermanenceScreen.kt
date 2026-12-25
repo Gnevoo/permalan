@@ -239,6 +239,8 @@ class StopPermanenceScreen(
         setInitialFocus(download)
     }
 
+    private fun mayDeleteCloud(): Boolean = StopPermanence.mayDeleteCloud(accountRef, levelId, cloudId)
+
     private fun toggleLabel(): Component = Component.literal(
         (if (deleteCloud) "☑ " else "☐ ") + Component.translatable("permalan.stop.delete_cloud").string,
     )
@@ -256,7 +258,8 @@ class StopPermanenceScreen(
         val editY = buttonY - EDIT_GAP - EDIT_BOX_HEIGHT
         val typeLabelY = editY - font.lineHeight - 2
         val toggleW = fittedWidth(toggleLabel())
-        val toggleY = typeLabelY - 6 - BUTTON_HEIGHT
+        val mayDelete = mayDeleteCloud()
+        val toggleY = if (mayDelete) typeLabelY - 6 - BUTTON_HEIGHT else typeLabelY
 
         // The bullets live above the controls; they scroll when the window is too short for all of them.
         val viewTop = BODY_Y
@@ -279,7 +282,8 @@ class StopPermanenceScreen(
         val bullets = listOf(
             Component.translatable("permalan.stop.warn.invite"),
             Component.translatable("permalan.stop.warn.local"),
-            Component.translatable("permalan.stop.warn.cloud_kept", provider, folder),
+            if (mayDelete) Component.translatable("permalan.stop.warn.cloud_kept", provider, folder)
+            else Component.translatable("permalan.stop.warn.cloud_not_created_here"),
             Component.translatable("permalan.stop.warn.server_list"),
             Component.translatable("permalan.stop.warn.new_invite"),
             Component.translatable("permalan.stop.warn.backups"),
@@ -297,11 +301,13 @@ class StopPermanenceScreen(
         warnMaxScroll = maxOf(0, lines.size * LINE_STEP - viewH)
         warnScroll = warnScroll.coerceIn(0, warnMaxScroll)
 
-        val toggle = Button.builder(toggleLabel()) { pressed ->
-            deleteCloud = !deleteCloud
-            pressed.message = toggleLabel()
-        }.bounds(centerX - toggleW / 2, toggleY, toggleW, BUTTON_HEIGHT).build()
-        addRenderableWidget(toggle)
+        if (mayDelete) {
+            val toggle = Button.builder(toggleLabel()) { pressed ->
+                deleteCloud = !deleteCloud
+                pressed.message = toggleLabel()
+            }.bounds(centerX - toggleW / 2, toggleY, toggleW, BUTTON_HEIGHT).build()
+            addRenderableWidget(toggle)
+        }
 
         val edit = EditBox(
             font,
@@ -503,7 +509,7 @@ class StopPermanenceScreen(
 
     private fun startStop() {
         val mc = Minecraft.getInstance()
-        val deleteCloudNow = deleteCloud
+        val deleteCloudNow = deleteCloud && mayDeleteCloud()
         val backend = backendRef
         val myAttempt = ++attempt
         phase = Phase.Working

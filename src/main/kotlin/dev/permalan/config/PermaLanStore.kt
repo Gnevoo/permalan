@@ -2,6 +2,7 @@ package dev.permalan.config
 
 import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
+import dev.permalan.cloud.gboxes.BoxWorld
 import dev.permalan.invite.Invite
 import dev.permalan.util.AtomicFiles
 import dev.hopline.util.Hashing
@@ -24,6 +25,9 @@ data class CloudAccount(
      */
     val fromInvite: Boolean = false,
 ) {
+    /** Not one that came in an invite, nor a folder that somebody else shared through Google. */
+    val isOwn: Boolean get() = !fromInvite && (provider != BoxWorld.PROVIDER || BoxWorld.isCreatorKey(appKey))
+
     /** Never prints the app key or refresh token (accounts end up in logs and exception messages). */
     override fun toString(): String =
         "CloudAccount(id=$id, provider=$provider, label=$label, createdAt=$createdAt, appKey=***, refreshToken=***)"
@@ -92,7 +96,7 @@ class PermaLanStore(private val baseDir: Path) {
 
     /** The player's own clouds: those it connected itself, never ones that arrived in an invite. */
     @Synchronized
-    fun ownAccounts(): List<CloudAccount> = accounts().filterNot { it.fromInvite }
+    fun ownAccounts(): List<CloudAccount> = accounts().filter { it.isOwn }
 
     /**
      * Saves the credential carried by an invite, marked [CloudAccount.fromInvite]. When the player already has the
@@ -150,6 +154,19 @@ class PermaLanStore(private val baseDir: Path) {
         val current = guestWorlds()
         if (current[cloudId] == accountId) return
         writeAtomic(guestWorldsFile, gson.toJson(current + (cloudId to accountId)))
+    }
+
+    /**
+     * World [cloudId] was found to have moved to another main cloud: this PC follows it there. Whoever plays
+     * somebody else's world does not become its owner because it has moved.
+     */
+    @Synchronized
+    fun followMovedWorld(cloudId: String, provider: String, appKey: String, refreshToken: String, label: String) {
+        val own = accountForCloud(cloudId)?.let { account(it) }?.isOwn == true
+        val account = if (own) addAccount(provider, appKey, refreshToken, label)
+        else addInviteAccount(provider, appKey, refreshToken, label)
+        rememberGuestWorld(cloudId, account.id)
+        bindingForCloud(cloudId)?.let { bindRemote(it.levelId, account.id, cloudId) }
     }
 
     private val hiddenServersFile: Path = baseDir.resolve("server-list-hidden.json")

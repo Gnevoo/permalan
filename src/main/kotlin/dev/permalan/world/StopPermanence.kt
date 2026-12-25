@@ -2,6 +2,7 @@ package dev.permalan.world
 
 import com.google.gson.Gson
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.config.CloudAccount
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
 import java.nio.file.Files
@@ -62,6 +63,21 @@ object StopPermanence {
             null
         }
     }
+
+    /** The folder a joined world is downloaded to. Do not change it: [wasDownloaded] recognises those worlds by it. */
+    fun downloadedLevelId(safeName: String, cloudId: String): String = "PermaLAN-$safeName-${cloudId.take(8)}"
+
+    /** Whether this PC got the world by joining it. Whoever creates a permanent world keeps the folder it had. */
+    fun wasDownloaded(levelId: String, cloudId: String): Boolean =
+        levelId.startsWith("PermaLAN-") && levelId.contains("-" + cloudId.take(8))
+
+    /**
+     * Whether the player may delete the cloud copy: only on the PC that created the world, with an account of its
+     * own. Up to 1.3.7 a guest's account could be saved as its own (a folder shared through Google, or a world that
+     * moved to another cloud), so the account alone does not prove whose world it is.
+     */
+    fun mayDeleteCloud(account: CloudAccount?, levelId: String, cloudId: String): Boolean =
+        account?.isOwn == true && !wasDownloaded(levelId, cloudId)
 
     /**
      * Deletes every file under `worlds/<cloudId>` on [backend], `lease.json` last (so the world disappears
