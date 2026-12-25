@@ -4,7 +4,7 @@
 # Hopline, the network mod PermaLAN builds on (a separate required mod, not bundled)
 hopline = "1.1.2"
 # The first Hopline for Minecraft versions before 1.20.1
-hopline-legacy = "1.2.1"
+hopline-legacy = "1.2.2"
 # Cryptography Hopline carries inside on Java 8: the tests need it under its own name
 bouncycastle = "1.87"
 architectury-loom = "1.17.495"

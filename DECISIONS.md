@@ -134,14 +134,14 @@ marked as well, because ignoring a content mod can delete its blocks for good.
 
 Hopline is a separate required mod again: it was bundled in 1.3.3 and 1.3.4 only while CurseForge had not approved it.
 
-## A world is only opened with its Minecraft version (1.3.7)
+## A world is only opened with its Minecraft version (1.3.8)
 
 A cloud world is never opened with another Minecraft version, newer or older, and there is no "continue anyway": a newer
 one converts it for good and leaves the friends on the old version out, an older one damages it. `JoinFlow` compares the
 `level.dat` in the cloud with the running game (`WorldVersion`) before the local copy is touched. Releases that play
 together and write the same worlds count as the same (1.20 and 1.20.1, 1.21 and 1.21.1).
 
-## Minecraft 1.18.2 and 1.19.2 (1.3.7)
+## Minecraft 1.18.2 and 1.19.2 (1.3.8)
 
 The same sources as the other versions. What the old game lacks has a stand-in with the same name and methods in
 `dev.permalan.compat.legacy` (or Hopline's `dev.hopline.compat.legacy`), and the replacements in `stonecutter.gradle.kts`
@@ -152,11 +152,11 @@ These variants build against `hopline-legacy` (Hopline 1.2.0, the first one for 
 and our jar is relocated to use that copy.
 
 Forge up to 1.20.1 draws the HUD with a class of its own that never calls `Gui.render`, so the cloud icon is drawn from
-its HUD event there (it was missing on Forge 1.20.1 before 1.3.7).
+its HUD event there (it was missing on Forge 1.20.1 before 1.3.8).
 
-## Minecraft 1.16.5 (1.3.8)
+## Minecraft 1.16.5 (1.3.9)
 
-The same sources again, on Java 8 this time. All versions before 1.20.1 now build against Hopline 1.2.1.
+The same sources again, on Java 8 this time. All versions before 1.20.1 now build against Hopline 1.2.2.
 
 - **HTTP** comes from `dev.hopline.compat.java8`, Hopline's stand-in for `java.net.http`: the storage backends only change
   their imports. It also trusts the root certificates old Java 8 runtimes lack.
@@ -173,7 +173,7 @@ The same sources again, on Java 8 this time. All versions before 1.20.1 now buil
 On every Forge version up to 1.20.1 the password is asked inside the world, so a wrong one looked like a lost connection:
 the guest was sent back in and asked again without a word. The disconnect screen now stays, with its reason.
 
-## Minecraft 1.12.2 (1.3.9)
+## Minecraft 1.12.2 (1.3.10)
 
 Forge only, with the same cloud format and the same invites. MixinBooter is required, as for Hopline.
 

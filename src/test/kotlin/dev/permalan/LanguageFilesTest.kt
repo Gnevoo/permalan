@@ -31,7 +31,8 @@ class LanguageFilesTest {
     }
 
     private companion object {
-        val PLACEHOLDER = Regex("%(?:\\d+\\$)?.?")
+        /** What the game takes for a placeholder; any other "%" is just a sign. */
+        val PLACEHOLDER = Regex("%(?:\\d+\\$)?(?:[A-Za-z%]|$)")
         val GOOD = Regex("%(?:\\d+\\$)?s")
     }
 }
