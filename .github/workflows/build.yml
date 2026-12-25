@@ -8,29 +8,26 @@ on:
 
 jobs:
   # PermaLAN compiles against Hopline from Maven, and Gradle configures every Stonecutter project
-  # in each job, so every job needs Hopline for all versions: one release for Minecraft 1.20.1 and
-  # newer, another for the older ones. Build them once (cached per Hopline version) and hand them
-  # to the matrix as an artifact.
+  # in each job, so every job needs Hopline for all versions. Build them once (cached per
+  # Hopline version) and hand them to the matrix as an artifact.
   hopline:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
 
-      - name: Hopline versions
-        run: |
-          echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
-          echo "HOPLINE_LEGACY_VERSION=$(sed -n 's/^hopline-legacy = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
+      - name: Hopline version
+        run: echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
 
       - uses: actions/cache@v4
         id: cache
         with:
           path: ~/.m2/repository/dev/hopline
-          key: hopline-maven-${{ env.HOPLINE_VERSION }}-${{ env.HOPLINE_LEGACY_VERSION }}
+          key: hopline-maven-${{ env.HOPLINE_VERSION }}-${{ hashFiles('.github/workflows/build.yml') }}
 
       - uses: actions/setup-java@v5
         if: steps.cache.outputs.cache-hit != 'true'
         with:
-          distribution: temurin
+          distribution: zulu
           java-version: |
             17
             21
@@ -46,30 +43,16 @@ jobs:
           ref: v${{ env.HOPLINE_VERSION }}
           path: hopline
 
-      - uses: actions/checkout@v5
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          repository: Gnevoo/hopline
-          ref: v${{ env.HOPLINE_LEGACY_VERSION }}
-          path: hopline-legacy
-
       # The plugin repositories sometimes fail for a moment, so retry before the real build.
       - name: Download the Gradle plugins
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: hopline
-        run: |
-          for attempt in 1 2 3 4; do
-            if bash gradlew help --quiet; then exit 0; fi
-            echo "::warning::Gradle could not start (attempt $attempt)"
-            sleep $((attempt * 30))
-          done
-          exit 1
+        run: bash .github/gradle/run.sh help --quiet
 
       - name: Publish Hopline to Maven Local
         if: steps.cache.outputs.cache-hit != 'true'
-        run: |
-          (cd hopline && ./gradlew publishToMavenLocal --stacktrace)
-          (cd hopline-legacy && ./gradlew publishToMavenLocal -Phopline.variants=1.18.2,1.19.2 --stacktrace)
+        working-directory: hopline
+        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.18.2,1.19.2,1.20.1,1.21,26 --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
@@ -88,7 +71,6 @@ jobs:
           - 1.19.2-fabric
           - 1.19.2-forge
           - 1.20.1-fabric
-          - 1.20.1-forge
           - 1.21.1-fabric
           - 1.21.1-neoforge
           - 1.21.11-fabric
@@ -100,13 +82,14 @@ jobs:
           - 26.3-fabric
           - 26.3-neoforge
           - 26.4.1-fabric
+          - 26.4.1-neoforge
     name: ${{ matrix.project }}
     steps:
       - uses: actions/checkout@v5
 
       - uses: actions/setup-java@v5
         with:
-          distribution: temurin
+          distribution: zulu
           # Toolchains: 17 for 1.18.2-1.20.1, 21 for 1.20.5-1.21.x, 25 for 26.x (Gradle itself runs on 25)
           java-version: |
             17
@@ -122,16 +105,10 @@ jobs:
 
       # The plugin repositories sometimes fail for a moment, so retry before the real build.
       - name: Download the Gradle plugins
-        run: |
-          for attempt in 1 2 3 4; do
-            if bash gradlew help --quiet; then exit 0; fi
-            echo "::warning::Gradle could not start (attempt $attempt)"
-            sleep $((attempt * 30))
-          done
-          exit 1
+        run: bash .github/gradle/run.sh help --quiet
 
       - name: Build and test
-        run: ./gradlew ":${{ matrix.project }}:build" --stacktrace
+        run: bash .github/gradle/run.sh ":${{ matrix.project }}:build" --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
