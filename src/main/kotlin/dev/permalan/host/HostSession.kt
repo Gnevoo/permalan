@@ -53,6 +53,7 @@ sealed class HostEvent {
     data class Uploaded(val generation: Long, val chunksChanged: Int, val bytes: Long, val millis: Long) : HostEvent()
     object NothingChanged : HostEvent()
     data class HeldByOther(val holderName: String) : HostEvent()
+    object Deleted : HostEvent()                // the cloud copy of this world has been deleted
     object RemoteIsNewer : HostEvent()          // cloud head differs from the last head this machine uploaded
     data class ModsMismatch(val diff: ModDiff) : HostEvent()
     object LeaseLost : HostEvent()
@@ -197,7 +198,7 @@ class HostSession(
     /** False (lease released, RemoteIsNewer reported) when the cloud head is not the last one this machine uploaded. */
     private fun headMatchesLastUpload(head: String?, state: LocalState): Boolean {
         if (head != null && head != state.lastHead) {
-            events(HostEvent.RemoteIsNewer)
+            events(if (dev.permalan.world.StopPermanence.isDeleted(head)) HostEvent.Deleted else HostEvent.RemoteIsNewer)
             try {
                 lease.release()
             } catch (e: Exception) {

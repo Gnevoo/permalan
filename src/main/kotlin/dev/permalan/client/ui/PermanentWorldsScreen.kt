@@ -53,12 +53,29 @@ class PermanentWorldsScreen(private val parent: Screen?) :
         addRenderableWidget(list)
         list.replaceEntries(rows.map { WorldEntry(it) })
 
-        val left = centerX - BUTTON_WIDTH / 2
-        addRenderableWidget(
-            Button.builder(Component.translatable("gui.done")) {
-                onClose()
-            }.bounds(left, height - 24, BUTTON_WIDTH, BUTTON_HEIGHT).build(),
-        )
+        val hiddenRows = rows.filter { it.hidden }
+        if (hiddenRows.isNotEmpty()) {
+            val sharedW = minOf(BUTTON_WIDTH, (width - 28) / 2)
+            val totalW = sharedW * 2 + 4
+            val leftX = centerX - totalW / 2
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.worlds.show_hidden", hiddenRows.size)) {
+                    showHidden(hiddenRows)
+                }.bounds(leftX, height - 24, sharedW, BUTTON_HEIGHT).build(),
+            )
+            addRenderableWidget(
+                Button.builder(Component.translatable("gui.done")) {
+                    onClose()
+                }.bounds(leftX + sharedW + 4, height - 24, sharedW, BUTTON_HEIGHT).build(),
+            )
+        } else {
+            val left = centerX - BUTTON_WIDTH / 2
+            addRenderableWidget(
+                Button.builder(Component.translatable("gui.done")) {
+                    onClose()
+                }.bounds(left, height - 24, BUTTON_WIDTH, BUTTON_HEIGHT).build(),
+            )
+        }
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
@@ -86,6 +103,12 @@ class PermanentWorldsScreen(private val parent: Screen?) :
             PermaLan.LOG.warn("Permanent worlds screen: listing worlds failed: {}", t.javaClass.simpleName)
             emptyList()
         }
+        val hiddenIds = try {
+            store.hiddenFromServerList()
+        } catch (t: Exception) {
+            PermaLan.LOG.warn("Permanent worlds screen: reading hidden worlds failed: {}", t.javaClass.simpleName)
+            emptySet()
+        }
         return known.map { (levelId, cloudId) ->
             val binding = try {
                 store.binding(levelId)
@@ -103,9 +126,22 @@ class PermanentWorldsScreen(private val parent: Screen?) :
                 levelId = levelId,
                 cloudId = cloudId,
                 name = prettyWorldName(levelId),
-                yours = account != null && !account.fromInvite,
+                yours = account?.isOwn == true,
+                hidden = cloudId in hiddenIds,
             )
         }
+    }
+
+    private fun showHidden(hiddenRows: List<WorldRow>) {
+        try {
+            for (row in hiddenRows) {
+                store.setHiddenFromServerList(row.cloudId, false)
+            }
+            ServerListBridge.ensurePermanentEntries(Minecraft.getInstance())
+        } catch (t: Exception) {
+            PermaLan.LOG.warn("Permanent worlds screen: showing hidden worlds failed: {}", t.javaClass.simpleName)
+        }
+        rebuildWidgets()
     }
 
     private fun onRowAction(row: WorldRow) {
@@ -172,6 +208,24 @@ class PermanentWorldsScreen(private val parent: Screen?) :
             builder.build().apply { active = !HostController.isHosting() }
         }
 
+        private val deleteBtn: Button? = if (row.yours) {
+            val builder = Button.builder(
+                Component.translatable("permalan.delete.button").withStyle(ChatFormatting.RED),
+            ) {
+                if (!HostController.isHosting()) {
+                    Minecraft.getInstance().show(
+                        DeleteWorldScreen(this@PermanentWorldsScreen, row.levelId, row.cloudId, row.name),
+                    )
+                }
+            }.bounds(0, 0, ROW_BTN_WIDTH, ITEM_BTN_HEIGHT)
+            if (HostController.isHosting()) {
+                builder.tooltip(Tooltip.create(Component.translatable("permalan.delete.in_world_hint")))
+            }
+            builder.build().apply { active = !HostController.isHosting() }
+        } else {
+            null
+        }
+
         private fun actionLabel(): Component =
             Component.translatable(if (row.yours) "permalan.stop.button" else "permalan.stop.remove_button")
 
@@ -210,21 +264,42 @@ class PermanentWorldsScreen(private val parent: Screen?) :
                 if (row.yours) "permalan.worlds.yours" else "permalan.worlds.joined",
             ).string
             val separator = "  ·  "
-            val tagText = separator + tag
+            val tagText = separator + tag + if (row.hidden) {
+                separator + Component.translatable("permalan.worlds.hidden").string
+            } else {
+                ""
+            }
             val maxTextWidth = width - ROW_BTN_WIDTH - 12
             val name = font.ellipsize(row.name, (maxTextWidth - font.width(tagText)).coerceAtLeast(0))
             val textY = top + (height - font.lineHeight) / 2
             guiGraphics.drawString(font, name, left + 4, textY, HoplineScreen.TEXT, false)
             guiGraphics.drawString(font, tagText, left + 4 + font.width(name), textY, COLOR_MUTED, false)
-            actionBtn.x = left + width - ROW_BTN_WIDTH - 2
-            actionBtn.y = top + (height - ITEM_BTN_HEIGHT) / 2
-            actionBtn.active = !HostController.isHosting()
-            actionBtn.render(guiGraphics, mouseX, mouseY, partialTick)
+            val btnX = left + width - ROW_BTN_WIDTH - 2
+            val hosting = HostController.isHosting()
+            val second = deleteBtn
+            if (second != null) {
+                val pairY = top + (height - (ITEM_BTN_HEIGHT * 2 + 2)) / 2
+                actionBtn.x = btnX
+                actionBtn.y = pairY
+                actionBtn.active = !hosting
+                actionBtn.render(guiGraphics, mouseX, mouseY, partialTick)
+                second.x = btnX
+                second.y = pairY + ITEM_BTN_HEIGHT + 2
+                second.active = !hosting
+                second.render(guiGraphics, mouseX, mouseY, partialTick)
+            } else {
+                actionBtn.x = btnX
+                actionBtn.y = top + (height - ITEM_BTN_HEIGHT) / 2
+                actionBtn.active = !hosting
+                actionBtn.render(guiGraphics, mouseX, mouseY, partialTick)
+            }
         }
 
-        override fun children(): List<GuiEventListener> = listOf(actionBtn)
+        override fun children(): List<GuiEventListener> =
+            if (deleteBtn != null) listOf(actionBtn, deleteBtn) else listOf(actionBtn)
 
-        override fun narratables(): List<NarratableEntry> = listOf(actionBtn)
+        override fun narratables(): List<NarratableEntry> =
+            if (deleteBtn != null) listOf(actionBtn, deleteBtn) else listOf(actionBtn)
     }
 
     private companion object {
@@ -233,7 +308,7 @@ class PermanentWorldsScreen(private val parent: Screen?) :
         private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
         private const val ROW_BTN_WIDTH = 150
         private const val ITEM_BTN_HEIGHT = 18
-        private const val ROW_HEIGHT = 32
+        private const val ROW_HEIGHT = 44
         private const val TITLE_Y = 8
         private const val LIST_TOP = 36
         private const val MIN_LIST_HEIGHT = 40
@@ -247,4 +322,5 @@ private data class WorldRow(
     val cloudId: String,
     val name: String,
     val yours: Boolean,
+    val hidden: Boolean,
 )

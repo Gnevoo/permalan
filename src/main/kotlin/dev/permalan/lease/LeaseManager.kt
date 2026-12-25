@@ -60,6 +60,14 @@ class LeaseManager(
     fun reserve(vanished: Lease, modsHash: String, mcVersion: String): AcquireResult =
         acquire(emptyList(), LeaseState.STARTING, modsHash, mcVersion, vanished, PHASE_OPENING)
 
+    /**
+     * Only a world that nobody has: not this player on another computer either, nor one that is being handed to them.
+     * [again]: the epoch of a claim made here before that could not be given back.
+     */
+    @Synchronized
+    fun claimUnused(again: Long?, modsHash: String, mcVersion: String): AcquireResult =
+        acquire(emptyList(), LeaseState.STARTING, modsHash, mcVersion, unusedBut = again ?: NO_EPOCH)
+
     private fun acquire(
         transports: List<Transport>,
         state: LeaseState,
@@ -67,6 +75,7 @@ class LeaseManager(
         mcVersion: String,
         vanished: Lease? = null,
         startPhase: String? = null,
+        unusedBut: Long? = null,
     ): AcquireResult {
         val now = clock()
         val v = backend.readSmall(leasePath)
@@ -89,7 +98,10 @@ class LeaseManager(
         }
         val current = LeaseJson.fromJson(v.bytes)
         val status = classify(current)
-        val allowed = current.holder?.id == self.id || when {
+        val mine = current.holder?.id == self.id
+        val allowed = if (unusedBut != null) {
+            status is LeaseStatus.Idle || status is LeaseStatus.Expired || mine && current.epoch == unusedBut
+        } else mine || when {
             vanished != null ->
                 current.epoch == vanished.epoch && current.holder?.id == vanished.holder?.id && status !is LeaseStatus.Idle &&
                     !(status is LeaseStatus.Alive && current.startPhase == PHASE_CLOSING)
@@ -148,8 +160,9 @@ class LeaseManager(
         writeCas(next, etag)
     }
 
+    /** Null: there is nothing to download any more, as before the first upload. */
     @Synchronized
-    fun commitHead(newHead: String): Boolean = withHeldLease { current, etag ->
+    fun commitHead(newHead: String?): Boolean = withHeldLease { current, etag ->
         writeCas(current.copy(head = newHead, heartbeatMillis = clock()), etag)
     }
 
@@ -233,6 +246,8 @@ class LeaseManager(
     }
 
     companion object {
+        private const val NO_EPOCH = -1L
+
         /**
          * startPhase of a HOSTING lease whose host has stopped serving and is uploading the world before
          * releasing; startProgress = upload percent.

@@ -214,6 +214,13 @@ class BoxedDriveBackend(
 
     override fun serverTimeMillis(): Long = files.serverTimeMillis()
 
+    /** For a world that has been deleted: its folder in Drive goes too, unless anything but [mark] is still in the boxes. */
+    fun discard(mark: String): Boolean {
+        if (!isCreator || readDir().entries.keys.any { it != mark }) return false
+        files.trash(index.folder)
+        return true
+    }
+
     /** Number of free boxes, for UI. */
     fun freeBoxes(): Int {
         val d = readDir()

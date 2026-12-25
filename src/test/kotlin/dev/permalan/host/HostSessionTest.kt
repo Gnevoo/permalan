@@ -162,6 +162,15 @@ class HostSessionTest {
         assertFalse(sFresh.active)
         assertIs<HostEvent.RemoteIsNewer>(awaitNonProgressEvent(eventsFresh))
 
+        // Deleted from the cloud: not even the computer that has all of it uploads it again
+        val owner = dev.permalan.lease.LeaseManager(backend, "worlds/$cloudId/lease.json", alice, clock = { now })
+        assertIs<dev.permalan.lease.AcquireResult.Acquired>(owner.claimForStart("mods", "1.21.1"))
+        assertTrue(owner.commitHead(dev.permalan.world.StopPermanence.deletedHead(cloudId)))
+        assertTrue(owner.release())
+        val eventsGone = LinkedBlockingQueue<HostEvent>()
+        assertFalse(newSession(backend, alice, cache1, worldDir, eventsGone) { now }.start())
+        assertIs<HostEvent.Deleted>(awaitNonProgressEvent(eventsGone))
+
         // Session with first cacheDir -> start true
         val eventsReopen = LinkedBlockingQueue<HostEvent>()
         val sReopen = newSession(backend, alice, cache1, worldDir, eventsReopen) { now }

@@ -19,6 +19,23 @@ object StopPermanence {
 
     enum class Freshness { NO_CLOUD_COPY, UP_TO_DATE, CLOUD_NEWER }
 
+    /**
+     * In place of the newest manifest, in the lease of a world whose cloud copy has been deleted. Without it the world
+     * would look as if it had never been uploaded, and a friend who once hosted it would fill the cloud with their old
+     * copy again. Versions that do not know it look for that manifest, find none, and stop.
+     */
+    fun deletedHead(cloudId: String): String = "worlds/$cloudId/deleted"
+
+    fun headOf(status: LeaseStatus): String? = when (status) {
+        is LeaseStatus.Absent -> null
+        is LeaseStatus.Alive -> status.lease.head
+        is LeaseStatus.Expired -> status.lease.head
+        is LeaseStatus.Handoff -> status.lease.head
+        is LeaseStatus.Idle -> status.lease.head
+    }
+
+    fun isDeleted(head: String?): Boolean = head != null && head.endsWith("/deleted")
+
     private val gson = Gson()
     private val CLOUD_ID = Regex("^[A-Za-z0-9_-]+$")
 
@@ -41,8 +58,8 @@ object StopPermanence {
             }
             is LeaseStatus.Handoff -> Availability.HandoffInProgress
             is LeaseStatus.Absent -> Availability.Ok(null)
-            is LeaseStatus.Expired -> Availability.Ok(status.lease.head)
-            is LeaseStatus.Idle -> Availability.Ok(status.lease.head)
+            is LeaseStatus.Expired -> Availability.Ok(status.lease.head.takeUnless(::isDeleted))
+            is LeaseStatus.Idle -> Availability.Ok(status.lease.head.takeUnless(::isDeleted))
         }
     }
 
@@ -64,23 +81,24 @@ object StopPermanence {
     }
 
     /**
-     * Deletes every file under `worlds/<cloudId>` on [backend], `lease.json` last (so the world disappears
-     * from the server list only once its data is gone). Returns how many files were deleted. Exceptions
-     * propagate to the caller; [cloudId] must be a single safe path segment.
+     * Deletes every file under `worlds/<cloudId>` on [backend] but `lease.json`, which says that the world is gone
+     * ([deletedHead]). Returns how many files were deleted. Exceptions
+     * propagate to the caller; [cloudId] must be a single safe path segment. [onProgress]: files deleted, files in all.
      */
-    fun deleteCloudCopy(backend: StorageBackend, cloudId: String): Int {
+    fun deleteCloudCopy(backend: StorageBackend, cloudId: String, onProgress: (Int, Int) -> Unit = { _, _ -> }): Int {
         require(CLOUD_ID.matches(cloudId)) { "invalid cloudId: $cloudId" }
         val root = "worlds/$cloudId"
         val leasePath = "$root/lease.json"
         // `list` is recursive in every backend, but its prefix is textual: keep only files inside this world.
         val files = backend.list(root)
             .map { it.path }
-            .filter { it.startsWith("$root/") }
-            .sortedWith(compareBy<String> { it == leasePath }.thenBy { it })
+            .filter { it.startsWith("$root/") && it != leasePath }
+            .sorted()
         var deleted = 0
         for (path in files) {
             backend.delete(path)
             deleted++
+            onProgress(deleted, files.size)
         }
         return deleted
     }

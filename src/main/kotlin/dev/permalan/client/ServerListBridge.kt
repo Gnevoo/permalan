@@ -143,7 +143,8 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                                     .withStyle(ChatFormatting.YELLOW)
                             }
                             is LeaseStatus.Idle, LeaseStatus.Absent, is LeaseStatus.Expired -> {
-                                longStatus = Component.translatable("permalan.serverlist.motd.idle")
+                                val gone = dev.permalan.world.StopPermanence.isDeleted(JoinFlow.extractHead(status))
+                                longStatus = Component.translatable(if (gone) "permalan.serverlist.motd.deleted" else "permalan.serverlist.motd.idle")
                                     .withStyle(ChatFormatting.GRAY)
                                 shortStatus = Component.translatable("permalan.serverlist.status.idle")
                                     .withStyle(ChatFormatting.GRAY)
@@ -258,6 +259,26 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
         return added
     }
 
+    /**
+     * The player wants [data] gone. For a permanent world of their own that can mean two things, so they are asked;
+     * [fromList] only takes the entry away. False for every other entry: the game asks its own question.
+     */
+    @JvmStatic
+    fun asksDelete(parent: Screen, data: ServerData, fromList: Runnable): Boolean = try {
+        val store = PermaLanClient.store
+        val binding = InviteCodec.decode(data.ip)?.let { store.bindingForCloud(it.cloudId) }
+        val cloudId = binding?.cloudId
+        if (cloudId == null || store.account(binding.accountId)?.isOwn != true) {
+            false
+        } else {
+            Minecraft.getInstance().show(dev.permalan.client.ui.DeleteChoiceScreen(parent, binding.levelId, cloudId, fromList))
+            true
+        }
+    } catch (e: Exception) {
+        PermaLan.LOG.warn("Could not tell whose world is being removed: {}", e.toString())
+        false
+    }
+
     /** A PermaLAN entry the player deleted: remember it, so it is not added back on the next screen open. */
     override fun onEntryRemoved(data: ServerData) {
         if (!isPermaLan(data.ip)) return
@@ -286,10 +307,23 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
     @Volatile
     private var openList: java.lang.ref.WeakReference<ServerList>? = null
 
+    /** Entries have come or gone while the Multiplayer screen was in the background. */
+    @Volatile
+    private var changedSince = false
+
+    /** Whether the Multiplayer screen, which is back with its own [list], has to show it anew. */
+    @JvmStatic
+    fun changedWhileAway(list: ServerList): Boolean {
+        if (!changedSince) return false
+        changedSince = false
+        ensurePermanentEntries(list)
+        return true
+    }
+
     /** Adds the server entry for a world that has just become permanent (outside the Multiplayer screen). */
     @JvmStatic
     fun ensurePermanentEntries(mc: Minecraft): Int = try {
-        ensurePermanentEntries(ServerList(mc).also { it.load() })
+        ensurePermanentEntries(ServerList(mc).also { it.load() }).also { if (it > 0) changedSince = true }
     } catch (e: Exception) {
         PermaLan.LOG.warn("Could not add permanent worlds to the server list: {}", e.message)
         0
@@ -300,7 +334,12 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
     fun removePermanentEntries(mc: Minecraft, cloudId: String): Int = try {
         val removed = removeFrom(ServerList(mc).also { it.load() }, cloudId)
         // Also from the Multiplayer screen's in-memory list (B49), on the client thread.
-        openList?.get()?.let { open -> mc.execute { runCatching { removeFrom(open, cloudId) } } }
+        openList?.get()?.let { open ->
+            mc.execute {
+                runCatching { removeFrom(open, cloudId) }
+                changedSince = true
+            }
+        }
         runCatching { PermaLanClient.store.setHiddenFromServerList(cloudId, false) }
             .onFailure { PermaLan.LOG.warn("Could not forget the removed server entry: {}", it.message) }
         removed

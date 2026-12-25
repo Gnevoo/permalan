@@ -832,6 +832,10 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             failWithComponent(mc, myAttempt, Component.translatable("permalan.join.empty_world"))
             return false
         }
+        if (dev.permalan.world.StopPermanence.isDeleted(head)) {
+            failWithComponent(mc, myAttempt, Component.translatable("permalan.join.deleted"))
+            return false
+        }
         setStep(JoinStep.MODS, STEP_ACTIVE)
         val result = JoinFlow.host(
             mc = mc,

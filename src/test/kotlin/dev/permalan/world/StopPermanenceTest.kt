@@ -126,6 +126,15 @@ class StopPermanenceTest {
     }
 
     @Test
+    fun `a deleted world is free and has nothing to download`() {
+        val gone = sampleLease(state = LeaseState.IDLE, head = StopPermanence.deletedHead("w"))
+        assertEquals(StopPermanence.Availability.Ok(null), StopPermanence.availability(LeaseStatus.Idle(gone), selfId, false))
+        assertEquals(StopPermanence.Availability.Ok(null), StopPermanence.availability(LeaseStatus.Expired(gone), selfId, false))
+        assertTrue(StopPermanence.isDeleted(gone.head))
+        assertTrue(!StopPermanence.isDeleted(leaseHead) && !StopPermanence.isDeleted(null))
+    }
+
+    @Test
     fun `freshness compares cloud and local heads`() {
         assertEquals(
             StopPermanence.Freshness.NO_CLOUD_COPY,
@@ -165,7 +174,7 @@ class StopPermanenceTest {
     }
 
     @Test
-    fun `deleteCloudCopy removes only that world and lease json last`() {
+    fun `deleteCloudCopy removes only that world and leaves its lease`() {
         val local = LocalFolderBackend(tmp.resolve("cloud"))
         val backend = RecordingBackend(local)
         put(backend, "worlds/abc/lease.json")
@@ -174,12 +183,10 @@ class StopPermanenceTest {
         put(backend, "worlds/other/manifests/1.json")
         put(backend, "worlds/abc2/lease.json")
 
-        assertEquals(3, StopPermanence.deleteCloudCopy(backend, "abc"))
+        assertEquals(2, StopPermanence.deleteCloudCopy(backend, "abc"))
 
-        assertEquals(3, backend.deleted.size)
-        assertEquals("worlds/abc/lease.json", backend.deleted.last())
-        assertNull(local.readSmall("worlds/abc/lease.json"))
-        assertTrue(local.list("worlds/abc/").isEmpty())
+        assertEquals(2, backend.deleted.size)
+        assertEquals(listOf("worlds/abc/lease.json"), local.list("worlds/abc/").map { it.path })
         assertNotNull(local.readSmall("worlds/other/manifests/1.json"))
         assertNotNull(local.readSmall("worlds/abc2/lease.json"))
     }

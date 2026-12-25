@@ -74,4 +74,14 @@ class PermaLanStoreGuestTest {
         kotlin.test.assertFalse(mine.fromInvite)
         assertEquals(1, store.ownAccounts().size)
     }
+
+    @Test
+    fun `a folder somebody else shared through Google is not one's own`() {
+        val store = PermaLanStore(dir)
+        val shared = store.addAccount("gboxes", "m:their-index", "my-token", "Google Drive")
+        val mine = store.addAccount("gboxes", "c:my-index", "my-token", "Google Drive")
+        assertEquals(false, shared.isOwn)
+        assertEquals(true, mine.isOwn)
+        assertEquals(listOf(mine.id), store.ownAccounts().map { it.id })
+    }
 }

@@ -27,6 +27,7 @@ import dev.hopline.util.Json
 import net.minecraft.network.chat.ClickEvent
 import dev.hopline.p2p.P2pClient
 import dev.permalan.sync.UnsupportedWorldFormatException
+import dev.permalan.world.StopPermanence
 import net.minecraft.SharedConstants
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ConnectScreen
@@ -154,6 +155,10 @@ object JoinFlow {
             onFailure(Component.translatable("permalan.join.empty_world"))
             return HostResult.Failed
         }
+        if (StopPermanence.isDeleted(head)) {
+            onFailure(Component.translatable("permalan.join.deleted"))
+            return HostResult.Failed
+        }
 
         val self = Holder(mc.user.profileId.toString(), mc.user.name)
         val leaseManager = LeaseManager(backend, "worlds/$cloudId/lease.json", self)
@@ -171,6 +176,13 @@ object JoinFlow {
                 val holderName = (status as? LeaseStatus.Alive)?.lease?.holder?.name ?: "?"
                 return HostResult.LostClaim(holderName)
             }
+        }
+
+        // Deleted since [head] was read: this computer may still have all of it, and must not bring it back.
+        if (StopPermanence.isDeleted((claim as? AcquireResult.Acquired)?.lease?.head)) {
+            runCatching { leaseManager.release() }
+            onFailure(Component.translatable("permalan.join.deleted"))
+            return HostResult.Failed
         }
 
         // A world moved to another cloud keeps its old copy (and a free lease) behind: hosting it there

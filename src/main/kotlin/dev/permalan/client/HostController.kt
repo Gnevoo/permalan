@@ -476,7 +476,12 @@ object HostController {
         val self = Holder(mc.user.profileId.toString(), mc.user.name)
         val lease = dev.permalan.lease.LeaseManager(old, "worlds/$cloudId/lease.json", self)
         when (val r = lease.claimForStart(PermaLan.modsHash(), mcVersionName())) {
-            is dev.permalan.lease.AcquireResult.Acquired -> Unit
+            is dev.permalan.lease.AcquireResult.Acquired -> if (dev.permalan.world.StopPermanence.isDeleted(r.lease.head)) {
+                // Deleted on another computer. In the new cloud it would look as if it had never been uploaded.
+                runCatching { lease.release() }
+                store.setPendingMove(cloudId, null)
+                return
+            }
             is dev.permalan.lease.AcquireResult.HeldBy -> {
                 showChat(Component.translatable("permalan.clouds.move.busy", r.lease.holder?.name ?: "?"))
                 return
@@ -1068,6 +1073,10 @@ object HostController {
             is HostEvent.HeldByOther -> {
                 PermaLan.LOG.warn("World is currently hosted by {}", event.holderName)
                 showChat(Component.translatable("permalan.host.held_by", event.holderName))
+            }
+            is HostEvent.Deleted -> {
+                PermaLan.LOG.warn("The cloud copy of this world has been deleted; skipping host uploads")
+                showChat(Component.translatable("permalan.host.deleted"))
             }
             is HostEvent.RemoteIsNewer -> {
                 PermaLan.LOG.warn("Cloud has a newer version of this world; skipping host uploads")
