@@ -59,12 +59,7 @@ object PermaLanClient {
             // so the next host start or join goes straight there.
             dev.permalan.cloud.Backends.onWorldMoved = { cloudId, moved ->
                 try {
-                    // Whoever plays somebody else's world does not become its owner because it has moved.
-                    val own = s.accountForCloud(cloudId)?.let { s.account(it) }?.isOwn == true
-                    val acc = if (own) s.addAccount(moved.provider, moved.appKey, moved.refreshToken, moved.label)
-                    else s.addInviteAccount(moved.provider, moved.appKey, moved.refreshToken, moved.label)
-                    s.rememberGuestWorld(cloudId, acc.id)
-                    s.bindingForCloud(cloudId)?.let { s.bindRemote(it.levelId, acc.id, cloudId) }
+                    s.followMovedWorld(cloudId, moved.provider, moved.appKey, moved.refreshToken, moved.label)
                 } catch (e: Exception) {
                     PermaLan.LOG.warn("Could not update the bindings of moved world {}: {}", cloudId, e.message)
                 }

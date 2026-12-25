@@ -127,6 +127,7 @@ class PermanentWorldsScreen(private val parent: Screen?) :
                 cloudId = cloudId,
                 name = prettyWorldName(levelId),
                 yours = account?.isOwn == true,
+                mayDelete = store.mayDeleteCloud(levelId),
                 hidden = cloudId in hiddenIds,
             )
         }
@@ -149,8 +150,13 @@ class PermanentWorldsScreen(private val parent: Screen?) :
         val mc = Minecraft.getInstance()
         if (row.yours) {
             mc.show(StopPermanenceScreen(this, row.levelId, row.cloudId, row.name))
-            return
+        } else {
+            askToRemove(row)
         }
+    }
+
+    private fun askToRemove(row: WorldRow) {
+        val mc = Minecraft.getInstance()
         mc.show(
             HoplineConfirmScreen(
                 { confirmed ->
@@ -208,18 +214,21 @@ class PermanentWorldsScreen(private val parent: Screen?) :
             builder.build().apply { active = !HostController.isHosting() }
         }
 
-        private val deleteBtn: Button? = if (row.yours) {
+        private val secondBtn: Button? = if (row.yours) {
             val builder = Button.builder(
-                Component.translatable("permalan.delete.button").withStyle(ChatFormatting.RED),
+                if (row.mayDelete) Component.translatable("permalan.delete.button").withStyle(ChatFormatting.RED)
+                else Component.translatable("permalan.stop.remove_button"),
             ) {
-                if (!HostController.isHosting()) {
-                    Minecraft.getInstance().show(
+                when {
+                    HostController.isHosting() -> {}
+                    row.mayDelete -> Minecraft.getInstance().show(
                         DeleteWorldScreen(this@PermanentWorldsScreen, row.levelId, row.cloudId, row.name),
                     )
+                    else -> askToRemove(row)
                 }
             }.bounds(0, 0, ROW_BTN_WIDTH, ITEM_BTN_HEIGHT)
             if (HostController.isHosting()) {
-                builder.tooltip(Tooltip.create(Component.translatable("permalan.delete.in_world_hint")))
+                builder.tooltip(Tooltip.create(Component.translatable(if (row.mayDelete) "permalan.delete.in_world_hint" else "permalan.stop.in_world_hint")))
             }
             builder.build().apply { active = !HostController.isHosting() }
         } else {
@@ -276,7 +285,7 @@ class PermanentWorldsScreen(private val parent: Screen?) :
             guiGraphics.drawString(font, tagText, left + 4 + font.width(name), textY, COLOR_MUTED, false)
             val btnX = left + width - ROW_BTN_WIDTH - 2
             val hosting = HostController.isHosting()
-            val second = deleteBtn
+            val second = secondBtn
             if (second != null) {
                 val pairY = top + (height - (ITEM_BTN_HEIGHT * 2 + 2)) / 2
                 actionBtn.x = btnX
@@ -296,10 +305,10 @@ class PermanentWorldsScreen(private val parent: Screen?) :
         }
 
         override fun children(): List<GuiEventListener> =
-            if (deleteBtn != null) listOf(actionBtn, deleteBtn) else listOf(actionBtn)
+            if (secondBtn != null) listOf(actionBtn, secondBtn) else listOf(actionBtn)
 
         override fun narratables(): List<NarratableEntry> =
-            if (deleteBtn != null) listOf(actionBtn, deleteBtn) else listOf(actionBtn)
+            if (secondBtn != null) listOf(actionBtn, secondBtn) else listOf(actionBtn)
     }
 
     private companion object {
@@ -322,5 +331,7 @@ private data class WorldRow(
     val cloudId: String,
     val name: String,
     val yours: Boolean,
+    /** Made permanent on this PC. A player's own world can also be one that they joined, from their other PC. */
+    val mayDelete: Boolean,
     val hidden: Boolean,
 )

@@ -268,7 +268,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
         val store = PermaLanClient.store
         val binding = InviteCodec.decode(data.ip)?.let { store.bindingForCloud(it.cloudId) }
         val cloudId = binding?.cloudId
-        if (cloudId == null || store.account(binding.accountId)?.isOwn != true) {
+        if (cloudId == null || !store.mayDeleteCloud(binding.levelId)) {
             false
         } else {
             Minecraft.getInstance().show(dev.permalan.client.ui.DeleteChoiceScreen(parent, binding.levelId, cloudId, fromList))

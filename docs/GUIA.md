@@ -4,11 +4,12 @@ Esta guía es para amigos que solo quieren jugar: explica paso a paso cómo inst
 
 ## 1. Instalar el mod
 
-1. Ten **Minecraft Java 1.21.1**.
+1. Usad todos la misma versión de **Minecraft Java**: 1.20.1, 1.21.1, 1.21.11, 26.1.2, 26.2, 26.3 o 26.4.1.
 2. Instala el cargador de mods que uséis el grupo:
    - **Fabric**: Fabric Loader, **Fabric API**, **Fabric Language Kotlin** y **Hopline**.
-   - **NeoForge** 1.21.1 con **Kotlin for Forge** y **Hopline**.
-3. Descarga **PermaLAN** y **Hopline** y pon los archivos `.jar` en la carpeta `mods` de tu Minecraft.
+   - **NeoForge** (de la 1.21.1 a la 26.3): **Kotlin for Forge** y **Hopline**.
+   - **Forge** (solo en la 1.20.1): **Kotlin for Forge** y **Hopline**.
+3. Descarga **PermaLAN** y **Hopline** para tu versión y tu cargador, y pon los archivos `.jar` en la carpeta `mods` de tu Minecraft.
 
 Todos los amigos deben tener PermaLAN y los mismos mods instalados.
 
@@ -16,17 +17,43 @@ Todos los amigos deben tener PermaLAN y los mismos mods instalados.
 
 1. Entra en un mundo de un jugador (nuevo o existente) y ejecuta `/permalan enable`, o abre el mundo a la LAN.
 2. Aparece el asistente de PermaLAN. Elige dónde guardar el mundo:
-   - **Dropbox**: sigue los pasos de la pantalla (más abajo, «Dropbox paso a paso»).
-   - **Google Drive**: sigue [Google Drive paso a paso](#google-drive-paso-a-paso), más abajo.
+   - **Google Drive**: lo más rápido, un minuto. Sigue [Google Drive paso a paso](#google-drive-paso-a-paso).
+   - **Dropbox**: sigue [Dropbox paso a paso](#dropbox-paso-a-paso).
+   - **S3 / R2**: para quien ya tenga un bucket (Cloudflare R2, Backblaze B2, MinIO…). Está explicado en la [wiki](https://github.com/Gnevoo/permalan/wiki/Cloud-Providers).
 3. Espera a que termine la primera subida del mundo a la nube. Verás un indicador pequeñito arriba a la derecha.
 
 ### Google Drive paso a paso
 
-Las capturas están con Google en inglés. Si tu cuenta está en español, los botones están en el mismo sitio. Lo que tienes que pulsar está marcado en rojo.
+Solo quien crea el mundo tiene que hacer esto.
+
+1. En el asistente, elige **Google Drive** y después **Un clic (recomendada)**.
+2. Pulsa **Iniciar sesión con Google**. Se abre el navegador.
+3. Elige la cuenta de Google donde quieres guardar el mundo y acepta el permiso. PermaLAN solo puede ver los archivos que crea él mismo, nunca el resto de tu Drive.
+4. Cuando el navegador te lo diga, cierra la pestaña y vuelve a Minecraft. Debe poner **Conectado**.
+
+Ya está: no hay que copiar ningún script. Tus amigos entran con la invitación, sin iniciar sesión en Google.
+
+> Con «Un clic», la invitación da acceso a todos los mundos de PermaLAN que tengas en ese Drive. Pásala solo a gente de confianza.
+
+**Si algo falla:**
+- **No se abre el navegador o se queda en «Esperando al navegador…»:** cancela y vuelve a pulsar **Iniciar sesión con Google**.
+- **Dice que no se concedió el permiso:** inténtalo otra vez y, en la página de Google, permite el acceso.
+- **Dice que el servicio de inicio de sesión no responde:** prueba más tarde o usa el método avanzado, que no depende de él.
+
+#### Otras formas de usar Google Drive
+
+- **Cada amigo con su cuenta (la más segura):** la invitación no lleva ninguna clave y puedes añadir o quitar amigos por su correo. A cambio, cada amigo inicia sesión en Google y marca los archivos del mundo una vez. Está explicada en la [wiki](https://github.com/Gnevoo/permalan/wiki/Google-Drive).
+- **Apps Script (avanzada):** creas tu propio script en Google y no usas el servicio de inicio de sesión de PermaLAN. Son unos 4 minutos y las subidas van más lentas. Los pasos están justo debajo.
+
+### Google Drive con Apps Script (avanzado)
+
+**Solo hace falta si no quieres usar «Un clic».** Los botones **Abrir Apps Script** y **Copiar script** solo aparecen si en el asistente eliges **Google Drive → Apps Script (avanzada)**.
+
+Lo que tienes que pulsar está marcado en rojo en las capturas.
 
 **1. Abre Apps Script.** En el asistente, pulsa **Abrir Apps Script**. Se abre un proyecto nuevo y vacío (*Proyecto sin título*) con la cuenta de Google donde quieres guardar el mundo.
 
-**2. Pega el script y guárdalo.** En el asistente, pulsa **Copiar script**. En Apps Script, comprueba que a la izquierda está seleccionado el archivo **Código.gs** (no appsscript.json), haz clic en el código, selecciona todo con **Ctrl+A**, pega con **Ctrl+V** y guarda con **Ctrl+S** o con el icono del disquete. Mientras ponga *Unsaved changes*, no está guardado. **Comprobación:** arriba, en el desplegable de funciones, debe poner **autorizar**. Si pone **myFunction**, el script no se ha pegado en Código.gs o no se ha guardado: repite este paso.
+**2. Pega el script y guárdalo.** En el asistente, pulsa **Copiar script**. En Apps Script, comprueba que a la izquierda está seleccionado el archivo **Código.gs** (no appsscript.json), haz clic en el código, selecciona todo con **Ctrl+A**, pega con **Ctrl+V** y guarda con **Ctrl+S** o con el icono del disquete. Mientras avise de que hay cambios sin guardar, no está guardado. **Comprobación:** arriba, en el desplegable de funciones, debe poner **autorizar**. Si pone **myFunction**, el script no se ha pegado en Código.gs o no se ha guardado: repite este paso.
 
 ![Guardar el script](img/google/es/02-guardar.png)
 
@@ -34,7 +61,7 @@ Las capturas están con Google en inglés. Si tu cuenta está en español, los b
 
 ![Mostrar appsscript.json](img/google/es/03-ajustes.png)
 
-**4. Pega el manifiesto.** Vuelve al editor (el icono `<>`) y abre **appsscript.json**. En el asistente, pulsa **Copiar appsscript.json**. En Apps Script, selecciona todo con **Ctrl+A**, pega con **Ctrl+V** y guarda con **Ctrl+S**. Así se activa solo la API de Drive. Al guardar, en **Services** aparece **Drive**.
+**4. Pega el manifiesto.** Vuelve al editor (el icono `<>`) y abre **appsscript.json**. En el asistente, pulsa **Copiar ajustes**. En Apps Script, selecciona todo con **Ctrl+A**, pega con **Ctrl+V** y guarda con **Ctrl+S**. Así se activa solo la API de Drive. Al guardar, en **Servicios** aparece **Drive**.
 
 ![Pegar appsscript.json](img/google/es/04-manifiesto.png)
 
@@ -178,7 +205,10 @@ Al salir del mundo (**Guardar y salir**) o cerrar el juego, aparece la pantalla 
 - Si dice que el anfitrión está alojando pero no se puede llegar, suele ser la red: intentad que el anfitrión active UPnP en el router. La conexión directa suele funcionar; si no, se prueban las demás.
 - Si dice que el mundo no tiene ninguna copia en la nube, el anfitrión todavía no ha terminado la primera subida.
 
-**Google Drive: «Drive API has not been used in project…» (error 403).**
+**No me sale «Abrir Apps Script» ni «Copiar script».**
+- Es normal: ya no hacen falta. Elige **Google Drive → Un clic (recomendada)** e inicia sesión. Si prefieres el script, elige **Apps Script (avanzada)**.
+
+**Google Drive con Apps Script: «Drive API has not been used in project…» (error 403).**
 - El proyecto de Apps Script del puente no tiene activada la API de Drive. En el editor de Apps Script: **Servicios** (el + de la izquierda) → **Drive API** → **Añadir**. Guarda, ejecuta `autorizar` otra vez y crea una versión nueva de la implementación (Implementar → Gestionar implementaciones → editar → Versión nueva).
 
 **Mods distintos.**
@@ -186,14 +216,14 @@ Al salir del mundo (**Guardar y salir**) o cerrar el juego, aparece la pantalla 
   - **Te falta un mod del mundo:** no te deja entrar ni abrirlo (abrirlo sin él borraría sus bloques). Instala el mod con la versión que indica.
   - **Tienes otra versión:** avisa y puedes continuar igualmente, aunque algo podría fallar.
   - **Vas a abrir el mundo con mods nuevos:** avisa de que a partir de entonces todos los necesitarán. Si cancelas, no cambia nada.
-- Los mods solo visuales u opcionales (Sodium, Iris, Mod Menu…) no cuentan.
+- Los mods solo visuales u opcionales (Sodium, Iris, Mod Menu…) y las librerías no cuentan. Si aun así sale un aviso por un mod que no importa, el anfitrión puede añadirlo en **Ajustes del mundo → Mods ignorados**.
 
 **Otro jugador es maestro.**
 - Es lo normal: solo puede alojar uno a la vez. Si ya hay un maestro, te conectas a su partida automáticamente. Si quieres alojarlo tú, espera a que el maestro actual salga (o pídele que salga) y entra de nuevo.
 
 **El mundo de la nube es más nuevo.**
 - Si tu copia local es más antigua que la de la nube, el mod no deja que la subas encima: primero descarga la versión nueva de la nube y luego abres el mundo. Así nadie pisa los cambios de los demás.
-- Si el maestro pierde la conexión y otro jugador toma el control, el antiguo maestro verá un aviso: «Otro jugador ha tomado el control del mundo». Pulsa **Unirse de nuevo** para entrar con la versión buena.
+- Si el maestro pierde la conexión y otro jugador toma el control, el antiguo maestro verá el aviso «Ya no eres el maestro de este mundo». Pulsa **Volver al menú** y entra otra vez en el mundo para jugar con la versión buena.
 
 **Más ayuda.**
-- **PermaLAN → Modo depuración** muestra en pantalla y en el chat información detallada de cada subida y conexión, útil si pides ayuda.
+- **PermaLAN → Depuración: Sí** muestra en pantalla y en el chat información detallada de cada subida y conexión, útil si pides ayuda.

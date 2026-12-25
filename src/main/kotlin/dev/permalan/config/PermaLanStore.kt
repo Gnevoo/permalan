@@ -5,6 +5,7 @@ import dev.permalan.PermaLan
 import dev.permalan.cloud.gboxes.BoxWorld
 import dev.permalan.invite.Invite
 import dev.permalan.util.AtomicFiles
+import dev.permalan.world.StopPermanence
 import dev.hopline.util.Hashing
 import dev.hopline.util.toHex
 import java.nio.charset.StandardCharsets
@@ -38,6 +39,11 @@ data class WorldBinding(
     val accountId: String,
     val enabledAt: Long,       // epoch millis
     val cloudId: String? = null,
+    /**
+     * Whether this PC made the world permanent, rather than joined it. Kept when the world changes its folder, as it
+     * does each time it comes back from another host. Null: noted by a version that did not know this.
+     */
+    val createdHere: Boolean? = null,
 )
 
 private data class AccountsFile(
@@ -156,6 +162,19 @@ class PermaLanStore(private val baseDir: Path) {
         writeAtomic(guestWorldsFile, gson.toJson(current + (cloudId to accountId)))
     }
 
+    /**
+     * World [cloudId] was found to have moved to another main cloud: this PC follows it there. Whoever plays
+     * somebody else's world does not become its owner because it has moved.
+     */
+    @Synchronized
+    fun followMovedWorld(cloudId: String, provider: String, appKey: String, refreshToken: String, label: String) {
+        val own = accountForCloud(cloudId)?.let { account(it) }?.isOwn == true
+        val account = if (own) addAccount(provider, appKey, refreshToken, label)
+        else addInviteAccount(provider, appKey, refreshToken, label)
+        rememberGuestWorld(cloudId, account.id)
+        bindingForCloud(cloudId)?.let { bindRemote(it.levelId, account.id, cloudId) }
+    }
+
     private val hiddenServersFile: Path = baseDir.resolve("server-list-hidden.json")
 
     /** Cloud ids of permanent worlds the player removed from the server list; they are not re-added. */
@@ -228,6 +247,7 @@ class PermaLanStore(private val baseDir: Path) {
             accountId = accountId,
             enabledAt = System.currentTimeMillis(),
             cloudId = UUID.randomUUID().toString(),
+            createdHere = true,
         )
         writeAtomic(worldFile(levelId), gson.toJson(binding))
         return binding
@@ -240,9 +260,21 @@ class PermaLanStore(private val baseDir: Path) {
             accountId = accountId,
             enabledAt = System.currentTimeMillis(),
             cloudId = cloudId,
+            createdHere = (binding(levelId)?.takeIf { it.cloudId == cloudId } ?: bindingForCloud(cloudId))?.let { createdHere(it) }
+                ?: !StopPermanence.wasDownloaded(levelId, cloudId),
         )
         writeAtomic(worldFile(levelId), gson.toJson(binding))
         return binding
+    }
+
+    private fun createdHere(world: WorldBinding): Boolean =
+        world.createdHere ?: !StopPermanence.wasDownloaded(world.levelId, world.cloudId.orEmpty())
+
+    /** Whether the player may delete the cloud copy of [levelId]: see [StopPermanence.mayDeleteCloud]. */
+    @Synchronized
+    fun mayDeleteCloud(levelId: String): Boolean {
+        val world = binding(levelId) ?: return false
+        return StopPermanence.mayDeleteCloud(account(world.accountId), levelId, world.cloudId.orEmpty(), createdHere(world))
     }
 
     @Synchronized

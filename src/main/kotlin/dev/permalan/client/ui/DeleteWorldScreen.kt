@@ -174,8 +174,6 @@ class DeleteWorldScreen(
 
     private fun buildWarn() {
         val bullets = ArrayList<Component>()
-        // Before 1.3 nobody noted whose cloud it was. The world its creator made does not have a name of ours.
-        if (!pcOnly && hasCloud && levelId.startsWith("PermaLAN-")) bullets.add(Component.translatable("permalan.delete.warn.whose"))
         when {
             pcOnly -> bullets.add(
                 Component.translatable(
@@ -249,7 +247,7 @@ class DeleteWorldScreen(
                 val store = PermaLanClient.store
                 val account = store.binding(levelId)?.let { store.account(it.accountId) } ?: error("no account")
                 accountRef = account
-                check(account.isOwn) { "the cloud of somebody else" }
+                check(store.mayDeleteCloud(levelId)) { "this world was not created here" }
                 if (inUse) blocked(StopPermanence.Availability.HostingHere) else {
                     val d = deletion ?: WorldDeletion(
                         Backends.forWorld(account, cloudId),
@@ -312,6 +310,7 @@ class DeleteWorldScreen(
             var backup: Path? = null
             if (cloudToo) {
                 try {
+                    check(PermaLanClient.store.mayDeleteCloud(levelId)) { "this world was not created here" }
                     val free = deletion!!.deleteCloudCopy(false, modsHash, mcVersionName()) { done, all ->
                         show(myAttempt, Component.translatable("permalan.delete.working_files", done, all))
                     }

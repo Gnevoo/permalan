@@ -785,7 +785,7 @@ object JoinFlow {
 
     /** A folder name for a copy of the world that does not exist yet. */
     fun newLevelId(mc: Minecraft, worldName: String, cloudId: String): String =
-        uniqueLevelId(mc.levelSource.baseDir, "PermaLAN-${sanitizeWorldName(worldName)}-${cloudId.take(8)}")
+        uniqueLevelId(mc.levelSource.baseDir, dev.permalan.world.StopPermanence.downloadedLevelId(sanitizeWorldName(worldName), cloudId))
 
     private fun uniqueLevelId(savesDir: Path, base: String): String {
         if (!Files.exists(savesDir.resolve(base))) return base

@@ -67,6 +67,9 @@ class StopPermanenceScreen(
     @Volatile
     private var accountRef: CloudAccount? = null
 
+    @Volatile
+    private var mayDelete: Boolean = false
+
     // WARN state: kept across rebuildWidgets() (window resize).
     private var deleteCloud: Boolean = false
 
@@ -192,12 +195,11 @@ class StopPermanenceScreen(
         val folder = "worlds/" + cloudId.take(8) + "…"
         val provider = providerName(accountRef)
         val bullets = listOfNotNull(
-            // See DeleteWorldScreen: it may be somebody else's.
-            if (deleteCloud && levelId.startsWith("PermaLAN-")) Component.translatable("permalan.stop.warn.whose") else null,
             Component.translatable(if (deleteCloud) "permalan.stop.warn.invite" else "permalan.stop.warn.invite_kept"),
             Component.translatable("permalan.stop.warn.local"),
             if (deleteCloud) Component.translatable("permalan.stop.warn.cloud_deleted", provider)
-            else Component.translatable("permalan.stop.warn.cloud_kept", provider, folder),
+            else if (mayDelete) Component.translatable("permalan.stop.warn.cloud_kept", provider, folder)
+            else Component.translatable("permalan.stop.warn.cloud_not_created_here"),
             if (deleteCloud) Component.translatable("permalan.stop.warn.server_list") else null,
             Component.translatable("permalan.stop.warn.new_invite"),
             Component.translatable("permalan.stop.warn.backups"),
@@ -205,7 +207,7 @@ class StopPermanenceScreen(
         buildWarnPanel(
             bullets = bullets,
             confirmLabel = Component.translatable("permalan.stop.confirm"),
-            toggle = (::toggleLabel) to {
+            toggle = if (!mayDelete) null else (::toggleLabel) to {
                 deleteCloud = !deleteCloud
                 rebuildWidgets() // the list above says what happens to the cloud copy
             },
@@ -240,6 +242,7 @@ class StopPermanenceScreen(
                 val store = PermaLanClient.store
                 val binding = store.binding(levelId) ?: error("no binding")
                 val account = store.account(binding.accountId) ?: error("no account")
+                mayDelete = store.mayDeleteCloud(levelId)
                 val backend = Backends.forWorld(account, cloudId)
                 val self = Holder(mc.user.profileId.toString(), mc.user.name)
                 val status = LeaseManager(backend, "worlds/$cloudId/lease.json", self).status()
@@ -256,7 +259,12 @@ class StopPermanenceScreen(
                         accountRef = account
                         when {
                             !localExists && head == null ->
-                                Phase.Blocked(Component.translatable("permalan.stop.nothing_left"))
+                                Phase.Blocked(
+                                    Component.translatable(
+                                        "permalan.stop.nothing_left",
+                                        Component.translatable(if (mayDelete) "permalan.delete.button" else "permalan.stop.remove_button"),
+                                    ),
+                                )
                             !localExists -> Phase.NoLocal
                             StopPermanence.freshness(head, localHead) == StopPermanence.Freshness.CLOUD_NEWER ->
                                 Phase.Freshness
@@ -343,6 +351,7 @@ class StopPermanenceScreen(
             var deletion: WorldDeletion? = null
             if (deleteCloudNow) {
                 try {
+                    check(PermaLanClient.store.mayDeleteCloud(levelId)) { "this world was not created here" }
                     val d = WorldDeletion(backend ?: error("no backend"), cloudId, Holder(mc.user.profileId.toString(), mc.user.name))
                     when (val free = d.deleteCloudCopy(false, modsHash, mcVersionName())) {
                         is StopPermanence.Availability.Ok -> deletion = d
