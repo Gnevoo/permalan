@@ -29,7 +29,7 @@ fun nested(name: String, vararg nestedTasks: String) = tasks.register<GradleBuil
         "permalan.res.forge_range" to sc.properties["mod.forge_range"].toString(),
         "permalan.res.minecraft_version_range" to sc.properties["mod.mc_compat"].toString(),
         "permalan.res.mixin_java" to "JAVA_8",
-        "permalan.res.hopline_version" to libs.versions.hopline.legacy.get(),
+        "permalan.res.hopline_version" to libs.versions.hopline.get(),
         "permalan.repo" to providers.gradleProperty("hopline.repo").getOrElse(""),
         "permalan.res.pack_fields" to "\"pack_format\": ${sc.properties["mod.pack_resource"]}",
     )

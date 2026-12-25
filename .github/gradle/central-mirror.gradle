@@ -1,0 +1,16 @@
+// Installed by run.sh only after Maven Central refused this runner: uses Google's copy of it instead.
+// https://storage-download.googleapis.com/maven-central/index.html
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def swap = { repo ->
+    if (repo instanceof MavenArtifactRepository && repo.url?.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+        repo.url = uri(mirror)
+    }
+}
+beforeSettings { settings ->
+    settings.pluginManagement.repositories.all(swap)
+    settings.dependencyResolutionManagement.repositories.all(swap)
+}
+beforeProject { project ->
+    project.buildscript.repositories.all(swap)
+    project.repositories.all(swap)
+}

@@ -25,7 +25,7 @@ fun nested(name: String, vararg nestedTasks: String) = tasks.register<GradleBuil
         "permalan.res.description" to sc.properties["mod.description"].toString(),
         "permalan.res.mod_author" to sc.properties["mod.author"].toString(),
         "permalan.res.license" to sc.properties["mod.license"].toString(),
-        "permalan.res.hopline_version" to libs.versions.hopline.legacy.get(),
+        "permalan.res.hopline_version" to libs.versions.hopline.get(),
         "permalan.repo" to providers.gradleProperty("hopline.repo").getOrElse(""),
     )
 }

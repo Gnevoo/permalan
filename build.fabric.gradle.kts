@@ -38,8 +38,7 @@ repositories {
         filter { includeGroup("dev.hopline") }
     }
 }
-// Hopline has Minecraft versions before 1.20.1 since 1.2.0; the others keep asking for the version they work with.
-val hoplineVersion: String = if (sc.current.parsed < "1.20.1") libs.versions.hopline.legacy.get() else libs.versions.hopline.asProvider().get()
+val hoplineVersion: String = libs.versions.hopline.get()
 val hoplineArtifact = "dev.hopline:hopline-fabric-${sc.current.version}:$hoplineVersion"
 
 dependencies {

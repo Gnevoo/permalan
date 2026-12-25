@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Runs Gradle, and again if a download failed. Compile errors and failed tests are never retried.
+# Usage: bash .github/gradle/run.sh <Gradle arguments>. Not for tasks that upload anything.
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+log="$(mktemp)"
+probe="$(mktemp)"
+delays=(${RETRY_DELAYS:-15 45 90})
+network='Received status code (403|408|429|5[0-9][0-9])|HTTP (403|408|429|5[0-9][0-9]):|Could not (GET|HEAD) |Read timed out|Connect timed out|Connection reset|Connection refused|UnknownHostException|Remote host terminated the handshake|is disabled due to earlier error'
+
+for ((attempt = 0; ; attempt++)); do
+  bash gradlew "$@" 2>&1 | tee "$log"
+  status=${PIPESTATUS[0]}
+  if [ "$status" -eq 0 ]; then exit 0; fi
+
+  # A real failure, even if its output also mentions the network.
+  if grep -qE '^e: |Compilation failed; see|There were failing tests|Could not complete execution for Gradle Test Executor' "$log"; then
+    exit "$status"
+  fi
+
+  # Gradle reports a repository error for a plugin as "not found", and tells the reason only with --info.
+  if grep -q 'was not found in any of the following sources' "$log"; then
+    bash gradlew help --info > "$probe" 2>&1
+    grep -E 'Failed to get resource' "$probe" | sort -u | head -5 | tee -a "$log"
+  fi
+  if ! grep -qE "$network" "$log"; then
+    # The probe may have found the repository working again.
+    if ! { grep -q 'was not found in any of the following sources' "$log" && grep -q 'BUILD SUCCESSFUL' "$probe"; }; then exit "$status"; fi
+  fi
+  if [ "$attempt" -ge "${#delays[@]}" ]; then exit "$status"; fi
+
+  if grep -E "$network" "$log" | grep -qE 'repo\.maven\.apache\.org|repo1\.maven\.org'; then
+    init="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+    mkdir -p "$init" && cp "$here/central-mirror.gradle" "$init/"
+    echo "::warning::Maven Central refuses this runner: using Google's mirror of it"
+  fi
+  echo "::warning::A download failed (attempt $((attempt + 1))): trying again in ${delays[$attempt]} s"
+  sleep "${delays[$attempt]}"
+done
