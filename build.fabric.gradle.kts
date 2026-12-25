@@ -12,7 +12,8 @@ base.archivesName = "${sc.properties["mod.id"]}-fabric-${sc.current.version}"
 val requiredJava: JavaVersion = when {
     sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
     sc.current.parsed >= "1.20.5" -> JavaVersion.VERSION_21
-    else -> JavaVersion.VERSION_17
+    sc.current.parsed >= "1.17" -> JavaVersion.VERSION_17
+    else -> JavaVersion.VERSION_1_8
 }
 
 // The other loader's entrypoints don't compile here.
@@ -51,6 +52,7 @@ dependencies {
     modImplementation("net.fabricmc:fabric-language-kotlin:${sc.properties["deps.flk"]}")
     // Compile and dev runtime only: Hopline is a separate required mod, not bundled.
     modImplementation(hoplineArtifact)
+    if (sc.current.parsed < "1.17") testRuntimeOnly(libs.bouncycastle)
 
 
     testImplementation(platform(libs.junit.bom))

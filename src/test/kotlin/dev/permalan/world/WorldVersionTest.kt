@@ -61,6 +61,7 @@ class WorldVersionTest {
     @Test
     fun `the running version is known`() {
         // NeoForge's copy of the game only starts inside its loader
+        //? if >=1.17
         assumeTrue(runCatching { SharedConstants.tryDetectVersion() }.isSuccess)
         assertTrue(WorldVersion.running().data > 0)
     }

@@ -6,6 +6,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import java.io.IOException
 import java.net.InetSocketAddress
+import java.net.http.HttpClient
 import java.nio.charset.StandardCharsets
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -85,7 +86,7 @@ class BoxIndexTest {
 
     private fun serverPort(): Int = server!!.address.port
 
-    private fun startServer(path: String, handler: (HttpExchange) -> Unit): java.net.http.HttpClient {
+    private fun startServer(path: String, handler: (HttpExchange) -> Unit): HttpClient {
         val httpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         httpServer.createContext(path) { exchange ->
             try {
@@ -96,6 +97,6 @@ class BoxIndexTest {
         }
         httpServer.start()
         server = httpServer
-        return java.net.http.HttpClient.newHttpClient()
+        return HttpClient.newHttpClient()
     }
 }

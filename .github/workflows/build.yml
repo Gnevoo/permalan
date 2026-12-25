@@ -29,6 +29,7 @@ jobs:
         with:
           distribution: zulu
           java-version: |
+            8
             17
             21
             25
@@ -52,7 +53,7 @@ jobs:
       - name: Publish Hopline to Maven Local
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: hopline
-        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.18.2,1.19.2,1.20.1,1.21,26 --stacktrace
+        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.16.5,1.18.2,1.19.2,1.20.1,1.21,26 --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
@@ -66,6 +67,8 @@ jobs:
       fail-fast: false
       matrix:
         project:
+          - 1.16.5-fabric
+          - 1.16.5-forge
           - 1.18.2-fabric
           - 1.18.2-forge
           - 1.19.2-fabric
@@ -90,8 +93,9 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: zulu
-          # Toolchains: 17 for 1.18.2-1.20.1, 21 for 1.20.5-1.21.x, 25 for 26.x (Gradle itself runs on 25)
+          # Toolchains: 8 for 1.16.5, 17 for 1.18.2-1.20.1, 21 for 1.20.5-1.21.x, 25 for 26.x (Gradle itself runs on 25)
           java-version: |
+            8
             17
             21
             25

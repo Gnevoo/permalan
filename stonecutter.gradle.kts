@@ -96,6 +96,18 @@ stonecutter parameters {
             replace("Component.translatable(", "dev.hopline.compat.legacy.Texts.translatable(")
             replace("Component.empty(", "dev.hopline.compat.legacy.Texts.empty(")
         }
+        // Minecraft 1.16 runs on Java 8: no java.net.http there
+        // An `if` here too: when inactive, the imports above of 1.17 to 1.19 would be renamed the other way
+        if (current.parsed < "1.17") string(true) {
+            replace("import java.net.http.", "import dev.hopline.compat.java8.")
+            replace("import net.minecraft.client.multiplayer.resolver.ServerAddress", "import net.minecraft.client.multiplayer.ServerAddress")
+            replace("import dev.hopline.compat.cycleBuilder\n", "import dev.permalan.compat.legacy.cycleBuilder\n")
+            replace("import net.minecraft.client.gui.components.CycleButton\n", "import dev.permalan.compat.legacy.CycleButton\n")
+            replace("import net.minecraft.client.gui.narration.", "import dev.permalan.compat.legacy.")
+            replace("net.minecraftforge.network.", "net.minecraftforge.fml.network.")
+            // Java mixins only; Kotlin screens get addRenderableWidget from HoplineScreen and PlainScreen
+            replace("addRenderableWidget(\n            Button", "addButton(\n            Button")
+        }
         string(current.parsed >= "1.21.9") {
             replace("import net.minecraft.client.gui.screens.EditServerScreen;", "import net.minecraft.client.gui.screens.ManageServerScreen;")
             replace("@Mixin(EditServerScreen.class)", "@Mixin(ManageServerScreen.class)")

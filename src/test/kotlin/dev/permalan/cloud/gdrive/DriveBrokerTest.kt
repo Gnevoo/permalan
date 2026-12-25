@@ -1,6 +1,6 @@
 package dev.permalan.cloud.gdrive
 
-import com.google.gson.JsonParser
+import dev.permalan.util.parseJson
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -55,7 +55,7 @@ class DriveBrokerTest {
         assertEquals("POST", req.method)
         assertEquals("/drive/claim", req.path)
         assertTrue(req.headers["content-type"]!!.startsWith("application/json"))
-        val json = JsonParser.parseString(req.body).asJsonObject
+        val json = parseJson(req.body).asJsonObject
         assertEquals("handoff-1", json.get("handoff").asString)
         assertEquals("verifier-1", json.get("verifier").asString)
 
@@ -102,7 +102,7 @@ class DriveBrokerTest {
         assertEquals("POST", req.method)
         assertEquals("/drive/refresh", req.path)
         assertTrue(req.headers["content-type"]!!.startsWith("application/json"))
-        val json = JsonParser.parseString(req.body).asJsonObject
+        val json = parseJson(req.body).asJsonObject
         assertEquals("rt-1", json.get("refresh_token").asString)
     }
 

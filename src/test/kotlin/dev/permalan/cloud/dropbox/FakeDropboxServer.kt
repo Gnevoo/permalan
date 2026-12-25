@@ -1,7 +1,6 @@
 package dev.permalan.cloud.dropbox
 
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
@@ -15,6 +14,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import dev.permalan.util.parseJson
 
 /**
  * In-memory fake of the subset of the Dropbox HTTP API used by [DropboxBackend].
@@ -121,7 +121,7 @@ class FakeDropboxServer : AutoCloseable {
                 DateTimeFormatter.RFC_1123_DATE_TIME.format(OffsetDateTime.now(ZoneOffset.UTC)),
             )
             val path = exchange.requestURI.path
-            val rawBody = exchange.requestBody.use { it.readAllBytes() }
+            val rawBody = exchange.requestBody.use { it.readBytes() }
 
             if (path == "/oauth2/token") {
                 handleToken(exchange, String(rawBody, StandardCharsets.UTF_8))
@@ -192,14 +192,14 @@ class FakeDropboxServer : AutoCloseable {
 
     private fun parseArg(header: String?): JsonObject {
         if (header.isNullOrEmpty()) return JsonObject()
-        val element = JsonParser.parseString(header)
+        val element = parseJson(header)
         return if (element.isJsonObject) element.asJsonObject else JsonObject()
     }
 
     private fun parseBodyJson(rawBody: ByteArray): JsonObject {
         val text = String(rawBody, StandardCharsets.UTF_8).trim()
         if (text.isEmpty() || text == "null") return JsonObject()
-        val element = JsonParser.parseString(text)
+        val element = parseJson(text)
         return if (element.isJsonObject) element.asJsonObject else JsonObject()
     }
 
@@ -243,8 +243,8 @@ class FakeDropboxServer : AutoCloseable {
             val idx = part.indexOf('=')
             val key = if (idx >= 0) part.substring(0, idx) else part
             val value = if (idx >= 0) part.substring(idx + 1) else ""
-            result[URLDecoder.decode(key, StandardCharsets.UTF_8)] =
-                URLDecoder.decode(value, StandardCharsets.UTF_8)
+            result[URLDecoder.decode(key, "UTF-8")] =
+                URLDecoder.decode(value, "UTF-8")
         }
         return result
     }

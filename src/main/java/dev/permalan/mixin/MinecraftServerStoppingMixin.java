@@ -13,8 +13,8 @@ public abstract class MinecraftServerStoppingMixin {
 
     @Inject(method = "stopServer()V", at = @At("HEAD"))
     private void permalan$onStoppingServer(CallbackInfo ci) {
-        if ((Object) this instanceof IntegratedServer s) {
-            HostController.onServerStopping(s);
+        if ((Object) this instanceof IntegratedServer) {
+            HostController.onServerStopping((IntegratedServer) (Object) this);
         }
     }
 }

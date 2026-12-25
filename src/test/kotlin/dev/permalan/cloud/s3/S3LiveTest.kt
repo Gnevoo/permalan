@@ -5,6 +5,7 @@ import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.Transport
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -102,7 +103,7 @@ class S3LiveTest {
             runCatching { backend.list("").forEach { backend.delete(it.path) } }
             log("cleanup done")
             Files.createDirectories(Paths.get("build"))
-            Files.writeString(Paths.get("build/s3-live-report.txt"), report.toString())
+            Paths.get("build/s3-live-report.txt").writeText(report.toString())
         }
     }
 

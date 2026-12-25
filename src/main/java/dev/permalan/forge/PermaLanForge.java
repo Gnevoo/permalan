@@ -6,7 +6,10 @@ import dev.permalan.client.PermaLanClient;
 import dev.permalan.client.ui.CloudIndicator;
 import net.minecraft.commands.Commands;
 import net.minecraftforge.api.distmarker.Dist;
+//? if >=1.17 {
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
+//?} else
+/*import net.minecraftforge.client.event.ClientChatEvent;*/
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
@@ -22,17 +25,25 @@ public class PermaLanForge {
 
         PermaLan.setModList(() -> ModList.get().getMods().stream()
             .map(mod -> mod.getModId() + "@" + mod.getVersion())
-            .toList());
+            .collect(java.util.stream.Collectors.toList()));
         // B56: a mod whose displayTest ignores the server's version is client-side (minimaps, shaders, HUD…).
         PermaLan.clientOnlyModIdsProvider = () -> ModList.get().getMods().stream()
             .filter(mod -> {
                 try {
+                    //? if <1.17 {
+                    /*// It is not in mods.toml yet: the mod registers it with this fixed text.
+                    return ModList.get().getModContainerById(mod.getModId())
+                        .flatMap(c -> c.getCustomExtension(net.minecraftforge.fml.ExtensionPoint.DISPLAYTEST))
+                        .map(test -> net.minecraftforge.fml.network.FMLNetworkConstants.IGNORESERVERONLY.equals(test.getLeft().get()))
+                        .orElse(false);
+                    *///?} else {
                     return mod.getConfig().getConfigElement("displayTest")
                         .map(v -> {
                             String s = String.valueOf(v);
                             return s.equals("IGNORE_ALL_VERSION") || s.equals("IGNORE_SERVER_VERSION");
                         })
                         .orElse(false);
+                    //?}
                 } catch (RuntimeException e) {
                     return false;
                 }
@@ -41,8 +52,8 @@ public class PermaLanForge {
             .collect(java.util.stream.Collectors.toSet());
         PermaLan.installedModsProvider = () -> ModList.get().getMods().stream()
             .map(mod -> new dev.permalan.mods.InstalledMod(mod.getModId(), mod.getDisplayName(),
-                java.util.List.of(mod.getOwningFile().getFile().getFilePath()), false))
-            .toList();
+                java.util.Collections.singletonList(mod.getOwningFile().getFile().getFilePath()), false))
+            .collect(java.util.stream.Collectors.toList());
         // Mods bundled inside another mod's jar come and go with it: only the outer mod is compared.
         PermaLan.nestedModIdsProvider = () -> ModList.get().getMods().stream()
             .filter(mod -> {
@@ -61,10 +72,37 @@ public class PermaLanForge {
             .map(c -> c.getModInfo().getVersion().toString()).orElse(null);
         PermaLan.INSTANCE.init("forge");
         PermaLanForgeNet.register();
+        //? if >=1.17 {
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
+        //?} else
+        /*MinecraftForge.EVENT_BUS.addListener(this::onClientChat);*/
         MinecraftForge.EVENT_BUS.addListener(PermaLanForge::onHud);
     }
 
+    //? if <1.17 {
+    /*// Forge 1.16 has no client commands: /permalan is read from what the player sends.
+    private void onClientChat(ClientChatEvent event) {
+        String[] words = event.getOriginalMessage().trim().split("\\s+");
+        if (!words[0].equals("/permalan") || !PermaLanClient.isLocalHost()) return;
+        event.setCanceled(true);
+        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
+        mc.gui.getChat().addRecentChat(event.getOriginalMessage());
+        switch (words.length == 2 ? words[1] : "") {
+            case "enable": say(mc, PermaLanClient.enable()); break;
+            case "status": PermaLanClient.openStatus(); break;
+            case "address": PermaLanClient.address(); break;
+            case "invite": PermaLanClient.invite(); break;
+            case "sync": say(mc, PermaLanClient.syncNow()); break;
+            default: say(mc, net.minecraft.network.chat.Component.nullToEmpty("/permalan enable | status | address | invite | sync"));
+        }
+    }
+
+    private static void say(net.minecraft.client.Minecraft mc, net.minecraft.network.chat.Component text) {
+        dev.permalan.compat.Compat.showInChat(mc, text);
+    }
+    *///?}
+
+    //? if >=1.17 {
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(
             Commands.literal("permalan")
@@ -92,6 +130,7 @@ public class PermaLanForge {
                 }))
         );
     }
+    //?}
 
     // Forge draws the HUD with a class of its own that never calls Gui.render, where GuiMixin draws the cloud
     // icon everywhere else.
@@ -111,10 +150,12 @@ public class PermaLanForge {
     }
     *///?}
 
+    //? if >=1.17 {
     private static void reply(net.minecraft.commands.CommandSourceStack source, net.minecraft.network.chat.Component text) {
         //? if >=1.20 {
         source.sendSuccess(() -> text, false);
         //?} else
         /*source.sendSuccess(text, false);*/
     }
+    //?}
 }

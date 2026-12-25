@@ -8,6 +8,7 @@ import dev.permalan.sync.ItemRef
 import dev.permalan.sync.Manifest
 import dev.permalan.sync.ManifestJson
 import dev.permalan.sync.RegionManifest
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -136,7 +137,7 @@ class CloudGcTest {
         val m5 = manifest(5, files = mapOf("f5" to ref("p5.pack")))
         listOf(m1, m2, m3, m4, m5).forEach { putManifest(backend, it) }
 
-        Files.writeString(cloudDir.resolve("$root/manifests/4.json"), "not valid json {{{", Charsets.UTF_8)
+        cloudDir.resolve("$root/manifests/4.json").writeText("not valid json {{{")
 
         val stats = CloudGc.collect(backend, root, m5, keep = 3)
 
@@ -334,7 +335,7 @@ class CloudGcTest {
     }
 
     private fun overwriteManifest(cloudDir: Path, gen: Long, json: String) {
-        Files.writeString(cloudDir.resolve("$root/manifests/$gen.json"), json, Charsets.UTF_8)
+        cloudDir.resolve("$root/manifests/$gen.json").writeText(json)
     }
 
     /** JSON for [m] with every (empty) region turned into `{}`, so Gson yields chunks == null. */

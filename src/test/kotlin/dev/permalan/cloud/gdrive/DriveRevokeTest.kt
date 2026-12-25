@@ -70,7 +70,7 @@ class DriveRevokeTest {
         assertTrue(body.startsWith("token="), "body should carry the token field")
         val encoded = body.removePrefix("token=")
         assertFalse(encoded.contains('/') || encoded.contains('+') || encoded.contains('=') || encoded.contains('&'))
-        assertEquals("rt-A/B+C=d&e", URLDecoder.decode(encoded, StandardCharsets.UTF_8))
+        assertEquals("rt-A/B+C=d&e", URLDecoder.decode(encoded, "UTF-8"))
     }
 
     @Test

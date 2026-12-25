@@ -1,6 +1,6 @@
 package dev.permalan.cloud.gdrive
 
-import com.google.gson.JsonParser
+import dev.permalan.util.parseJson
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -40,7 +40,7 @@ class DriveSignInTest {
             val idx = part.indexOf('=')
             if (idx < 0) continue
             if (part.substring(0, idx) == name) {
-                return URLDecoder.decode(part.substring(idx + 1), StandardCharsets.UTF_8)
+                return URLDecoder.decode(part.substring(idx + 1), "UTF-8")
             }
         }
         return null
@@ -66,7 +66,7 @@ class DriveSignInTest {
 
         fake.handler = { req ->
             if (req.method == "POST" && req.path == "/drive/claim") {
-                val json = JsonParser.parseString(req.body).asJsonObject
+                val json = parseJson(req.body).asJsonObject
                 val verifier = json.get("verifier")?.asString
                 val handoff = json.get("handoff")?.asString
                 claimHandoff.set(handoff)

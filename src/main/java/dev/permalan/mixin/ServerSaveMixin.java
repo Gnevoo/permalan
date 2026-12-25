@@ -10,13 +10,18 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(MinecraftServer.class)
 public abstract class ServerSaveMixin {
 
+    //? if >=1.17 {
     @Inject(method = "saveEverything(ZZZ)Z", at = @At("RETURN"))
+    //?} else
+    /*@Inject(method = "saveAllChunks(ZZZ)Z", at = @At("RETURN")) // the players are saved just before*/
     private void permalan$onSaveEverything(
         boolean suppressLog,
         boolean flush,
         boolean force,
         CallbackInfoReturnable<Boolean> cir
     ) {
+        //? if <1.17
+        /*if (!((MinecraftServer) (Object) this).isRunning()) return; // the save of stopServer has its own hook*/
         if (Boolean.TRUE.equals(cir.getReturnValue())) {
             PermaLanClient.onServerSaved((MinecraftServer) (Object) this, suppressLog, flush, force);
         }

@@ -3,7 +3,6 @@ package dev.permalan.cloud.gdrive
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
-import com.google.gson.JsonParser
 import dev.permalan.PermaLan
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.Quota
@@ -15,6 +14,8 @@ import dev.hopline.util.arr
 import dev.permalan.util.bool
 import dev.hopline.util.obj
 import dev.hopline.util.str
+import dev.permalan.util.parseJson
+import dev.permalan.util.readUpTo
 import dev.permalan.util.strLenient
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -559,7 +560,7 @@ class DriveBackend(
         }
         if (response.statusCode() != 200) {
             val status = response.statusCode()
-            val body = response.body().use { stream -> stream.readNBytes(512) }
+            val body = response.body().use { stream -> stream.readUpTo(512) }
             if (status == 404) {
                 invalidateFile(path, file.id)
                 throw IOException("Drive file not found: $path")
@@ -742,7 +743,7 @@ class DriveBackend(
     private fun parseJson(response: HttpResponse<ByteArray>, what: String): JsonObject {
         val text = String(response.body(), StandardCharsets.UTF_8)
         return try {
-            val element = JsonParser.parseString(text)
+            val element = parseJson(text)
             if (element.isJsonObject) element.asJsonObject
             else throw IOException("Drive $what: response is not a JSON object")
         } catch (e: JsonParseException) {
@@ -840,7 +841,7 @@ class DriveBackend(
     private fun escapeQuery(value: String): String =
         value.replace("\\", "\\\\").replace("'", "\\'")
 
-    private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
+    private fun encode(value: String): String = URLEncoder.encode(value, "UTF-8")
 
     /** A random [byteCount]-byte value as lowercase hex. */
     private fun randomHex(byteCount: Int): String {

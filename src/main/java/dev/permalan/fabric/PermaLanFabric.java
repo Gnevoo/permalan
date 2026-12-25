@@ -28,14 +28,14 @@ public class PermaLanFabric implements ClientModInitializer {
         PermaLan.setModList(() -> FabricLoader.getInstance().getAllMods().stream()
             .filter(mod -> mod.getMetadata().getEnvironment() != ModEnvironment.CLIENT)
             .map(mod -> mod.getMetadata().getId() + "@" + mod.getMetadata().getVersion().getFriendlyString())
-            .toList());
+            .collect(java.util.stream.Collectors.toList()));
         PermaLan.clientOnlyModIdsProvider = () -> FabricLoader.getInstance().getAllMods().stream()
             .filter(mod -> mod.getMetadata().getEnvironment() == ModEnvironment.CLIENT)
             .map(mod -> mod.getMetadata().getId())
             .collect(java.util.stream.Collectors.toSet());
         PermaLan.installedModsProvider = () -> FabricLoader.getInstance().getAllMods().stream()
             .map(mod -> new InstalledMod(mod.getMetadata().getId(), mod.getMetadata().getName(), rootsOf(mod), declaresLibrary(mod)))
-            .toList();
+            .collect(java.util.stream.Collectors.toList());
         PermaLan.nestedModIdsProvider = () -> FabricLoader.getInstance().getAllMods().stream()
             .filter(mod -> mod.getContainingMod().isPresent())
             .map(mod -> mod.getMetadata().getId())
@@ -52,7 +52,11 @@ public class PermaLanFabric implements ClientModInitializer {
             dev.permalan.client.GuestLink.onWorldInfo(p);
         });
         *///?}
-        var command = ClientCommandManager.literal("permalan")
+        //? if >=1.17 {
+        var command =
+        //?} else
+        /*com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v1.FabricClientCommandSource> command =*/
+            ClientCommandManager.literal("permalan")
             // Only whoever runs the world (the current host) may use /permalan; guests don't see it.
             .requires(src -> PermaLanClient.isLocalHost())
             .then(ClientCommandManager.literal("enable").executes(ctx -> {

@@ -1,6 +1,6 @@
 package dev.permalan.cloud.gdrive
 
-import com.google.gson.JsonParser
+import dev.permalan.util.parseJson
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -76,7 +76,7 @@ class DriveTokenSourceTest {
         source("rt-abc").accessToken()
         val req = fake.requests.single()
         assertEquals("/drive/refresh", req.path)
-        val json = JsonParser.parseString(req.body).asJsonObject
+        val json = parseJson(req.body).asJsonObject
         assertEquals("rt-abc", json.get("refresh_token").asString)
     }
 

@@ -35,12 +35,14 @@ public abstract class IntegratedServerMixin {
      * host rotates, so players keep their own saved mode, as on a dedicated server; new players get
      * the world's default mode.
      */
+    //? if >=1.17 {
     @Inject(method = "getForcedGameType", at = @At("HEAD"), cancellable = true)
     private void permalan$keepOwnGameMode(CallbackInfoReturnable<GameType> cir) {
         if (PermaLanClient.isPermanentWorld((IntegratedServer) (Object) this)) {
             cir.setReturnValue(null);
         }
     }
+    //?}
 
     // 26.3+ ignores the guests' command access unless the world itself allows commands, so in a world
     // created without cheats "Commands for everyone" gave commands to nobody, not even the host. Older

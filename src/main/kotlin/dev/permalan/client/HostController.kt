@@ -10,7 +10,9 @@ import dev.hopline.compat.showTextHover
 import dev.hopline.compat.show
 import dev.hopline.compat.mcVersionName
 import dev.permalan.compat.broadcast
+import dev.permalan.compat.openConnections
 import dev.permalan.compat.remote
+import dev.permalan.compat.savePlayersAndChunks
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.client.ui.DriveBrokerDownScreen
@@ -530,7 +532,7 @@ object HostController {
         // Not only the player list: when the host leaves through the menu, Minecraft takes the guests off it
         // before this runs, while they are still connected.
         val hasGuests = playerList.players.any { !isOwner(server, it) } ||
-            server.connection?.connections?.toTypedArray().orEmpty().any { it.isConnected && !it.isMemoryConnection }
+            server.openConnections()?.toTypedArray().orEmpty().any { it.isConnected && !it.isMemoryConnection }
         if (hasGuests) {
             playerList.broadcast(Component.translatable("permalan.handoff.host_leaving"))
             // B46: publish "closing" before the players are kicked, so their first lease read already
@@ -725,7 +727,7 @@ object HostController {
             saveWorld = {
                 ignoringOwnSave.set(true)
                 try {
-                    server.saveEverything(true, false, false)
+                    server.savePlayersAndChunks()
                 } finally {
                     ignoringOwnSave.set(false)
                 }

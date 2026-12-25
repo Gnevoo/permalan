@@ -15,6 +15,7 @@ import dev.permalan.cloud.gboxes.BoxWorld
 import dev.permalan.cloud.gdrive.DriveFailure
 import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.compat.PlainScreen
+import dev.permalan.compat.isServerAddress
 import dev.permalan.invite.Invite
 import dev.permalan.invite.InviteCodec
 import dev.permalan.join.JoinDecision
@@ -455,7 +456,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             return
         }
 
-        if (!ServerAddress.isValidAddress(input)) {
+        if (!isServerAddress(input)) {
             status = Component.translatable("permalan.join.failed", "Invalid address")
             statusColor = COLOR_ERROR
             return

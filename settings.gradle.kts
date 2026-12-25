@@ -28,10 +28,12 @@ stonecutter {
             for (loader in loaders) {
                 val name = "$project-$loader"
                 if (name != "1.21.1-fabric" && only.isNotEmpty() && only.none { name.startsWith(it) }) continue
-                version(name, version).buildscript("build.$loader.gradle.kts")
+                val script = if (name == "1.16.5-forge") "forge16" else loader
+                version(name, version).buildscript("build.$script.gradle.kts")
             }
         }
 
+        match("1.16.5", "fabric", "forge")
         match("1.18.2", "fabric", "forge")
         match("1.19.2", "fabric", "forge")
         match("1.20.1", "fabric", "forge")

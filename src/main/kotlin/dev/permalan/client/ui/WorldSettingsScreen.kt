@@ -29,6 +29,7 @@ import dev.permalan.config.CloudAccount
 import dev.permalan.world.ServerAppearance
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsStore
+import java.nio.file.Paths
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.AbstractWidget
@@ -928,7 +929,7 @@ class WorldSettingsScreen(
                 )
                 org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(dialogTitle, null, patterns, filterDesc, false)
             }
-            if (path.isNullOrBlank()) null else Path.of(path)
+            if (path.isNullOrBlank()) null else Paths.get(path)
         }
         //?}
     }
@@ -961,7 +962,7 @@ class WorldSettingsScreen(
                 when {
                     failed -> updateStatus(Component.translatable("permalan.settings.appearance.drop_hint"), COLOR_INFO)
                     chosen.isNullOrBlank() -> updateStatus(null, COLOR_INFO)
-                    else -> runIconJob { Path.of(chosen) }
+                    else -> runIconJob { Paths.get(chosen) }
                 }
             }
         }
@@ -1027,7 +1028,7 @@ class WorldSettingsScreen(
             //? if >=1.19 {
             srv.getWorldPath(LevelResource.ICON_FILE)
             //?} else
-            /*srv.worldScreenshotFile.orElse(null)*/
+            /*dev.permalan.compat.worldIconFile(srv)*/
         } catch (e: Exception) {
             PermaLan.LOG.warn("Failed to resolve world icon path: {}", e.message)
             null

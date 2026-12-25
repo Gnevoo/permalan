@@ -152,3 +152,22 @@ and our jar is relocated to use that copy.
 
 Forge up to 1.20.1 draws the HUD with a class of its own that never calls `Gui.render`, so the cloud icon is drawn from
 its HUD event there (it was missing on Forge 1.20.1 before 1.3.9).
+
+## Minecraft 1.16.5 (1.3.10)
+
+The same sources again, on Java 8 this time. Mods can be built on the Hopline jars of 1.16.5 since 1.2.2.
+
+- **HTTP** comes from `dev.hopline.compat.java8`, Hopline's stand-in for `java.net.http`: the storage backends only change
+  their imports. It also trusts the root certificates old Java 8 runtimes lack.
+- **Forge 1.16.5 is a nested build** (`forge-1.16/`), for the same reasons as Hopline's: ModDevGradle starts at 1.17 and
+  Architectury Loom cannot share a build with Fabric Loom. `:1.16.5-forge` generates the sources and runs it. The jar uses
+  the Kotlin inside Hopline, as on 1.18.2.
+- **Saves**: 1.16.5 has no `saveEverything`; vanilla saves the players and then calls `saveAllChunks`, so the hook that
+  follows its saves is there, except for the one of `stopServer`. The region files are the same, with the chunk's
+  position inside `Level` and its entities in the same file.
+- **Game mode**: opening to LAN sets one for every player in the player list instead of asking the world, so
+  `PlayerListMixin` clears it for permanent worlds.
+- **Forge 1.16 has no client commands**: `/permalan` is read from what the player sends.
+
+On every Forge version up to 1.20.1 the password is asked inside the world, so a wrong one looked like a lost connection:
+the guest was sent back in and asked again without a word. The disconnect screen now stays, with its reason.

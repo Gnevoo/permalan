@@ -307,6 +307,7 @@ class DropboxBackendTest {
             return delegate.send(request, responseHandler)
         }
 
+        //? if >=1.17 {
         override fun <T : Any?> sendAsync(
             request: HttpRequest,
             responseHandler: HttpResponse.BodyHandler<T>,
@@ -327,6 +328,7 @@ class DropboxBackendTest {
         override fun authenticator(): Optional<Authenticator> = delegate.authenticator()
         override fun version(): HttpClient.Version = delegate.version()
         override fun executor(): Optional<Executor> = delegate.executor()
+        //?}
     }
 
     @Test

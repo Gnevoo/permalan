@@ -2,6 +2,7 @@ package dev.permalan.mods
 
 import dev.permalan.cloud.LocalFolderBackend
 import dev.permalan.host.ModList
+import kotlin.io.path.writeText
 import net.minecraft.network.chat.Component
 //? if >=1.19
 import net.minecraft.network.chat.contents.TranslatableContents
@@ -102,7 +103,7 @@ class ModCheckTest {
     @Test
     fun `an unreadable accepted-mods file asks again and is replaced`() {
         val file = tmp.resolve("accepted-mods.json")
-        java.nio.file.Files.writeString(file, "not json")
+        file.writeText("not json")
         val accepted = AcceptedMods(file)
         assertFalse(accepted.covers("w", false, setOf("a@1>2")))
         accepted.add("w", false, setOf("a@1>2"))

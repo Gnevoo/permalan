@@ -14,6 +14,7 @@ import dev.permalan.sync.PackCache
 import dev.permalan.sync.StagingMirror
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
+import kotlin.io.path.readText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.IOException
@@ -25,6 +26,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.stream.Collectors
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -124,7 +126,7 @@ class HostSessionTest {
             assertNotNull(leaseBytes)
             assertEquals(expectedHead1, LeaseJson.fromJson(leaseBytes).head)
 
-            val stateJson1 = Files.readString(cache1.resolve("state.json"))
+            val stateJson1 = cache1.resolve("state.json").readText()
             assertTrue(stateJson1.contains(expectedHead1), "state.json was: $stateJson1")
 
             // syncNow without changes -> NothingChanged
@@ -216,7 +218,7 @@ class HostSessionTest {
             assertEquals(3L, uploaded3.generation)
             val expectedHead3 = "worlds/$cloudId/manifests/3.json"
             assertEquals(expectedHead3, LeaseJson.fromJson(backend.readSmall("worlds/$cloudId/lease.json")!!.bytes).head)
-            val stateJson = Files.readString(cacheDir.resolve("state.json"))
+            val stateJson = cacheDir.resolve("state.json").readText()
             assertTrue(stateJson.contains(expectedHead3), "state.json was: $stateJson")
         } finally {
             s2.stop(finalSync = false)
@@ -366,13 +368,13 @@ class HostSessionTest {
             stream.filter { Files.isRegularFile(it) }
                 .map { expected.relativize(it).toString().replace('\\', '/') }
                 .sorted()
-                .toList()
+                .collect(Collectors.toList())
         }
         val actualFiles = Files.walk(actual).use { stream ->
             stream.filter { Files.isRegularFile(it) }
                 .map { actual.relativize(it).toString().replace('\\', '/') }
                 .sorted()
-                .toList()
+                .collect(Collectors.toList())
         }
         assertEquals(expectedFiles, actualFiles)
         for (rel in expectedFiles) {

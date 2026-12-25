@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.zip.GZIPInputStream
 import java.util.zip.InflaterInputStream
+import dev.permalan.util.skipFully
 
 /** B53: checks that each chunk stored in a region file belongs to the slot it is stored in. */
 object ChunkPosCheck {
@@ -105,7 +106,7 @@ object ChunkPosCheck {
                     if (name == "Position" && kind == "entities") {
                         position = IntArray(len) { input.readInt() }
                     } else {
-                        input.skipNBytes(len.toLong() * 4L)
+                        input.skipFully(len.toLong() * 4L)
                     }
                 }
                 10 -> if (root && name == "Level" && kind == "region") {
@@ -137,7 +138,7 @@ object ChunkPosCheck {
 
     private fun skipString(input: DataInputStream) {
         val len = input.readUnsignedShort()
-        input.skipNBytes(len.toLong())
+        input.skipFully(len.toLong())
     }
 
     private fun skipCompound(input: DataInputStream) {
@@ -151,16 +152,16 @@ object ChunkPosCheck {
 
     private fun skipPayload(input: DataInputStream, type: Int) {
         when (type) {
-            1 -> input.skipNBytes(1)
-            2 -> input.skipNBytes(2)
-            3 -> input.skipNBytes(4)
-            4 -> input.skipNBytes(8)
-            5 -> input.skipNBytes(4)
-            6 -> input.skipNBytes(8)
+            1 -> input.skipFully(1)
+            2 -> input.skipFully(2)
+            3 -> input.skipFully(4)
+            4 -> input.skipFully(8)
+            5 -> input.skipFully(4)
+            6 -> input.skipFully(8)
             7 -> {
                 val len = input.readInt()
                 if (len < 0) throw IOException("negative byte array length $len")
-                input.skipNBytes(len.toLong())
+                input.skipFully(len.toLong())
             }
             8 -> skipString(input)
             9 -> {
@@ -174,12 +175,12 @@ object ChunkPosCheck {
             11 -> {
                 val len = input.readInt()
                 if (len < 0) throw IOException("negative int array length $len")
-                input.skipNBytes(len.toLong() * 4L)
+                input.skipFully(len.toLong() * 4L)
             }
             12 -> {
                 val len = input.readInt()
                 if (len < 0) throw IOException("negative long array length $len")
-                input.skipNBytes(len.toLong() * 8L)
+                input.skipFully(len.toLong() * 8L)
             }
             else -> throw IOException("unknown NBT tag type $type")
         }

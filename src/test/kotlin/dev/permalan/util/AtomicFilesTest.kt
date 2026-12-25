@@ -1,5 +1,7 @@
 package dev.permalan.util
 
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Assertions.assertArrayEquals
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -8,7 +10,6 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.IOException
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -20,9 +21,9 @@ class AtomicFilesTest {
     fun `write creates parent folders and replaces content`() {
         val target = dir.resolve("a").resolve("b").resolve("file.json")
         AtomicFiles.writeAtomic(target, "first")
-        assertEquals("first", Files.readString(target, StandardCharsets.UTF_8))
+        assertEquals("first", target.readText())
         AtomicFiles.writeAtomic(target, "second ñ")
-        assertEquals("second ñ", Files.readString(target, StandardCharsets.UTF_8))
+        assertEquals("second ñ", target.readText())
         val bytes = byteArrayOf(1, 2, 3)
         AtomicFiles.writeAtomic(target, bytes)
         assertArrayEquals(bytes, Files.readAllBytes(target))
@@ -36,12 +37,12 @@ class AtomicFilesTest {
         AtomicFiles.writeAtomic(target, "old")
         assertThrows(IOException::class.java) {
             AtomicFiles.writeAtomic(target) { tmp ->
-                Files.writeString(tmp, "partial")
+                tmp.writeText("partial")
                 throw IOException("boom")
             }
         }
         assertFalse(Files.exists(AtomicFiles.tempFor(target)))
-        assertEquals("old", Files.readString(target))
+        assertEquals("old", target.readText())
     }
 
     @Test
@@ -58,8 +59,8 @@ class AtomicFilesTest {
     fun `deleteRecursively removes a tree`() {
         val root = dir.resolve("tree")
         Files.createDirectories(root.resolve("x").resolve("y"))
-        Files.writeString(root.resolve("x").resolve("y").resolve("f.txt"), "1")
-        Files.writeString(root.resolve("g.txt"), "2")
+        root.resolve("x").resolve("y").resolve("f.txt").writeText("1")
+        root.resolve("g.txt").writeText("2")
         AtomicFiles.deleteRecursively(root)
         assertFalse(Files.exists(root))
         assertTrue(Files.exists(dir))

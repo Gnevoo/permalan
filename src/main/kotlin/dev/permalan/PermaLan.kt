@@ -2,12 +2,18 @@ package dev.permalan
 
 import dev.hopline.HookRegistration
 import dev.hopline.util.Hashing
+//? if >=1.17 {
 import org.slf4j.LoggerFactory
+//?} else
+/*import org.apache.logging.log4j.LogManager*/
 import java.util.function.Supplier
 
 object PermaLan {
     const val MOD_ID = "permalan"
+    //? if >=1.17 {
     val LOG = LoggerFactory.getLogger("PermaLAN")
+    //?} else
+    /*val LOG = LogManager.getLogger("PermaLAN")*/
 
     val CLIENT_ONLY_MODS = setOf(
         // Network/performance mods that are optional on each side (never required by the world).

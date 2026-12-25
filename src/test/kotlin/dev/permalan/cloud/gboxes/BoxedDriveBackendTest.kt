@@ -1,7 +1,6 @@
 package dev.permalan.cloud.gboxes
 
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.Quota
 import dev.permalan.lease.AcquireResult
@@ -9,6 +8,7 @@ import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
 import dev.permalan.lease.Transport
+import dev.permalan.util.parseJson
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.IOException
@@ -40,12 +40,12 @@ class BoxedDriveBackendTest {
 
     private fun dirFiles(files: InMemoryBoxFiles, index: BoxIndex): JsonObject {
         val bytes = files.read(index.dir)?.first ?: error("dir file missing")
-        return JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject.getAsJsonObject("files")
+        return parseJson(String(bytes, Charsets.UTF_8)).asJsonObject.getAsJsonObject("files")
     }
 
     private fun storedQuota(files: InMemoryBoxFiles, index: BoxIndex): Quota {
         val bytes = files.read(index.dir)?.first ?: error("dir file missing")
-        val root = JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject
+        val root = parseJson(String(bytes, Charsets.UTF_8)).asJsonObject
         val q = root.getAsJsonObject("quota") ?: error("dir JSON has no quota: ${String(bytes, Charsets.UTF_8)}")
         return Quota(q["total"].asLong, q["used"].asLong)
     }
@@ -155,7 +155,7 @@ class BoxedDriveBackendTest {
 
         // Simulate a writer that died mid-allocation: a reserved entry (size -1, at = now) written directly.
         val (dirBytes, dirVersion) = files.read(index.dir)!!
-        val root = JsonParser.parseString(String(dirBytes, Charsets.UTF_8)).asJsonObject
+        val root = parseJson(String(dirBytes, Charsets.UTF_8)).asJsonObject
         val allEntries = root.getAsJsonObject("files")
         val usedBoxes = allEntries.entrySet().map { it.value.asJsonObject["box"].asString }.toSet()
         val reservedBox = index.boxes.first { it !in usedBoxes }

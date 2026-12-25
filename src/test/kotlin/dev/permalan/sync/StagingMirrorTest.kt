@@ -2,6 +2,7 @@ package dev.permalan.sync
 
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -168,7 +169,7 @@ class StagingMirrorTest {
     @Test
     fun `a file that has just been written is copied once its time is sure to change`() {
         val world = tmp.resolve("world").also(Files::createDirectories)
-        val file = Files.writeString(world.resolve("level.dat"), "a")
+        val file = world.resolve("level.dat").apply { writeText("a") }
         val written = System.currentTimeMillis()
         Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.from(java.time.Instant.ofEpochMilli(written).plusNanos(1_000)))
         var copied = 0L

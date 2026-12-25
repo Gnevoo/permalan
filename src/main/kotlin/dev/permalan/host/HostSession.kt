@@ -42,7 +42,9 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
+import java.util.stream.Collectors
 import kotlin.concurrent.withLock
+import kotlin.io.path.readText
 
 sealed class HostEvent {
     object SyncStarted : HostEvent()
@@ -594,7 +596,7 @@ class HostSession(
         val resultNames = resultPacks.map { it.fileName.toString() }.toSet()
         try {
             Files.list(outgoingDir).use { stream ->
-                for (p in stream.toList()) {
+                for (p in stream.collect(Collectors.toList())) {
                     if (p.fileName.toString() !in resultNames) {
                         try {
                             Files.deleteIfExists(p)
@@ -1120,7 +1122,7 @@ class HostSession(
     private fun loadState(): LocalState {
         if (!Files.isRegularFile(stateFile)) return LocalState(null)
         return try {
-            gson.fromJson(Files.readString(stateFile, Charsets.UTF_8), LocalState::class.java) ?: LocalState(null)
+            gson.fromJson(stateFile.readText(), LocalState::class.java) ?: LocalState(null)
         } catch (_: Exception) {
             LocalState(null)
         }
