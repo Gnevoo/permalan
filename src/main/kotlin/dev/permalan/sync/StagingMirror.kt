@@ -2,10 +2,14 @@ package dev.permalan.sync
 
 import dev.permalan.sync.region.ChunkPosCheck
 import dev.permalan.util.AtomicFiles
+import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Comparator
 
 object StagingMirror {
@@ -57,62 +61,79 @@ object StagingMirror {
             var renaming = false
             var sameCount = 0
 
-            Files.walk(world).use { stream ->
-                stream.forEach { src ->
-                    if (src == world) return@forEach
-                    val rel = world.relativize(src)
-                    if (Files.isDirectory(src)) {
-                        worldDirs.add(rel)
-                        val dstDir = staging.resolve(rel)
-                        if (Files.isRegularFile(dstDir)) {
-                            Files.delete(dstDir)
-                            deleted++
-                        }
-                        Files.createDirectories(dstDir)
-                        return@forEach
+            fun visit(src: Path) {
+                if (src == world) return
+                val rel = world.relativize(src)
+                if (Files.isDirectory(src)) {
+                    worldDirs.add(rel)
+                    val dstDir = staging.resolve(rel)
+                    if (Files.isRegularFile(dstDir)) {
+                        Files.delete(dstDir)
+                        deleted++
                     }
-                    if (WorldScanner.isTransientName(src.fileName.toString())) {
-                        if (isFresh(src)) renaming = true
-                        return@forEach
-                    }
-                    if (!Files.isRegularFile(src)) {
-                        if (Files.notExists(src)) renaming = true
-                        return@forEach
-                    }
-                    if (src.fileName.toString() == "session.lock") return@forEach
+                    Files.createDirectories(dstDir)
+                    return
+                }
+                if (WorldScanner.isTransientName(src.fileName.toString())) {
+                    if (isFresh(src)) renaming = true
+                    return
+                }
+                if (!Files.isRegularFile(src)) {
+                    if (Files.notExists(src)) renaming = true
+                    return
+                }
+                if (src.fileName.toString() == "session.lock") return
 
-                    val dst = staging.resolve(rel)
-                    val (srcSize, srcMtime) = try {
-                        Files.size(src) to Files.getLastModifiedTime(src)
+                val dst = staging.resolve(rel)
+                val (srcSize, srcMtime) = try {
+                    Files.size(src) to Files.getLastModifiedTime(src)
+                } catch (_: NoSuchFileException) {
+                    renaming = true
+                    return
+                }
+                if (Files.isDirectory(dst)) {
+                    AtomicFiles.deleteRecursively(dst)
+                }
+
+                val same = Files.isRegularFile(dst) &&
+                    Files.size(dst) == srcSize &&
+                    // Millisecond precision: a copy keeps fewer timestamp digits on some filesystems
+                    // (Linux stores microseconds), and exact equality would recopy every file each time.
+                    Files.getLastModifiedTime(dst).toMillis() == srcMtime.toMillis()
+
+                if (same && !(verifyAll && pass == 1 && ChunkPosCheck.kindOf(rel) != null)) {
+                    sameCount++
+                } else {
+                    try {
+                        bytesCopied += copyStable(src, dst, rel, warnings)
                     } catch (_: NoSuchFileException) {
                         renaming = true
-                        return@forEach
+                        Files.deleteIfExists(dst)
+                        return
                     }
-                    if (Files.isDirectory(dst)) {
-                        AtomicFiles.deleteRecursively(dst)
-                    }
-
-                    val same = Files.isRegularFile(dst) &&
-                        Files.size(dst) == srcSize &&
-                        // Millisecond precision: a copy keeps fewer timestamp digits on some filesystems
-                        // (Linux stores microseconds), and exact equality would recopy every file each time.
-                        Files.getLastModifiedTime(dst).toMillis() == srcMtime.toMillis()
-
-                    if (same && !(verifyAll && pass == 1 && ChunkPosCheck.kindOf(rel) != null)) {
-                        sameCount++
-                    } else {
-                        try {
-                            bytesCopied += copyStable(src, dst, rel, warnings)
-                        } catch (_: NoSuchFileException) {
-                            renaming = true
-                            Files.deleteIfExists(dst)
-                            return@forEach
-                        }
-                        copied++
-                    }
-                    worldFiles.add(rel)
+                    copied++
                 }
+                worldFiles.add(rel)
             }
+
+            // Not Files.walk: it throws if a file is renamed between listing its folder and reading it.
+            Files.walkFileTree(world, object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    visit(dir)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    visit(file)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    if (exc !is NoSuchFileException) throw exc
+                    renaming = true
+                    return FileVisitResult.CONTINUE
+                }
+            })
 
             // Later passes see the files of the first one as unchanged: count them only once.
             if (pass == 1) unchanged = sameCount
