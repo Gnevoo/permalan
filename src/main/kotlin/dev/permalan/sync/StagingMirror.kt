@@ -2,10 +2,14 @@ package dev.permalan.sync
 
 import dev.permalan.sync.region.ChunkPosCheck
 import dev.permalan.util.AtomicFiles
+import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.Comparator
 
 object StagingMirror {
@@ -22,13 +26,21 @@ object StagingMirror {
 
     internal const val MAX_COPY_ATTEMPTS = 5
     private const val VERIFIED_MARKER_SUFFIX = ".verified-b53"
+    private const val MAX_PASSES = 3
+    private const val PASS_DELAY_MILLIS = 100L
+    /** Older temp files are leftovers of a crash, not a write in progress. */
+    private const val TRANSIENT_FRESH_MILLIS = 60_000L
 
     /** Makes `staging` an exact copy of `world` (recursively), copying only files whose size or
      *  lastModifiedTime differ, deleting files/dirs in staging that no longer exist in world.
      *  Skips `session.lock`. Copies with a stable-copy loop (B53) and keeps the source mtime so mtimes
      *  match next time. On the first mirror against a new staging dir, region files are always
      *  re-copied and verified (heals torn copies staged by older versions); a sibling marker file
-     *  records that the one-time verification is done. */
+     *  records that the one-time verification is done.
+     *
+     *  Mods such as Lootr write a temp file and rename it over the real one, even while saving is
+     *  paused. If a temp file or a vanishing file is seen, the world is walked again (up to
+     *  [MAX_PASSES]) so the renamed file is not left old or missing in the copy. */
     fun mirror(world: Path, staging: Path): MirrorStats {
         Files.createDirectories(staging)
         val marker = staging.resolveSibling(staging.fileName.toString() + VERIFIED_MARKER_SUFFIX)
@@ -43,9 +55,14 @@ object StagingMirror {
         var unchanged = 0
         var bytesCopied = 0L
 
-        Files.walk(world).use { stream ->
-            stream.forEach { src ->
-                if (src == world) return@forEach
+        for (pass in 1..MAX_PASSES) {
+            worldDirs.clear()
+            worldFiles.clear()
+            var renaming = false
+            var sameCount = 0
+
+            fun visit(src: Path) {
+                if (src == world) return
                 val rel = world.relativize(src)
                 if (Files.isDirectory(src)) {
                     worldDirs.add(rel)
@@ -55,16 +72,24 @@ object StagingMirror {
                         deleted++
                     }
                     Files.createDirectories(dstDir)
-                    return@forEach
+                    return
                 }
-                if (!Files.isRegularFile(src)) return@forEach
-                if (src.fileName.toString() == "session.lock") return@forEach
+                if (WorldScanner.isTransientName(src.fileName.toString())) {
+                    if (isFresh(src)) renaming = true
+                    return
+                }
+                if (!Files.isRegularFile(src)) {
+                    if (Files.notExists(src)) renaming = true
+                    return
+                }
+                if (src.fileName.toString() == "session.lock") return
 
                 val dst = staging.resolve(rel)
                 val (srcSize, srcMtime) = try {
                     Files.size(src) to Files.getLastModifiedTime(src)
                 } catch (_: NoSuchFileException) {
-                    return@forEach
+                    renaming = true
+                    return
                 }
                 if (Files.isDirectory(dst)) {
                     AtomicFiles.deleteRecursively(dst)
@@ -76,19 +101,44 @@ object StagingMirror {
                     // (Linux stores microseconds), and exact equality would recopy every file each time.
                     Files.getLastModifiedTime(dst).toMillis() == srcMtime.toMillis()
 
-                if (same && !(verifyAll && ChunkPosCheck.kindOf(rel) != null)) {
-                    unchanged++
+                if (same && !(verifyAll && pass == 1 && ChunkPosCheck.kindOf(rel) != null)) {
+                    sameCount++
                 } else {
                     try {
                         bytesCopied += copyStable(src, dst, rel, warnings)
                     } catch (_: NoSuchFileException) {
+                        renaming = true
                         Files.deleteIfExists(dst)
-                        return@forEach
+                        return
                     }
                     copied++
                 }
                 worldFiles.add(rel)
             }
+
+            // Not Files.walk: it throws if a file is renamed between listing its folder and reading it.
+            Files.walkFileTree(world, object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    visit(dir)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    visit(file)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(file: Path, exc: IOException): FileVisitResult {
+                    if (exc !is NoSuchFileException) throw exc
+                    renaming = true
+                    return FileVisitResult.CONTINUE
+                }
+            })
+
+            // Later passes see the files of the first one as unchanged: count them only once.
+            if (pass == 1) unchanged = sameCount
+            if (!renaming) break
+            if (pass < MAX_PASSES) Thread.sleep(PASS_DELAY_MILLIS)
         }
 
         val toDelete = Files.walk(staging).use { stream ->
@@ -122,6 +172,12 @@ object StagingMirror {
             bytesCopied = bytesCopied,
             warnings = warnings,
         )
+    }
+
+    private fun isFresh(file: Path): Boolean = try {
+        System.currentTimeMillis() - Files.getLastModifiedTime(file).toMillis() < TRANSIENT_FRESH_MILLIS
+    } catch (_: NoSuchFileException) {
+        true // renamed just now
     }
 
     /** B53: copies [src] to [dst] so that torn region files are never accepted. Returns bytes copied. */

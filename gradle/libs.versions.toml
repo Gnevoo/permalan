@@ -2,7 +2,7 @@
 # live in stonecutter.properties.toml (they change per Minecraft version).
 [versions]
 # Hopline, the network mod PermaLAN builds on (a separate required mod, not bundled)
-hopline = "1.2.1"
+hopline = "1.2.3"
 kotlin = "2.4.21"
 moddev = "2.0.151"
 mod-publish = "2.2.1"

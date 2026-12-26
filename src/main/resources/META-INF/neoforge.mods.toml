@@ -38,7 +38,7 @@ side = "BOTH"
 [[dependencies.${mod_id}]]
 modId = "hopline"
 type="required"
-# 1.1.2: voice chat works when its port is taken (Sable)
-versionRange = "[1.1.2,2)"
+# 1.2.3: friends keep the progress they had before the world was permanent
+versionRange = "[1.2.3,2)"
 ordering = "AFTER"
 side = "BOTH"
