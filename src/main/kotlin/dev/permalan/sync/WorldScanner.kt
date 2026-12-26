@@ -30,6 +30,8 @@ object WorldScanner {
         val name = file.fileName.toString()
         if (name == "session.lock") return true
         if (name.endsWith(".tmp")) return true
+        // Mod atomic-write temp files (e.g., Lootr writes tmp_<uuid>.dat before renaming).
+        if (name.startsWith("tmp_") && name.endsWith(".dat")) return true
         if (rel == "permalan" || rel.startsWith("permalan/")) return true
         // Distant Horizons LOD cache (and its -wal/-shm files): tens of MB per dimension, rebuilt by
         // DH on its own, and written while we copy it, so an uploaded copy can be inconsistent.
