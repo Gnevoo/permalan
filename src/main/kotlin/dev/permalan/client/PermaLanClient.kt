@@ -441,8 +441,6 @@ object PermaLanClient {
     fun activateIdentitiesAfterEnable(server: IntegratedServer) {
         if (dev.hopline.players.HoplineIdentity.activeRegistry() == null) {
             onIntegratedServerCreated(server)
-        } else {
-            dev.hopline.players.HoplineIdentity.activeRegistry()?.let { importKnownPlayers(server, it) }
         }
         val registry = dev.hopline.players.HoplineIdentity.activeRegistry() ?: return
         val profiles = server.playerList.players.map { it.gameProfile }
@@ -480,17 +478,8 @@ object PermaLanClient {
             val registry = dev.hopline.players.IdentityRegistry(dev.permalan.cloud.CloudPlayerDataStore(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId))
             dev.hopline.players.HoplineIdentity.activate(levelId, registry)
             registry.loadAsync()
-            importKnownPlayers(server, registry)
         } catch (e: Exception) {
             PermaLan.LOG.warn("PermaLAN identity registry not activated: {}", e.message)
         }
-    }
-
-    private fun importKnownPlayers(server: IntegratedServer, registry: dev.hopline.players.IdentityRegistry) {
-        dev.permalan.world.KnownPlayers.importAsync(
-            server.getWorldPath(LevelResource.PLAYER_DATA_DIR),
-            Minecraft.getInstance().gameDirectory.toPath().resolve("usercache.json"),
-            registry,
-        )
     }
 }
