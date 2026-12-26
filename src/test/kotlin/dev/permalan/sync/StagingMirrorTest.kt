@@ -10,6 +10,7 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
 import java.util.zip.DeflaterOutputStream
 import kotlin.test.assertEquals
@@ -120,6 +121,43 @@ class StagingMirrorTest {
         assertTrue(Files.notExists(staging.resolve("extra/sub")))
         assertTrue(Files.notExists(staging.resolve("extra")))
         assertTrue(Files.exists(staging.resolve("level.dat")))
+    }
+
+    @Test
+    fun `temp file renamed during the copy reaches staging`() {
+        val world = tmp.resolve("world")
+        val staging = tmp.resolve("staging")
+        Files.createDirectories(world.resolve("data"))
+        val chest = world.resolve("data/chest.dat")
+        val temp = world.resolve("data/tmp_1.dat")
+        Files.write(chest, byteArrayOf(1))
+        Files.write(temp, byteArrayOf(2, 2))
+
+        // The rename lands right after the old file was copied.
+        StagingMirror.afterCopyHook = { path, _ ->
+            if (path == chest && Files.exists(temp)) Files.move(temp, chest, StandardCopyOption.REPLACE_EXISTING)
+        }
+        StagingMirror.mirror(world, staging)
+
+        assertTrue(Files.readAllBytes(staging.resolve("data/chest.dat")).contentEquals(byteArrayOf(2, 2)))
+        assertTrue(Files.notExists(staging.resolve("data/tmp_1.dat")))
+    }
+
+    @Test
+    fun `new file renamed into place during the copy reaches staging`() {
+        val world = tmp.resolve("world")
+        val staging = tmp.resolve("staging")
+        Files.createDirectories(world.resolve("data"))
+        Files.write(world.resolve("data/a.dat"), byteArrayOf(1))
+        val temp = world.resolve("data/tmp_2.dat")
+        Files.write(temp, byteArrayOf(3))
+
+        StagingMirror.afterCopyHook = { _, _ ->
+            if (Files.exists(temp)) Files.move(temp, world.resolve("data/new.dat"))
+        }
+        StagingMirror.mirror(world, staging)
+
+        assertTrue(Files.readAllBytes(staging.resolve("data/new.dat")).contentEquals(byteArrayOf(3)))
     }
 
     // ---- B53 helpers ----
