@@ -348,6 +348,8 @@ object HostController {
                     PermaLan.LOG.warn("Failed to load world settings, using the cached copy: {}", e.message)
                     dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId)
                 }
+                // The whitelist needs each player's UUID in this world, which the registry knows.
+                dev.hopline.players.HoplineIdentity.activeRegistry()?.awaitLoaded(5_000L)
                 try {
                     server.submit { dev.permalan.world.WorldSettingsApplier.apply(server, settings) }.join()
                 } catch (e: Exception) {

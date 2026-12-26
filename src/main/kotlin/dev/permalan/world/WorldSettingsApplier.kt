@@ -73,6 +73,7 @@ object WorldSettingsApplier {
             if (!settings.onlineMode && hostName != null) {
                 whiteList.add(whitelistEntry(offlineKey(hostName)))
             }
+            hostName?.let { recordedKey(it) }?.let { whiteList.add(whitelistEntry(it)) }
         }
 
         val unresolved = ArrayList<String>()
@@ -87,9 +88,10 @@ object WorldSettingsApplier {
                     else -> lookupKey(server, name)
                 }
             }
-            if (key != null) {
-                whiteList.add(whitelistEntry(key))
-            } else {
+            val recorded = recordedKey(name)
+            if (key != null) whiteList.add(whitelistEntry(key))
+            if (recorded != null) whiteList.add(whitelistEntry(recorded))
+            if (key == null && recorded == null) {
                 unresolved.add(name)
             }
         }
@@ -112,6 +114,13 @@ object WorldSettingsApplier {
         applyAppearance(server, settings)
 
         return unresolved
+    }
+
+    /** The UUID [name] logs in with in this world, which may be neither their Mojang nor their offline one. */
+    private fun recordedKey(name: String): PlayerKey? {
+        val players = dev.hopline.players.HoplineIdentity.activeRegistry()?.snapshot()?.players ?: return null
+        val entry = players.values.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return null
+        return keyOf(com.mojang.authlib.GameProfile(entry.uuid, entry.name))
     }
 
     /** Custom MOTD and server-list icon; any failure is logged and never stops settings from applying. */
