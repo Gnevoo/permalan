@@ -1,7 +1,6 @@
 package dev.permalan.cloud.gdrive
 
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
 import java.io.IOException
 import java.net.URI
@@ -10,6 +9,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import dev.permalan.util.parseJson
 
 /** Why a broker call failed. */
 enum class DriveFailure {
@@ -185,7 +185,7 @@ class DriveBroker(
             System.getProperty(CLIENT_PROPERTY)?.trim()?.takeIf { it.isNotEmpty() }
 
         private fun parseJsonObject(body: String): JsonObject? = try {
-            val element = JsonParser.parseString(body)
+            val element = parseJson(body)
             if (element.isJsonObject) element.asJsonObject else null
         } catch (e: Exception) {
             null

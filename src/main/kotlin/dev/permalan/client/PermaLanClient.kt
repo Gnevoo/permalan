@@ -12,7 +12,6 @@ import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.config.PermaLanStore
 import dev.permalan.mixin.MinecraftServerAccessor
 import dev.permalan.world.WorldSettingsStore
-import net.minecraft.core.UUIDUtil
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ConfirmScreen
 import net.minecraft.client.gui.screens.DisconnectedScreen
@@ -119,8 +118,7 @@ object PermaLanClient {
     @JvmStatic
     fun shouldDropPublishLine(message: Component): Boolean {
         if (System.currentTimeMillis() > dropPublishLineUntil) return false
-        val contents = message.contents as? net.minecraft.network.chat.contents.TranslatableContents ?: return false
-        if (contents.key != "commands.publish.started") return false
+        if (dev.permalan.compat.translationKey(message) != "commands.publish.started") return false
         dropPublishLineUntil = 0L
         return true
     }
@@ -228,11 +226,16 @@ object PermaLanClient {
                 ActiveJoin.markInWorld()
             } else if (mc.level == null) {
                 val screen = mc.currentScreen
-                if (screen is DisconnectedScreen && active.inWorld) {
+                val reason = dev.hopline.client.HoplineClient.lastDisconnectReasonKey
+                if (screen is DisconnectedScreen && reason?.startsWith("hopline.auth.") == true) {
+                    // Forge up to 1.20.1 asks for the password inside the world: a wrong one is no lost
+                    // connection to go back to, and this screen says what happened.
+                    ActiveJoin.clear()
+                    JoinFlow.closeActiveP2p()
+                } else if (screen is DisconnectedScreen && active.inWorld) {
                     ActiveJoin.markPrompting()
                     JoinFlow.closeActiveP2p()
-                    val hostClosed = dev.hopline.client.HoplineClient.lastDisconnectReasonKey ==
-                        "multiplayer.disconnect.server_shutdown"
+                    val hostClosed = reason == "multiplayer.disconnect.server_shutdown"
                     mc.show(HandoffScreen(active, hostClosedServer = hostClosed))
                     return
                 } else if (screen is TitleScreen || screen is JoinMultiplayerScreen) {
@@ -431,6 +434,14 @@ object PermaLanClient {
         }
     }
 
+    //? if <1.13 {
+    /*/^* The server object of 1.12.2 is created before level.dat is read. ^/
+    @JvmStatic
+    fun onWorldsLoaded(server: IntegratedServer) {
+        if (isPermanentWorld(server)) dropLevelDatPlayer(server)
+    }
+    *///?}
+
     /**
      * A world made permanent while it is open never went through [onIntegratedServerCreated], so its
      * identity registry is not active and the players already inside (the host above all) are not
@@ -472,7 +483,8 @@ object PermaLanClient {
         try {
             val levelId = (server as MinecraftServerAccessor).storageSource.levelId
             val binding = store.binding(levelId) ?: return
-            dropLevelDatPlayer(server)
+            //? if >=1.13
+            dropLevelDatPlayer(server) // later on 1.12.2: see onWorldsLoaded
             val cloudId = binding.cloudId ?: return
             val account = store.account(binding.accountId) ?: return
             val registry = dev.hopline.players.IdentityRegistry(dev.permalan.cloud.CloudPlayerDataStore(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId))

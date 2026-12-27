@@ -1,0 +1,114 @@
+package dev.permalan.compat
+
+import com.mojang.authlib.GameProfile
+import net.minecraft.client.Minecraft
+import net.minecraft.client.multiplayer.ServerData
+import net.minecraft.client.multiplayer.ServerList
+import net.minecraft.client.server.IntegratedServer
+import net.minecraft.network.chat.Component
+import net.minecraft.server.MinecraftServer
+import net.minecraft.server.level.ServerPlayer
+import net.minecraft.server.players.PlayerList
+
+// Parts of the game whose names or types changed between Minecraft versions.
+
+/** The translation key of [text], or null when it is no translation. */
+fun translationKey(text: Component): String? =
+    //? if >=1.19 {
+    (text.contents as? net.minecraft.network.chat.contents.TranslatableContents)?.key
+    //?} else
+    /*(text as? net.minecraft.network.chat.TranslatableComponent)?.key*/
+
+/** Shows [text] in the chat of everyone who plays. */
+fun PlayerList.broadcast(text: Component) =
+    //? if >=1.19 {
+    broadcastSystemMessage(text, false)
+    //?} else
+    /*broadcastMessage(text, net.minecraft.network.chat.ChatType.SYSTEM, net.minecraft.Util.NIL_UUID)*/
+
+val ServerPlayer.remote: java.net.SocketAddress?
+    get() =
+        //? if >=1.20 {
+        connection.remoteAddress
+        //?} else
+        /*connection.connection.remoteAddress*/
+
+/** The icon of a server-list entry, as PNG bytes. */
+var ServerData.icon: ByteArray?
+    //? if >=1.19.4 {
+    get() = iconBytes
+    // null is how vanilla clears a server icon; 1.21.1's mappings just mark the parameter non-null.
+    @Suppress("TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
+    set(value) = setIconBytes(value)
+    //?} else {
+    /*get() = iconB64?.let { runCatching { java.util.Base64.getDecoder().decode(it) }.getOrNull() }
+    set(value) {
+        iconB64 = value?.let { java.util.Base64.getEncoder().encodeToString(it) }
+    }
+    *///?}
+
+/** Adds an entry the player sees in the list. */
+fun ServerList.addVisible(data: ServerData) =
+    //? if >=1.19 {
+    add(data, false)
+    //?} else
+    /*add(data)*/
+
+/** Changes the icon other players see for a running world. */
+fun setServerIcon(server: MinecraftServer, png: ByteArray) {
+    //? if >=1.19.4 {
+    (server as dev.permalan.mixin.MinecraftServerStatusIconAccessor)
+        .setStatusIcon(net.minecraft.network.protocol.status.ServerStatus.Favicon(png))
+    //?} else
+    /*server.status.setFavicon("data:image/png;base64," + java.util.Base64.getEncoder().encodeToString(png))*/
+}
+
+/** The players' connections, also of those the player list no longer has. */
+fun MinecraftServer.openConnections(): List<net.minecraft.network.Connection>? =
+    //? if >=1.17 {
+    connection?.connections
+    //?} else
+    /*connection?.let { (it as dev.permalan.mixin.ServerConnectionsAccessor).`permalan$connections`() }*/
+
+/** What vanilla's own autosave does. */
+fun MinecraftServer.savePlayersAndChunks() {
+    //? if >=1.17 {
+    saveEverything(true, false, false)
+    //?} else {
+    /*playerList.saveAll()
+    saveAllChunks(true, false, false)
+    *///?}
+}
+
+/** Whether [text] is an address the game can connect to. */
+fun isServerAddress(text: String): Boolean =
+    //? if >=1.17 {
+    net.minecraft.client.multiplayer.resolver.ServerAddress.isValidAddress(text)
+    //?} else
+    /*runCatching { !java.net.IDN.toASCII(net.minecraft.client.multiplayer.ServerAddress.parseString(text).host).isNullOrBlank() }.getOrDefault(false)*/
+
+//? if <1.17 {
+/*fun worldIconFile(server: MinecraftServer): java.nio.file.Path? = server.worldScreenshotFile?.toPath()
+*///?} else if <1.19 {
+fun worldIconFile(server: MinecraftServer): java.nio.file.Path? = server.worldScreenshotFile.orElse(null)
+//?}
+
+//? if <1.19 {
+/*fun profileId(mc: Minecraft): java.util.UUID = mc.user.gameProfile.id
+
+/^* Whoever plays on this computer, who is the host. ^/
+fun hostProfileOf(@Suppress("UNUSED_PARAMETER") server: IntegratedServer): GameProfile? = Minecraft.getInstance().user.gameProfile
+*///?}
+
+//? if <26.3 {
+/** The system's own dialog to open an image: its path, or null. Never on the render thread, it waits for the player. */
+fun chooseImageFile(title: String, kind: String): String? =
+    org.lwjgl.system.MemoryStack.stackPush().use { stack ->
+        val patterns = stack.pointers(
+            org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.png")),
+            org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.jpg")),
+            org.lwjgl.system.MemoryUtil.memAddress(stack.UTF8("*.jpeg")),
+        )
+        org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(title, null, patterns, kind, false)
+    }
+//?}

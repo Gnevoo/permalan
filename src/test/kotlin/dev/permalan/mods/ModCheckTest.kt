@@ -2,7 +2,9 @@ package dev.permalan.mods
 
 import dev.permalan.cloud.LocalFolderBackend
 import dev.permalan.host.ModList
+import kotlin.io.path.writeText
 import net.minecraft.network.chat.Component
+//? if >=1.19
 import net.minecraft.network.chat.contents.TranslatableContents
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -17,11 +19,16 @@ class ModCheckTest {
     @TempDir
     lateinit var tmp: Path
 
-    private fun keyOf(component: Component): String =
-        (component.contents as TranslatableContents).key
+    private fun translation(component: Component) =
+        //? if >=1.19 {
+        component.contents as TranslatableContents
+        //?} else
+        /*component as net.minecraft.network.chat.TranslatableComponent*/
+
+    private fun keyOf(component: Component): String = translation(component).key
 
     private fun argOf(component: Component): String =
-        (component.contents as TranslatableContents).args.filterIsInstance<String>().first()
+        translation(component).args.filterIsInstance<String>().first()
 
     @Test
     fun `platform, own mods, fabric modules and libraries are never compared`() {
@@ -96,7 +103,7 @@ class ModCheckTest {
     @Test
     fun `an unreadable accepted-mods file asks again and is replaced`() {
         val file = tmp.resolve("accepted-mods.json")
-        java.nio.file.Files.writeString(file, "not json")
+        file.writeText("not json")
         val accepted = AcceptedMods(file)
         assertFalse(accepted.covers("w", false, setOf("a@1>2")))
         accepted.add("w", false, setOf("a@1>2"))
@@ -250,7 +257,7 @@ class ModCheckTest {
         )
         val warn = assertIs<ModVerdict.Warn>(verdict)
         val text = warn.lines
-            .flatMap { (it.contents as TranslatableContents).args.filterIsInstance<String>() }
+            .flatMap { translation(it).args.filterIsInstance<String>() }
             .joinToString("\n")
         assertTrue(text.contains("toms_storage"))
         assertFalse(text.contains("cloth-config"))

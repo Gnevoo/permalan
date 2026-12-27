@@ -1,8 +1,10 @@
 package dev.permalan.config
 
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.stream.Collectors
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -75,14 +77,14 @@ class PermaLanStoreTest {
         assertEquals("acc-1", b1.accountId)
         assertEquals("acc-2", b2.accountId)
 
-        val worldFiles = Files.list(root.resolve("worlds")).use { it.toList() }
+        val worldFiles = Files.list(root.resolve("worlds")).use { it.collect(Collectors.toList()) }
         assertEquals(2, worldFiles.size)
         assertNotEquals(worldFiles[0].fileName, worldFiles[1].fileName)
     }
 
     @Test
     fun corruptAccountsJsonReturnsEmptyList() {
-        Files.writeString(root.resolve("accounts.json"), "{not valid json")
+        root.resolve("accounts.json").writeText("{not valid json")
         val store = PermaLanStore(root)
         assertEquals(emptyList(), store.accounts())
     }
@@ -98,11 +100,8 @@ class PermaLanStoreTest {
 
         // Write a legacy binding without cloudId
         val worldsDir = root.resolve("worlds")
-        val existingFile = Files.list(worldsDir).use { it.findFirst().orElseThrow() }
-        Files.writeString(
-            existingFile,
-            """{"levelId":"FreshWorld","accountId":"acc-1","enabledAt":12345}""",
-        )
+        val existingFile = Files.list(worldsDir).use { it.findFirst().get() }
+        existingFile.writeText("""{"levelId":"FreshWorld","accountId":"acc-1","enabledAt":12345}""")
         val legacy = store.binding("FreshWorld")
         assertNotNull(legacy)
         assertNull(legacy.cloudId)
@@ -151,7 +150,7 @@ class PermaLanStoreTest {
         assertEquals(1, store.worldsUsing("acc-1"))
 
         // Corrupt binding files are skipped, not counted.
-        Files.writeString(root.resolve("worlds").resolve("broken.json"), "{not valid json")
+        root.resolve("worlds").resolve("broken.json").writeText("{not valid json")
         assertEquals(1, store.worldsUsing("acc-1"))
         assertEquals(2, store.worldsUsing("acc-2"))
     }

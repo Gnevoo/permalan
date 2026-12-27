@@ -21,6 +21,7 @@ import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.stream.Collectors
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -199,7 +200,7 @@ class S3BackendTest {
         val target = tmp.resolve("nested/dir/a.bin")
         backend.download("files/a.bin", target)
         assertContentEquals(data, Files.readAllBytes(target))
-        val leftovers = Files.list(target.parent).use { stream -> stream.filter { it != target }.toList() }
+        val leftovers = Files.list(target.parent).use { stream -> stream.filter { it != target }.collect(Collectors.toList()) }
         assertTrue(leftovers.isEmpty(), "leftover temp files: $leftovers")
 
         // overwrite existing target
@@ -507,7 +508,7 @@ private class FakeS3(
             val uri = exchange.requestURI
             val rawPath = uri.rawPath ?: ""
             val rawQuery = uri.rawQuery
-            val body = exchange.requestBody.use { it.readAllBytes() }
+            val body = exchange.requestBody.use { it.readBytes() }
             val headerMap = HashMap<String, List<String>>()
             for ((name, values) in exchange.requestHeaders) {
                 headerMap[name.lowercase(Locale.ROOT)] = values.toList()

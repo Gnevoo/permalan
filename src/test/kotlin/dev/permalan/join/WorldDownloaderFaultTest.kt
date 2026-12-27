@@ -10,6 +10,8 @@ import dev.permalan.sync.StagingMirror
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
 import dev.permalan.testutil.FlakyBackend
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -18,6 +20,7 @@ import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.stream.Collectors
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -39,7 +42,7 @@ class WorldDownloaderFaultTest {
         val rng = Random(seed)
         Files.write(dir.resolve("level.dat"), rng.nextBytes(1024))
         if (extraFile != null) {
-            Files.writeString(dir.resolve(extraFile), "extra-$seed", Charsets.UTF_8)
+            dir.resolve(extraFile).writeText("extra-$seed")
         }
         val chunks = listOf(ChunkEntry(0, 12345 + seed, 2, false, rng.nextBytes(256)))
         RegionCodec.write(dir.resolve("region/r.0.0.mca"), chunks)
@@ -83,7 +86,7 @@ class WorldDownloaderFaultTest {
             s.filter { Files.isRegularFile(it) }
                 .map { dir.relativize(it).toString().replace('\\', '/') }
                 .sorted()
-                .toList()
+                .collect(Collectors.toList())
         }
         val expectedFiles = filesOf(expected)
         assertEquals(expectedFiles, filesOf(actual))
@@ -116,7 +119,7 @@ class WorldDownloaderFaultTest {
     private fun existingTarget(prefix: String): Path {
         val targetDir = tmp.resolve("$prefix/saves/downloaded-world")
         Files.createDirectories(targetDir)
-        Files.writeString(targetDir.resolve("keep.txt"), "precious", Charsets.UTF_8)
+        targetDir.resolve("keep.txt").writeText("precious")
         return targetDir
     }
 
@@ -125,11 +128,11 @@ class WorldDownloaderFaultTest {
             s.filter { Files.isRegularFile(it) }
                 .map { targetDir.relativize(it).toString().replace('\\', '/') }
                 .sorted()
-                .toList()
+                .collect(Collectors.toList())
         }
         assertEquals(listOf("keep.txt"), files)
-        assertEquals("precious", Files.readString(targetDir.resolve("keep.txt"), Charsets.UTF_8))
-        val siblings = Files.list(targetDir.parent).use { s -> s.map { it.fileName.toString() }.sorted().toList() }
+        assertEquals("precious", targetDir.resolve("keep.txt").readText())
+        val siblings = Files.list(targetDir.parent).use { s -> s.map { it.fileName.toString() }.sorted().collect(Collectors.toList()) }
         assertEquals(listOf("downloaded-world"), siblings)
     }
 

@@ -1,0 +1,12 @@
+[
+  {
+    "modid": "${mod_id}",
+    "name": "${mod_name}",
+    "version": "${version}",
+    "mcversion": "1.12.2",
+    "description": "${description}",
+    "authorList": ["${mod_author}"],
+    "url": "https://github.com/gnevoo/permalan",
+    "logoFile": "assets/permalan/icon.png"
+  }
+]

@@ -1,7 +1,10 @@
 package dev.permalan.mods
 
 import dev.permalan.PermaLan
+//? if >=1.19.4 {
 import net.minecraft.core.registries.BuiltInRegistries
+//?} else
+/*import net.minecraft.core.Registry as BuiltInRegistries*/
 import java.io.InputStream
 import java.nio.file.Files
 import java.nio.file.Path

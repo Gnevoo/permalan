@@ -9,7 +9,12 @@ import net.minecraft.world.level.storage.WorldData;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+//? if <1.17 {
+/*import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+*///?}
 import org.spongepowered.asm.mixin.injection.Redirect;
 //? if fabric || neoforge {
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -19,6 +24,21 @@ import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 public abstract class PlayerListMixin {
     @Shadow @Final private MinecraftServer server;
 
+    @Unique
+    private boolean permalan$isPermanent() {
+        return server instanceof IntegratedServer && PermaLanClient.isPermanentWorld((IntegratedServer) server);
+    }
+
+    //? if <1.17 {
+    /*@Shadow private net.minecraft.world.level.GameType overrideGameMode;
+
+    /^* What IntegratedServerMixin does on newer versions: players of a permanent world keep their own mode. ^/
+    @Inject(method = "updatePlayerGameMode", at = @At("HEAD"))
+    private void permalan$keepOwnGameMode(CallbackInfo ci) {
+        if (permalan$isPermanent()) overrideGameMode = null;
+    }
+    *///?}
+
     // @ModifyExpressionValue (not @Redirect): chains with other mods touching PlayerList.load, and avoids
     // MixinExtras' redirect wrapper, which crashed on Fabric Loader 0.19.3 in large packs (Limodded).
     //? if forge {
@@ -27,7 +47,7 @@ public abstract class PlayerListMixin {
         target = "Lnet/minecraft/world/level/storage/WorldData;getLoadedPlayerTag()Lnet/minecraft/nbt/CompoundTag;"))
     private CompoundTag permalan$ignoreLevelDatPlayer(WorldData data) {
         CompoundTag original = data.getLoadedPlayerTag();
-        if (server instanceof IntegratedServer s && PermaLanClient.isPermanentWorld(s)) return null;
+        if (permalan$isPermanent()) return null;
         return original;
     }
     *///?} else if >=26.1 {
@@ -35,7 +55,7 @@ public abstract class PlayerListMixin {
     @ModifyExpressionValue(method = "loadPlayerData", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/level/storage/WorldData;getSinglePlayerUUID()Ljava/util/UUID;"))
     private java.util.UUID permalan$ignoreLastHost(java.util.UUID original) {
-        if (server instanceof IntegratedServer s && PermaLanClient.isPermanentWorld(s)) return null;
+        if (permalan$isPermanent()) return null;
         return original;
     }
     *///?} else {
@@ -45,7 +65,7 @@ public abstract class PlayerListMixin {
     @ModifyExpressionValue(method = "load", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/level/storage/WorldData;getLoadedPlayerTag()Lnet/minecraft/nbt/CompoundTag;"))
     private CompoundTag permalan$ignoreLevelDatPlayer(CompoundTag original) {
-        if (server instanceof IntegratedServer s && PermaLanClient.isPermanentWorld(s)) return null;
+        if (permalan$isPermanent()) return null;
         return original;
     }
     //?}

@@ -9,6 +9,8 @@ import dev.permalan.lease.LeaseJson
 import dev.permalan.sync.StagingMirror
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.api.io.TempDir
@@ -18,6 +20,7 @@ import java.nio.file.Path
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.stream.Collectors
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -39,7 +42,7 @@ class WorldDownloaderTest {
         val rng = Random(seed)
         Files.write(dir.resolve("level.dat"), rng.nextBytes(1024))
         if (extraFile != null) {
-            Files.writeString(dir.resolve(extraFile), "extra-$seed", Charsets.UTF_8)
+            dir.resolve(extraFile).writeText("extra-$seed")
         }
         val chunks = listOf(
             ChunkEntry(
@@ -89,13 +92,13 @@ class WorldDownloaderTest {
             stream.filter { Files.isRegularFile(it) }
                 .map { expected.relativize(it).toString().replace('\\', '/') }
                 .sorted()
-                .toList()
+                .collect(Collectors.toList())
         }
         val actualFiles = Files.walk(actual).use { stream ->
             stream.filter { Files.isRegularFile(it) }
                 .map { actual.relativize(it).toString().replace('\\', '/') }
                 .sorted()
-                .toList()
+                .collect(Collectors.toList())
         }
         assertEquals(expectedFiles, actualFiles)
         for (rel in expectedFiles) {
@@ -148,7 +151,7 @@ class WorldDownloaderTest {
         assertTrue(lastProgress1.second > 0L)
         assertEquals(lastProgress1.second, lastProgress1.first)
 
-        val stateJson1 = Files.readString(joinerCache.resolve("state.json"), Charsets.UTF_8)
+        val stateJson1 = joinerCache.resolve("state.json").readText()
         assertEquals("""{"lastHead":"$head1"}""", stateJson1)
 
         // Second download of head2 into the existing targetDir replaces it cleanly
@@ -161,8 +164,56 @@ class WorldDownloaderTest {
         val lastProgress2 = progress2.last()
         assertEquals(lastProgress2.second, lastProgress2.first)
 
-        val stateJson2 = Files.readString(joinerCache.resolve("state.json"), Charsets.UTF_8)
+        val stateJson2 = joinerCache.resolve("state.json").readText()
         assertEquals("""{"lastHead":"$head2"}""", stateJson2)
+    }
+
+    @Test
+    fun `level dat is handed over before anything is replaced, and can stop the download`() {
+        val cloudDir = tmp.resolve("cloud")
+        val hostWorld = createTinyWorld(tmp.resolve("host-world"), seed = 5)
+        val now = 1_000_000L
+        val backend = LocalFolderBackend(cloudDir, clock = { now })
+        val events = LinkedBlockingQueue<HostEvent>()
+        val session = newSession(backend, tmp.resolve("host-cache"), hostWorld, events) { now }
+        val head: String
+        try {
+            assertTrue(session.start())
+            assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(events))
+            head = assertNotNull(LeaseJson.fromJson(backend.readSmall("worlds/$cloudId/lease.json")!!.bytes).head)
+        } finally {
+            session.stop(finalSync = false)
+        }
+        val before = createTinyWorld(tmp.resolve("expected"), seed = 6)
+        val targetDir = createTinyWorld(tmp.resolve("saves/world"), seed = 6)
+        val joinerCache = tmp.resolve("joiner-cache")
+
+        assertThrows<IllegalStateException> {
+            WorldDownloader(backend, cloudId, joinerCache, onLevelDat = { error("another version") })
+                .download(head, targetDir) { _, _ -> }
+        }
+        assertDirectoriesEqualByteForByte(before, targetDir)
+        assertFalse(Files.exists(joinerCache.resolve("state.json")))
+
+        var seen: ByteArray? = null
+        val progress = ArrayList<Pair<Long, Long>>()
+        fun download() = WorldDownloader(backend, cloudId, joinerCache, onLevelDat = { seen = it })
+            .download(head, targetDir) { done, total -> progress.add(done to total) }
+        download()
+        assertContentEquals(Files.readAllBytes(hostWorld.resolve("level.dat")), seen)
+        assertDirectoriesEqualByteForByte(hostWorld, targetDir)
+        assertEquals(progress.last().second, progress.last().first)
+
+        // A damaged pack in the cache is downloaded again, also when only level.dat was read from it.
+        Files.list(joinerCache.resolve("packs")).use { it.collect(Collectors.toList()) }.forEach { pack ->
+            Files.write(pack, Files.readAllBytes(pack).also { bytes -> for (i in bytes.indices) bytes[i] = (bytes[i] + 1).toByte() })
+        }
+        seen = null
+        progress.clear()
+        download()
+        assertContentEquals(Files.readAllBytes(hostWorld.resolve("level.dat")), seen)
+        assertDirectoriesEqualByteForByte(hostWorld, targetDir)
+        assertEquals(progress.last().second, progress.last().first)
     }
 
     @Test
@@ -192,7 +243,7 @@ class WorldDownloaderTest {
 
         // Corrupt one cached pack in place, keeping its size, so the size check still passes.
         val pack = Files.list(joinerCache.resolve("packs")).use { stream ->
-            stream.filter { Files.isRegularFile(it) }.findFirst().orElseThrow()
+            stream.filter { Files.isRegularFile(it) }.findFirst().get()
         }
         val packBytes = Files.readAllBytes(pack)
         val corruptedIndex = packBytes.size / 2
@@ -305,7 +356,7 @@ class WorldDownloaderTest {
         val targetDir = tmp.resolve("saves/existing")
         Files.createDirectories(targetDir)
         val sentinel = targetDir.resolve("keep.txt")
-        Files.writeString(sentinel, "precious", Charsets.UTF_8)
+        sentinel.writeText("precious")
 
         val downloader = WorldDownloader(backend, cloudId, joinerCache)
         assertThrows<IllegalStateException> {
@@ -313,7 +364,7 @@ class WorldDownloaderTest {
         }
 
         assertTrue(Files.exists(sentinel))
-        assertEquals("precious", Files.readString(sentinel, Charsets.UTF_8))
+        assertEquals("precious", sentinel.readText())
         assertFalse(Files.exists(joinerCache.resolve("state.json")))
     }
 }

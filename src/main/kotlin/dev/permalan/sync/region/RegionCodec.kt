@@ -13,6 +13,19 @@ private const val HEADER_SIZE = 8192
 private const val SECTOR_SIZE = 4096
 private const val SECTOR_COUNT = 1024
 
+/** The most sectors a location can say. */
+private const val MAX_SECTORS = 255
+
+/**
+ * Forge 1.12.2 also writes chunks of more sectors than that: the location says 255, and the chunk's own length how
+ * many there are. Later versions put such a chunk in a file of its own.
+ */
+private const val LONG_CHUNKS: Boolean =
+    //? if <1.13 {
+    /*true
+    *///?} else
+    false
+
 data class ChunkEntry(
     val index: Int,
     val timestamp: Int,
@@ -91,7 +104,8 @@ object RegionCodec {
 
             val length = readInt(bytes, start.toInt())
             val totalSize = 4L + length.toLong()
-            if (length < 1 || totalSize > count.toLong() * SECTOR_SIZE || start + totalSize > bytes.size) {
+            val oversized = LONG_CHUNKS && count == MAX_SECTORS
+            if (length < 1 || (!oversized && totalSize > count.toLong() * SECTOR_SIZE) || start + totalSize > bytes.size) {
                 warnings.add(
                     "Chunk index $index: corrupt length $length for $count sector(s) at offset $offset; skipped"
                 )
@@ -139,8 +153,10 @@ object RegionCodec {
         val body = java.io.ByteArrayOutputStream()
         for (entry in sorted) {
             val total = 5 + entry.payload.size
-            val sectors = (total + SECTOR_SIZE - 1) / SECTOR_SIZE
-            if (sectors > 255) {
+            var sectors = (total + SECTOR_SIZE - 1) / SECTOR_SIZE
+            // From 255 on Forge counts them itself, always with one more after a full sector
+            if (LONG_CHUNKS && sectors >= MAX_SECTORS) sectors = total / SECTOR_SIZE + 1
+            if (sectors > MAX_SECTORS && !LONG_CHUNKS) {
                 throw IllegalArgumentException(
                     "Chunk index ${entry.index} requires $sectors sectors (max 255); " +
                         "external storage is not supported by write"
@@ -150,7 +166,7 @@ object RegionCodec {
                 throw IllegalArgumentException("Region too large: sector offset exceeds 24-bit limit")
             }
 
-            val location = (nextSector shl 8) or sectors
+            val location = (nextSector shl 8) or minOf(sectors, MAX_SECTORS)
             writeInt(header, entry.index * 4, location)
             writeInt(header, 4096 + entry.index * 4, entry.timestamp)
 

@@ -1,3 +1,4 @@
+import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import dev.kikugie.stonecutter.controller.task.StonecutterTaskMutexService
 
 plugins {
@@ -10,14 +11,21 @@ plugins {
 version = sc.properties["mod.version"]
 base.archivesName = "${sc.properties["mod.id"]}-forge-${sc.current.version}"
 
-// Forge 1.20.1 runs on Java 17.
+// Forge 1.18-1.20.1 runs on Java 17.
 val requiredJava: JavaVersion = JavaVersion.VERSION_17
+
+// Kotlin for Forge stops at Kotlin 1.8 before Minecraft 1.20.1. Hopline carries its own relocated copy
+// of the standard library there, and hands its types to PermaLAN: use that same copy.
+val usesHoplineKotlin: Boolean = sc.current.parsed < "1.20.1"
 
 // The other loader's entrypoints don't compile here.
 sourceSets.main {
     java.exclude("dev/permalan/fabric/**")
     java.exclude("dev/permalan/neoforge/**")
 }
+
+// Stand-ins for what Minecraft has from 1.20 on.
+if (sc.current.parsed >= "1.20") kotlin.sourceSets.main { kotlin.exclude("dev/permalan/compat/legacy/**") }
 
 repositories {
     providers.gradleProperty("hopline.repo").orNull?.let { maven(uri(it)) { name = "hopline" } }
@@ -29,7 +37,8 @@ repositories {
 
 // Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
 // repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
-val hoplineArtifact = "dev.hopline:hopline-forge-${sc.current.version}:${libs.versions.hopline.get()}"
+val hoplineVersion: String = libs.versions.hopline.get()
+val hoplineArtifact = "dev.hopline:hopline-forge-${sc.current.version}:$hoplineVersion"
 
 // The tests use Hopline's helpers too: put the same remapped (SRG -> official) artifact on the
 // test classpath via a remapping configuration of its own.
@@ -39,7 +48,12 @@ obfuscation {
 
 dependencies {
     // KFF provides the Kotlin runtime at runtime (4.13.0 bundles exactly the Kotlin this project compiles with).
-    modImplementation("thedarkcolour:kotlinforforge:${sc.properties["deps.kff"]}")
+    if (usesHoplineKotlin) {
+        compileOnly("org.jetbrains.kotlin:kotlin-stdlib:${libs.versions.kotlin.get()}")
+        testImplementation("org.jetbrains.kotlin:kotlin-stdlib:${libs.versions.kotlin.get()}")
+    } else {
+        modImplementation("thedarkcolour:kotlinforforge:${sc.properties["deps.kff"]}")
+    }
     // Hopline's Forge jar is SRG-named: modImplementation remaps it to official mappings for the
     // dev classpath. Compile and dev runtime only: Hopline is a separate required mod, not bundled.
     modImplementation(hoplineArtifact)
@@ -56,7 +70,12 @@ dependencies {
 }
 
 legacyForge {
-    version = sc.properties["deps.forge"]
+    enable {
+        forgeVersion = sc.properties["deps.forge"]
+        // On CI the plugin skips recompiling Minecraft by default. For 1.18.2 that leaves Forge's original
+        // signature on remapped classes, and the tests can't load them (SHA-256 digest error).
+        if (sc.current.parsed < "1.19") isDisableRecompilation = false
+    }
 
     mods {
         register(sc.properties["mod.id"]) {
@@ -131,6 +150,16 @@ tasks {
             "mod_author" to sc.properties["mod.author"],
             "license" to sc.properties["mod.license"],
             "credits" to "",
+            "forge_range" to sc.properties["mod.forge_range"],
+            "kotlin_dependency" to if (usesHoplineKotlin) "" else """
+                |[[dependencies.${sc.properties["mod.id"]}]]
+                |modId = "kotlinforforge"
+                |mandatory = true
+                |versionRange = "[4.13,)"
+                |ordering = "NONE"
+                |side = "BOTH"
+            """.trimMargin(),
+            "hopline_version" to hoplineVersion,
             "minecraft_version_range" to sc.properties["mod.mc_compat"],
             "mixin_java" to "JAVA_${requiredJava.majorVersion}",
             "pack_fields" to packFields,
@@ -167,18 +196,33 @@ tasks {
     // final SRG jar into build/libs. Ship the reobfuscated one.
     val reobfJar = named("reobfJar", Jar::class)
 
+    val relocatedJar = register<ShadowJar>("relocatedJar") {
+        group = "build"
+        description = "Makes the reobfuscated jar use the Kotlin standard library inside Hopline"
+        configurations = emptyList()
+        addMultiReleaseAttribute = false
+        from(reobfJar.map { zipTree(it.archiveFile) })
+        manifest.attributes["MixinConfigs"] = "${sc.properties["mod.id"]}.mixins.json"
+        relocate("kotlin", "dev.hopline.shadow.kotlin")
+        exclude("META-INF/*.kotlin_module", "META-INF/MANIFEST.MF")
+    }
+    if (usesHoplineKotlin) {
+        assemble { dependsOn(relocatedJar) }
+        // This one does not find Kotlin: keep it away from the jar to ship.
+        reobfJar { destinationDirectory = layout.buildDirectory.dir("reobf") }
+    }
+
     register<Copy>("buildAndCollect") {
         group = "build"
         description = "Builds the mod jar and copies it to build/libs/{mod version}/"
-        dependsOn(reobfJar)
-        from(reobfJar.flatMap { it.archiveFile })
+        from((if (usesHoplineKotlin) relocatedJar else reobfJar).flatMap { it.archiveFile })
         into(rootProject.layout.buildDirectory.dir("libs/${sc.properties["mod.version"]}"))
     }
 }
 
 // Publishing to Modrinth and CurseForge: `./gradlew publishMods` (tokens come from the environment).
 publishMods {
-    file = tasks.named("reobfJar", Jar::class).flatMap { it.archiveFile }
+    file = tasks.named(if (usesHoplineKotlin) "relocatedJar" else "reobfJar", Jar::class).flatMap { it.archiveFile }
     displayName = "PermaLAN ${sc.properties["mod.version"]} (Forge ${sc.current.version})"
     version = "${sc.properties["mod.version"]}+${sc.current.version}-forge"
     changelog = providers.environmentVariable("CHANGELOG").orElse("See https://github.com/Gnevoo/permalan/releases")
@@ -192,7 +236,8 @@ publishMods {
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
         projectId = sc.properties["publish.modrinth"]
         minecraftVersions.addAll(mcReleases)
-        requires("kotlin-for-forge", "hopline")
+        if (!usesHoplineKotlin) requires("kotlin-for-forge")
+        requires("hopline")
     }
     curseforge {
         accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
@@ -201,6 +246,7 @@ publishMods {
         javaVersions.add(requiredJava)
         clientRequired = true
         serverRequired = false
-        requires("kotlin-for-forge", "hopline")
+        if (!usesHoplineKotlin) requires("kotlin-for-forge")
+        requires("hopline")
     }
 }

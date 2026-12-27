@@ -2,6 +2,7 @@ package dev.permalan.sync
 
 import dev.permalan.sync.region.ChunkPosCheck
 import dev.permalan.util.AtomicFiles
+import dev.permalan.util.FileTimes
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -11,6 +12,8 @@ import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.Comparator
+import java.util.stream.Collectors
+import kotlin.io.path.writeText
 
 object StagingMirror {
     data class MirrorStats(
@@ -144,7 +147,7 @@ object StagingMirror {
         val toDelete = Files.walk(staging).use { stream ->
             stream.filter { it != staging }
                 .sorted(Comparator.reverseOrder())
-                .toList()
+                .collect(Collectors.toList())
         }
         for (dst in toDelete) {
             val rel = staging.relativize(dst)
@@ -162,7 +165,7 @@ object StagingMirror {
         }
 
         if (verifyAll) {
-            Files.writeString(marker, "1")
+            marker.writeText("1")
         }
 
         return MirrorStats(
@@ -185,6 +188,8 @@ object StagingMirror {
         val kind = ChunkPosCheck.kindOf(rel)
         var lastProblems: List<String>? = null
         for (attempt in 1..MAX_COPY_ATTEMPTS) {
+            // Or what is written right after the copy could have the same time, and would never be copied.
+            FileTimes.millisUntilSure(Files.getLastModifiedTime(src)).let { if (it > 0) Thread.sleep(it) }
             val beforeSize = Files.size(src)
             val beforeMtime = Files.getLastModifiedTime(src)
             dst.parent?.let { Files.createDirectories(it) }

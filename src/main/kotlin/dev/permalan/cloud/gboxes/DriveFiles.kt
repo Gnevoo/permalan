@@ -3,13 +3,14 @@ package dev.permalan.cloud.gboxes
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import com.google.gson.JsonParseException
-import com.google.gson.JsonParser
 import dev.hopline.util.arr
 import dev.hopline.util.obj
 import dev.hopline.util.str
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Quota
 import dev.permalan.cloud.gdrive.DriveTokenSource
+import dev.permalan.util.parseJson
+import dev.permalan.util.readUpTo
 import dev.permalan.util.strLenient
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -161,7 +162,7 @@ class DriveFiles(
         }
         if (response.statusCode() != 200) {
             val status = response.statusCode()
-            val body = response.body().use { stream -> stream.readNBytes(512) }
+            val body = response.body().use { stream -> stream.readUpTo(512) }
             if (status == 404) throw IOException("Drive file not found: $id")
             throw IOException(errorMessage("download", status, body))
         }
@@ -594,7 +595,7 @@ class DriveFiles(
     private fun parseJson(response: HttpResponse<ByteArray>, what: String): JsonObject {
         val text = String(response.body(), StandardCharsets.UTF_8)
         return try {
-            val element = JsonParser.parseString(text)
+            val element = parseJson(text)
             if (element.isJsonObject) element.asJsonObject
             else throw IOException("Drive $what: response is not a JSON object")
         } catch (e: JsonParseException) {

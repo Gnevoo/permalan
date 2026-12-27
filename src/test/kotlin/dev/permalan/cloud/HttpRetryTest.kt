@@ -13,10 +13,13 @@ import java.util.Optional
 import javax.net.ssl.SSLSession
 
 class HttpRetryTest {
-    private class Resp(private val status: Int, retryAfter: String? = null) : HttpResponse<String> {
-        private val headers = HttpHeaders.of(
-            if (retryAfter == null) emptyMap() else mapOf("Retry-After" to listOf(retryAfter)),
-        ) { _, _ -> true }
+    private fun headers(retryAfter: String?): HttpHeaders = HttpHeaders.of(
+        if (retryAfter == null) emptyMap() else mapOf("Retry-After" to listOf(retryAfter)),
+    ) { _, _ -> true }
+
+    //? if >=1.17 {
+    private inner class Resp(private val status: Int, retryAfter: String? = null) : HttpResponse<String> {
+        private val headers = headers(retryAfter)
         override fun statusCode() = status
         override fun request(): HttpRequest = HttpRequest.newBuilder(URI.create("http://x")).build()
         override fun previousResponse(): Optional<HttpResponse<String>> = Optional.empty()
@@ -26,6 +29,9 @@ class HttpRetryTest {
         override fun uri(): URI = URI.create("http://x")
         override fun version() = HttpClient.Version.HTTP_1_1
     }
+    //?} else {
+    /*private fun Resp(status: Int, retryAfter: String? = null) = HttpResponse(status, "body", headers(retryAfter))
+    *///?}
 
     private val sleeps = mutableListOf<Long>()
 

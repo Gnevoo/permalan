@@ -63,7 +63,7 @@ class FakeDriveBroker : AutoCloseable {
             for ((key, values) in exchange.requestHeaders) {
                 headers[key.lowercase()] = values.joinToString(",")
             }
-            val body = exchange.requestBody.use { String(it.readAllBytes(), StandardCharsets.UTF_8) }
+            val body = exchange.requestBody.use { String(it.readBytes(), StandardCharsets.UTF_8) }
             val request = RecordedRequest(
                 method = exchange.requestMethod,
                 path = exchange.requestURI.path ?: "/",

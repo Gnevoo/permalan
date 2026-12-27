@@ -7,6 +7,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.zip.GZIPInputStream
 import java.util.zip.InflaterInputStream
+import dev.permalan.util.skipFully
 
 /** B53: checks that each chunk stored in a region file belongs to the slot it is stored in. */
 object ChunkPosCheck {
@@ -71,13 +72,21 @@ object ChunkPosCheck {
         else -> null
     }
 
-    /** Root-level chunk position from an NBT payload, or null when the position tags are missing. */
+    /**
+     * Chunk position from an NBT payload, or null when the position tags are missing. It is at the root of the
+     * chunk since Minecraft 1.18, and inside its "Level" compound before.
+     */
     private fun readPosition(nbt: ByteArray, kind: String): Pair<Int, Int>? {
         val input = DataInputStream(ByteArrayInputStream(nbt))
         val rootType = input.readUnsignedByte()
         if (rootType != 10) throw IOException("root tag is not a compound (type $rootType)")
         skipString(input)
+        return readPositionTags(input, kind, root = true)
+    }
 
+    /** Reads the rest of the compound [input] is in. */
+    private fun readPositionTags(input: DataInputStream, kind: String, root: Boolean): Pair<Int, Int>? {
+        var inLevel: Pair<Int, Int>? = null
         var posX: Int? = null
         var posZ: Int? = null
         var position: IntArray? = null
@@ -97,8 +106,13 @@ object ChunkPosCheck {
                     if (name == "Position" && kind == "entities") {
                         position = IntArray(len) { input.readInt() }
                     } else {
-                        input.skipNBytes(len.toLong() * 4L)
+                        input.skipFully(len.toLong() * 4L)
                     }
+                }
+                10 -> if (root && name == "Level" && kind == "region") {
+                    inLevel = readPositionTags(input, kind, root = false)
+                } else {
+                    skipCompound(input)
                 }
                 else -> skipPayload(input, type)
             }
@@ -109,8 +123,8 @@ object ChunkPosCheck {
             if (p.size != 2) throw IOException("Position has ${p.size} int(s), expected 2")
             p[0] to p[1]
         } else {
-            val x = posX ?: return null
-            val z = posZ ?: return null
+            val x = posX ?: return inLevel
+            val z = posZ ?: return inLevel
             x to z
         }
     }
@@ -124,7 +138,7 @@ object ChunkPosCheck {
 
     private fun skipString(input: DataInputStream) {
         val len = input.readUnsignedShort()
-        input.skipNBytes(len.toLong())
+        input.skipFully(len.toLong())
     }
 
     private fun skipCompound(input: DataInputStream) {
@@ -138,16 +152,16 @@ object ChunkPosCheck {
 
     private fun skipPayload(input: DataInputStream, type: Int) {
         when (type) {
-            1 -> input.skipNBytes(1)
-            2 -> input.skipNBytes(2)
-            3 -> input.skipNBytes(4)
-            4 -> input.skipNBytes(8)
-            5 -> input.skipNBytes(4)
-            6 -> input.skipNBytes(8)
+            1 -> input.skipFully(1)
+            2 -> input.skipFully(2)
+            3 -> input.skipFully(4)
+            4 -> input.skipFully(8)
+            5 -> input.skipFully(4)
+            6 -> input.skipFully(8)
             7 -> {
                 val len = input.readInt()
                 if (len < 0) throw IOException("negative byte array length $len")
-                input.skipNBytes(len.toLong())
+                input.skipFully(len.toLong())
             }
             8 -> skipString(input)
             9 -> {
@@ -161,12 +175,12 @@ object ChunkPosCheck {
             11 -> {
                 val len = input.readInt()
                 if (len < 0) throw IOException("negative int array length $len")
-                input.skipNBytes(len.toLong() * 4L)
+                input.skipFully(len.toLong() * 4L)
             }
             12 -> {
                 val len = input.readInt()
                 if (len < 0) throw IOException("negative long array length $len")
-                input.skipNBytes(len.toLong() * 8L)
+                input.skipFully(len.toLong() * 8L)
             }
             else -> throw IOException("unknown NBT tag type $type")
         }

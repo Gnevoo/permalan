@@ -6,6 +6,7 @@ import dev.permalan.PermaLan
 import dev.permalan.util.AtomicFiles
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.readText
 
 /**
  * The mod differences the player already said "continue anyway" to, per world, so the same warning is not shown
@@ -36,7 +37,7 @@ class AcceptedMods(private val file: Path) {
     private fun key(cloudId: String, forHost: Boolean) = if (forHost) "$cloudId/host" else "$cloudId/join"
 
     private fun read(): Map<String, List<String>> = try {
-        if (!Files.exists(file)) emptyMap() else gson.fromJson(Files.readString(file), TYPE) ?: emptyMap()
+        if (!Files.exists(file)) emptyMap() else gson.fromJson(file.readText(), TYPE) ?: emptyMap()
     } catch (e: Exception) {
         PermaLan.LOG.warn("Ignoring the unreadable {}: {}", file.fileName, e.toString())
         emptyMap()

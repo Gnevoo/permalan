@@ -1,6 +1,5 @@
 package dev.permalan.cloud.gdrive
 
-import com.google.gson.JsonParser
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
@@ -9,6 +8,7 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.charset.StandardCharsets
 import java.time.Duration
+import dev.permalan.util.parseJson
 
 /**
  * Revokes a Google Drive refresh token at Google's OAuth 2.0 revoke endpoint.
@@ -28,7 +28,7 @@ fun revokeGoogleToken(
             .header("Content-Type", "application/x-www-form-urlencoded")
             .POST(
                 HttpRequest.BodyPublishers.ofString(
-                    "token=" + URLEncoder.encode(refreshToken, StandardCharsets.UTF_8),
+                    "token=" + URLEncoder.encode(refreshToken, "UTF-8"),
                     StandardCharsets.UTF_8,
                 ),
             )
@@ -60,7 +60,7 @@ private fun revokeUrl(): String =
     System.getProperty(REVOKE_URL_PROPERTY)?.trim()?.takeIf { it.isNotEmpty() } ?: DEFAULT_REVOKE_URL
 
 private fun errorCode(body: String): String? = try {
-    val element = JsonParser.parseString(body)
+    val element = parseJson(body)
     if (!element.isJsonObject) {
         null
     } else {

@@ -3,6 +3,7 @@ package dev.permalan.sync
 import dev.permalan.PermaLan
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.stream.Collectors
 
 object PackCache {
 
@@ -32,7 +33,7 @@ object PackCache {
         try {
             if (!Files.isDirectory(dir)) return 0L
             val keep = referencedPacks(manifest)
-            val entries = Files.list(dir).use { it.toList() }
+            val entries = Files.list(dir).use { it.collect(Collectors.toList()) }
             var freed = 0L
             for (path in entries) {
                 try {
