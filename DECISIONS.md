@@ -133,3 +133,17 @@ can tell them apart. `ModContent` marks what touches the world; anything it cann
 marked as well, because ignoring a content mod can delete its blocks for good.
 
 Hopline is a separate required mod again: it was bundled in 1.3.3 and 1.3.4 only while CurseForge had not approved it.
+
+## Far terrain of Distant Horizons and Voxy
+
+Both keep it in one folder for a server and inside the world for a world of this computer, and the world's folder is
+replaced whenever a newer copy arrives: every new host started without any. `LodFolders` gives them one folder for each
+permanent world, `permalan-cache/<cloud id>/lod`, whatever the player is. What there was is moved there the first time.
+
+- **Distant Horizons** is told through its API (`IDhApiSaveStructure`, since 2.3) by reflection, with the lowest
+  priority: another mod that chooses the folder wins. **Voxy** has no API, so `SameVoxyMixin` changes the result of
+  `getBasePath`; if that method goes away, Voxy works as it does without PermaLAN.
+- The folder the mod would take says whether the player is the host. Distant Horizons asks while the server starts,
+  before the game knows it has one.
+- What Voxy has under `127.0.0.1` is not moved: any world reached through a tunnel had that address.
+- Voxy's folder is left out of the upload and of the staging copy: it can be many MB, and its files are locked meanwhile.

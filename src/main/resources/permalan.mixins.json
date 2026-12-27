@@ -9,6 +9,7 @@
   "client": [
     "ChatPublishLineMixin",
     "LevelStorageSourceMixin",
+    "SameVoxyMixin",
     "SelectWorldScreenMixin",
     "PlayerTabOverlayMixin",
     "GuiMixin",

@@ -185,6 +185,7 @@ object PermaLan {
         dev.permalan.handoff.FastRejoin.register()
         dev.permalan.handoff.Between.register()
         dev.permalan.handoff.HostLoss.register()
+        dev.permalan.compat.LodFolders.register()
     }
 
     fun modsHash(): String {
