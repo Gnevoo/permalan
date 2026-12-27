@@ -30,16 +30,20 @@ internal class HostPreparation(private val cloudId: String, private val host: P2
         val startNanos = System.nanoTime()
         val ok = try {
             host.prepare()
-        } catch (e: Exception) {
-            PermaLan.LOG.warn("Failed to prepare the P2P host: {}", e.message)
+        } catch (e: Throwable) {
+            // Errors too: whatever happens here, the opening world must not wait for it forever.
+            PermaLan.LOG.warn("Failed to prepare the P2P host: {}", e.toString())
             false
         }
-        if (ok) {
-            PermaLan.LOG.info("P2P host prepared in {} ms", (System.nanoTime() - startNanos) / 1_000_000)
-        } else {
-            host.stop()
+        try {
+            if (ok) {
+                PermaLan.LOG.info("P2P host prepared in {} ms", (System.nanoTime() - startNanos) / 1_000_000)
+            } else {
+                host.stop()
+            }
+        } finally {
+            ready.complete(ok)
         }
-        ready.complete(ok)
     }
 
     companion object {
