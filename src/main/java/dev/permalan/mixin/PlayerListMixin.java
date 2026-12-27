@@ -39,7 +39,7 @@ public abstract class PlayerListMixin {
         Integer level = HostAccess.commandLevel(server, player.id(), server.isSingleplayerOwner(player));
     *///?} else {
     private void permalan$worldPermissions(com.mojang.authlib.GameProfile player, CallbackInfoReturnable<Boolean> cir) {
-        Integer level = HostAccess.commandLevel(server, player.getId(), server.isSingleplayerOwner(player));
+        Integer level = HostAccess.commandLevel(server, player.getId(), /*? if >=1.14 {*/server.isSingleplayerOwner(player)/*?} else {*//*player.getName().equalsIgnoreCase(server.getSingleplayerName())*//*?}*/);
     //?}
         if (level != null) cir.setReturnValue(level > 0);
     }

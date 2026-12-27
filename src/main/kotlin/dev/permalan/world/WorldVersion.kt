@@ -27,8 +27,10 @@ data class WorldVersion(val data: Int, val name: String) {
             /*SharedConstants.getCurrentVersion().dataVersion().version(),
             *///?} else if >=1.18 {
             SharedConstants.getCurrentVersion().dataVersion.version,
-            //?} else
-            /*SharedConstants.getCurrentVersion().worldVersion,*/
+            //?} else if >=1.14 || <1.13 {
+            /*SharedConstants.getCurrentVersion().worldVersion,
+            *///?} else
+            /*1631,*/
             mcVersionName(),
         )
 

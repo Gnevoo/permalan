@@ -53,8 +53,11 @@ object WorldSettingsApplier {
     fun apply(server: IntegratedServer, s: WorldSettings): List<String> {
         val settings = WorldSettingsStore.normalize(s)
 
+        //? if >=1.14 || <1.13 {
         val difficulty = Difficulty.byName(settings.difficulty) ?: Difficulty.NORMAL
         server.setDifficulty(difficulty, true)
+        //?} else
+        /*server.setDifficulty(Difficulty.values().firstOrNull { it.key == settings.difficulty } ?: Difficulty.NORMAL)*/
         setPvp(server, settings.pvp)
 
         val gameType = GameType.byName(settings.defaultGameMode, GameType.SURVIVAL) ?: GameType.SURVIVAL

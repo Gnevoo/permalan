@@ -8,8 +8,16 @@ import net.minecraft.client.multiplayer.ServerList
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
+//? if >=1.13 && <1.14 {
+/*import net.minecraft.server.level.ServerChunkCache
+import net.minecraft.server.level.ServerLevel
+*///?}
 import net.minecraft.server.level.ServerPlayer
 import net.minecraft.server.players.PlayerList
+//? if >=1.13 && <1.14 {
+/*import net.minecraft.world.chunk.storage.AnvilChunkLoader
+import net.minecraft.world.storage.ThreadedFileIOBase
+*///?}
 
 // Parts of the game whose names or types changed between Minecraft versions.
 
@@ -144,11 +152,32 @@ val MinecraftServer.worldId: String
 fun MinecraftServer.savePlayersAndChunks() {
     //? if >=1.18 {
     saveEverything(true, false, false)
-    //?} else {
+    //?} else if >=1.14 || <1.13 {
     /*playerList.saveAll()
     saveAllChunks(true, false, false)
+    *///?} else {
+    /*playerList.saveAll()
+    saveAllChunks(true)
     *///?}
 }
+
+//? if <1.14 {
+/*/^* Chunks that wait in memory although the writing thread is not going to look at them (see ServerLevelMixin). ^/
+fun queueLeftoverChunks(level: ServerLevel): Boolean {
+    val loader = (level.chunkSource as ServerChunkCache).chunkLoader as? AnvilChunkLoader ?: return false
+    if (loader.pendingSaveCount == 0) return false
+    ThreadedFileIOBase.getThreadedIOInstance().queueIO(loader)
+    return true
+}
+
+/^* Waits until every chunk saved so far is in its file: one thread writes them all, with a rest after each. ^/
+fun finishChunkWrites(server: MinecraftServer) {
+    val io = ThreadedFileIOBase.getThreadedIOInstance()
+    do {
+        io.waitForFinish()
+    } while (server.isRunning && server.allLevels.count(::queueLeftoverChunks) > 0)
+}
+*///?}
 
 /** Whether [text] is an address the game can connect to. */
 fun isServerAddress(text: String): Boolean =

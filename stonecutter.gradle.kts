@@ -82,7 +82,8 @@ stonecutter parameters {
         // An `if`, not a condition: even when inactive this one would hide the import from the 26.1 rename above
         if (current.parsed < "1.20") string(true) {
             replace("import net.minecraft.client.gui.GuiGraphics\n", "import dev.hopline.compat.legacy.GuiGraphics\nimport dev.permalan.compat.legacy.*\n")
-            replace("import net.minecraft.client.gui.components.EditBox\n", "import net.minecraft.client.gui.components.EditBox\nimport dev.permalan.compat.legacy.setHint\n")
+            val box = if (current.parsed >= "1.13" && current.parsed < "1.14") "dev.permalan.compat.legacy.EditBox" else "net.minecraft.client.gui.components.EditBox"
+            replace("import net.minecraft.client.gui.components.EditBox\n", "import $box\nimport dev.permalan.compat.legacy.setHint\n")
             replace("import net.minecraft.client.gui.components.AbstractButton\n", "import dev.permalan.compat.legacy.AbstractButton\n")
             replace("import net.minecraft.client.gui.components.ContainerObjectSelectionList\n", "import dev.permalan.compat.legacy.ContainerObjectSelectionList\n")
             replace("import net.minecraft.client.gui.components.MultiLineTextWidget\n", "import dev.permalan.compat.legacy.MultiLineTextWidget\n")

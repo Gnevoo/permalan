@@ -44,7 +44,7 @@ public abstract class ScreenRenderMixin {
     private void permalan$onRender(float partialTick, long nanos, boolean renderLevel, CallbackInfo ci) {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         Screen screen = mc.screen;
-        if (screen == null || mc.getOverlay() != null || mc.noRender) return;
+        if (screen == null || mc.noRender/^? if >=1.14 {^/ || mc.getOverlay() != null/^?}^/) return;
         GuiGraphics guiGraphics = new GuiGraphics(/^? if >=1.16 {^/new com.mojang.blaze3d.vertex.PoseStack()/^?}^/);
         SlowSaveHint.draw(screen, guiGraphics);
         dev.permalan.compat.legacy.HoverTexts.draw(screen, guiGraphics);

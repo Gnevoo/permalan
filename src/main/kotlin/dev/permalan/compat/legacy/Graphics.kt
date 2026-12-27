@@ -8,8 +8,12 @@ import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
 //? if >=1.19.4 {
 import net.minecraft.client.gui.components.Renderable as Widget
-//?} else
-/*import net.minecraft.client.gui.components.Widget*/
+//?} else if >=1.14 {
+/*import net.minecraft.client.gui.components.Widget
+*///?} else {
+/*import net.minecraft.client.gui.components.AbstractSelectionList
+import net.minecraft.client.gui.components.AbstractWidget
+*///?}
 import net.minecraft.network.chat.Component
 import net.minecraft.util.FormattedCharSequence
 
@@ -38,9 +42,17 @@ fun GuiGraphics.renderOutline(x: Int, y: Int, width: Int, height: Int, color: In
 @Suppress("UnusedReceiverParameter")
 fun GuiGraphics.guiWidth(): Int = Minecraft.getInstance().window.guiScaledWidth
 
+//? if >=1.14 {
 /** Widgets and lists still draw on a bare PoseStack, or on nothing before 1.16. */
 fun Widget.render(@Suppress("UNUSED_PARAMETER") guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) =
     //? if >=1.16 {
     render(guiGraphics.pose(), mouseX, mouseY, partialTick)
     //?} else
     /*render(mouseX, mouseY, partialTick)*/
+//?} else {
+/*fun AbstractWidget.render(@Suppress("UNUSED_PARAMETER") guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) =
+    render(mouseX, mouseY, partialTick)
+
+fun AbstractSelectionList.render(@Suppress("UNUSED_PARAMETER") guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) =
+    render(mouseX, mouseY, partialTick)
+*///?}

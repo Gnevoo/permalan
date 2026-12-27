@@ -60,8 +60,9 @@ public abstract class SelectWorldScreenMixin {
         /*return BackupsButtonLayout.place(this.width, this.font.width(this.title/^? if <1.16 {^//^.getColoredString()^//^?}^/), searchBox.x + searchBox.getWidth(), searchBox.y);
         *///?} else {
         /*Screen screen = (Screen) (Object) this;
-        int title = net.minecraft.client.Minecraft.getInstance().font.width(screen.getTitle().getColoredString());
-        return BackupsButtonLayout.place(screen.width, title, searchBox.x + searchBox.getWidth(), searchBox.y);
+        String name = /^? if >=1.14 {^/screen.getTitle().getColoredString()/^?} else {^//^net.minecraft.client.resources.language.I18n.get("selectWorld.title")^//^?}^/;
+        int title = net.minecraft.client.Minecraft.getInstance().font.width(name);
+        return BackupsButtonLayout.place(screen.width, title, searchBox.x + searchBox./^? if >=1.14 {^/getWidth()/^?} else {^//^width^//^?}^/, searchBox.y);
         *///?}
     }
 }

@@ -30,7 +30,7 @@ stonecutter {
                 if (name != "1.21.1-fabric" && only.isNotEmpty() && only.none { name.startsWith(it) }) continue
                 val script = when (name) {
                     "1.12.2-forge" -> "forge12"
-                    "1.14.4-forge", "1.15.2-forge", "1.16.5-forge" -> "forge16"
+                    "1.13.2-forge", "1.14.4-forge", "1.15.2-forge", "1.16.5-forge" -> "forge16"
                     else -> loader
                 }
                 version(name, version).buildscript("build.$script.gradle.kts")
@@ -38,6 +38,7 @@ stonecutter {
         }
 
         match("1.12.2", "forge")
+        match("1.13.2", "forge")
         match("1.14.4", "fabric", "forge")
         match("1.15.2", "fabric", "forge")
         match("1.16.5", "fabric", "forge")

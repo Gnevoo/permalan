@@ -21,7 +21,10 @@ import java.util.concurrent.CompletableFuture;
  * filtered in {@link WorldSelectionListMixin}; menu mods that build their own world list (Dreams Menu,
  * etc.) read the summaries straight from here, so filter them at the source too.
  */
+//? if >=1.14 {
 @Mixin(LevelStorageSource.class)
+//?} else
+/*@Mixin(net.minecraft.world.level.storage.McRegionUpgrader.class) // the other one is an interface here*/
 public abstract class LevelStorageSourceMixin {
     //? if <1.19 {
     /*@Inject(method = "getLevelList", at = @At("RETURN"), cancellable = true)

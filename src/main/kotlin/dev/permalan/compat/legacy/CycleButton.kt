@@ -5,6 +5,7 @@ package dev.permalan.compat.legacy
 /*import net.minecraft.client.gui.components.events.GuiEventListener
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
+//? if >=1.14 || <1.13
 import net.minecraft.client.gui.components.AbstractButton as VanillaButton
 
 // Minecraft 1.17 brought these classes.
@@ -45,8 +46,13 @@ class CycleButton<T : Any> private constructor(
 
     override fun onPress() = move(if (Screen.hasShiftDown()) -1 else 1)
 
+    //? if >=1.14 || <1.13 {
     override fun mouseScrolled(mouseX: Double, mouseY: Double, delta: Double): Boolean {
         if (!active || !visible || delta == 0.0 || !isMouseOver(mouseX, mouseY)) return false
+    //?} else {
+    /^override fun mouseScrolled(delta: Double): Boolean {
+        if (!active || !visible || delta == 0.0) return false // HoplineScreen asks the button under the mouse
+    ^///?}
         move(if (delta > 0) -1 else 1)
         return true
     }

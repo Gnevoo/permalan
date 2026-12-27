@@ -5,7 +5,7 @@ plugins {
     id("me.modmuss50.mod-publish-plugin")
 }
 
-// Forge 1.14.4 to 1.16.5: ModDevGradle starts at 1.17 and Architectury Loom cannot share a build with Fabric
+// Forge 1.13.2 to 1.16.5: ModDevGradle starts at 1.17 and Architectury Loom cannot share a build with Fabric
 // Loom, so this project generates the sources and hands them to the separate build in forge-1.16.
 version = sc.properties["mod.version"]
 val minecraft = sc.current.version

@@ -55,7 +55,10 @@ object SlowSaveHint {
     @JvmStatic
     fun draw(screen: Screen, guiGraphics: GuiGraphics) {
         val seconds = secondsToShow() ?: return
+        //? if >=1.14 {
         if (!isSavingTitleKey(translationKey(screen.title))) return
+        //?} else
+        /*if (screen.javaClass != dev.hopline.compat.MessageScreen::class.java) return // it has no title*/
         val font = Minecraft.getInstance().font
         val hint = Component.translatable("permalan.saving_slow", seconds)
         val wrapWidth = (screen.width - 40).coerceAtMost(360).coerceAtLeast(80)

@@ -26,6 +26,7 @@
     "PlayerListMixin",
     "ProfilePermissionsMixin",
     "PrimaryLevelDataAccessor",
+    "ServerLevelMixin",
     "ServerSaveMixin",
     "TypedCommandsMixin",
     "WorldOpenFlowsMixin",

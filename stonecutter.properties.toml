@@ -25,6 +25,16 @@ mod.forge_range = "[14.23.5.2847,)"
 deps.forge = "1.12.2-14.23.5.2847"
 deps.mixinbooter = "12.8"
 
+["1.13.2"]
+mod.mc_releases = ["1.13.2"]
+mod.pack_resource = "4"
+mod.pack_data = "4"
+
+[forge."1.13.2"]
+mod.mc_compat = "[1.13.2]"
+mod.forge_range = "[25,)"
+deps.forge = "1.13.2-25.0.223"
+
 ["1.14.4"]
 mod.mc_releases = ["1.14.4"]
 mod.pack_resource = "4"

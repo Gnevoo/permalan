@@ -48,13 +48,23 @@ kotlin.sourceSets {
     test { kotlin.setSrcDirs(listOf(generated.resolve("test/kotlin"))) }
 }
 
+// Mojang has no names for 1.13.2: they are worked out here (see DECISIONS.md)
+if (minecraft == "1.13.2") {
+    apply(from = "mappings-1.13.2.gradle.kts")
+    // Loom looks here before it asks Mojang
+    val known = dev.architectury.loom.forge.dependency.SrgProvider::class.java.getDeclaredField("mojmapTsrg2Map")
+    known.isAccessible = true
+    @Suppress("UNCHECKED_CAST")
+    (known.get(null) as MutableMap<String, java.nio.file.Path>)[minecraft] = (extra["names1132ForLoom"] as File).toPath()
+}
+
 dependencies {
     minecraft("com.mojang:minecraft:$minecraft")
-    mappings(loom.officialMojangMappings())
+    if (minecraft == "1.13.2") mappings(project.extra["names1132"] as String) else mappings(loom.officialMojangMappings())
     "forge"("net.minecraftforge:forge:${fromMain("forge")}")
 
-    // Forge has carried Mixin since 1.15.2; on 1.14.4 it comes from the mod Hopline asks for
-    if (minecraft == "1.14.4") compileOnly("org.spongepowered:mixin:0.8.2")
+    // Forge has carried Mixin since 1.15.2; on 1.14.4 it comes from the mod Hopline asks for, on 1.13.2 from Hopline
+    if (minecraft in listOf("1.13.2", "1.14.4")) compileOnly("org.spongepowered:mixin:0.8.2")
 
     // Hopline is a separate required mod, with the Kotlin both use inside (see build.forge.gradle.kts).
     val hopline = "dev.hopline:hopline-forge-$minecraft:${fromMain("res.hopline_version")}"
@@ -68,6 +78,7 @@ dependencies {
 }
 
 loom {
+    if (minecraft == "1.13.2") noIntermediateMappings()
     mixin {
         useLegacyMixinAp = true
         defaultRefmapName = "permalan.refmap.json"
