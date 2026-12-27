@@ -21,6 +21,9 @@ import dev.hopline.compat.cycleBuilder
 import dev.hopline.update.UpdateChecker
 import com.mojang.blaze3d.platform.NativeImage
 import dev.permalan.PermaLan
+import dev.permalan.access.LocalAccess
+import dev.permalan.access.Permission
+import dev.permalan.access.WorldAuthority
 import dev.permalan.client.PermaLanClient
 import dev.permalan.client.setup.GoogleDriveOneClickScreen
 import dev.permalan.cloud.StorageBackend
@@ -56,7 +59,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * World settings, split into vanilla tabbed pages (Access, Game, Skins, Cloud and Appearance).
+ * World settings, split into vanilla tabbed pages (Access, Permissions, Game, Skins, Cloud and Appearance).
  *
  * The whole widget tree lives in a coordinate space shifted up by [TITLE_BAND] so that the vanilla
  * [TabNavigationBar] (which always arranges itself at y = 0) can sit under the screen title: widgets
@@ -130,6 +133,7 @@ class WorldSettingsScreen(
 
         val tabs = listOf(
             buildAccessTab(columnWidth, canEdit, topOffset),
+            buildPermissionsTab(columnWidth, canEdit, topOffset),
             buildGameTab(columnWidth, canEdit, topOffset),
             buildSkinsTab(columnWidth, canEdit, topOffset),
             buildCloudTab(columnWidth, canEdit, topOffset),
@@ -398,7 +402,8 @@ class WorldSettingsScreen(
         passwordsBtn.active = canEdit
         rows.add(listOf(Cell(passwordsBtn, 1)))
 
-        if (editable) {
+        // The players with a password are in the game that hosts.
+        if (editable && server != null) {
             val resetPasswordsBtn = Button.builder(Component.translatable("permalan.settings.passwords_reset")) {
                 dev.hopline.client.settings.HoplineSettings.openPasswords(this)
             }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
@@ -459,6 +464,45 @@ class WorldSettingsScreen(
         pvpBtn.active = canEdit
         rows.add(listOf(Cell(pvpBtn, 1)))
 
+        // Read-only players may look too: it explains why a mod is or isn't asked for.
+        val ignoredModsBtn = Button.builder(
+            Component.translatable("permalan.settings.ignored_mods.button", draft.ignoredMods.size),
+        ) {
+            Minecraft.getInstance().show(
+                IgnoredModsScreen(this, backend, cloudId, draft.ignoredMods, canEdit && LocalAccess.may(Permission.MODS)) { ids ->
+                    draft = draft.copy(ignoredMods = WorldSettingsStore.normalizeModIds(ids))
+                },
+            )
+        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+        ignoredModsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.ignored_mods.tooltip")))
+        rows.add(listOf(Cell(ignoredModsBtn, 1)))
+
+        return SettingsTab("permalan.settings.tab.game", 1, rows, topOffset)
+    }
+
+    private fun buildPermissionsTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
+        val rows = mutableListOf<List<Cell>>()
+
+        val creator = cloudId?.let { WorldAuthority.local.current(it) }?.creator?.name
+        val creatorText = font.ellipsize(
+            (if (creator == null) Component.translatable("permalan.perms.no_creator")
+            else Component.translatable("permalan.perms.creator", creator)).string,
+            columnWidth,
+        )
+        val creatorLine = DrawWidget(columnWidth, LINE_HEIGHT) { g, x, y, w, _ ->
+            g.drawString(font, creatorText, x + (w - font.width(creatorText)) / 2, y, COLOR_MUTED, false)
+        }
+        rows.add(listOf(Cell(creatorLine, 1)))
+
+        val playersBtn = Button.builder(Component.translatable("permalan.perms.open")) {
+            if (backend != null && cloudId != null) {
+                Minecraft.getInstance().show(PlayerPermissionsScreen(this, LocalAccess.World(backend, cloudId, server)))
+            }
+        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+        playersBtn.setTooltip(Tooltip.create(Component.translatable("permalan.perms.open.tooltip")))
+        playersBtn.active = backend != null && cloudId != null && !saving
+        rows.add(listOf(Cell(playersBtn, 1)))
+
         val commandsBtn = yesNoBuilder(draft.commandsForPlayers)
             .create(
                 0,
@@ -473,20 +517,7 @@ class WorldSettingsScreen(
         commandsBtn.active = canEdit
         rows.add(listOf(Cell(commandsBtn, 1)))
 
-        // Read-only players may look too: it explains why a mod is or isn't asked for.
-        val ignoredModsBtn = Button.builder(
-            Component.translatable("permalan.settings.ignored_mods.button", draft.ignoredMods.size),
-        ) {
-            Minecraft.getInstance().show(
-                IgnoredModsScreen(this, backend, cloudId, draft.ignoredMods, canEdit) { ids ->
-                    draft = draft.copy(ignoredMods = WorldSettingsStore.normalizeModIds(ids))
-                },
-            )
-        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
-        ignoredModsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.ignored_mods.tooltip")))
-        rows.add(listOf(Cell(ignoredModsBtn, 1)))
-
-        return SettingsTab("permalan.settings.tab.game", 1, rows, topOffset)
+        return SettingsTab("permalan.settings.tab.permissions", 1, rows, topOffset)
     }
 
     private fun buildSkinsTab(columnWidth: Int, canEdit: Boolean, topOffset: Int): Tab {
@@ -587,7 +618,7 @@ class WorldSettingsScreen(
                     // The setup wizards only use the level id to bind an account; here they never do.
                     levelId = "",
                     mainAccountId = dev.permalan.client.PermaLanClient.store.accountForCloud(id),
-                    editable = editable && !saving,
+                    editable = editable && !saving && LocalAccess.mayActAsCreator(),
                 )
             )
         }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
@@ -600,7 +631,7 @@ class WorldSettingsScreen(
         val gdriveAccount = cloudId?.let { id ->
             PermaLanClient.store.accountForCloud(id)?.let { PermaLanClient.store.account(it) }
         }?.takeIf { it.provider == "gdrive" }
-        if (canEdit && gdriveAccount != null) {
+        if (canEdit && gdriveAccount != null && LocalAccess.mayActAsCreator()) {
             val revokeBtn = Button.builder(Component.translatable("permalan.settings.revoke_invites")) {
                 confirmRevokeInvites(gdriveAccount)
             }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()

@@ -56,7 +56,8 @@ Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](htt
 - 🎨 **Skins y cabezas de jugador.** Las skins se sincronizan entre jugadores y la lista Tab muestra la cabeza de cada jugador.
 - 🧩 **Comprobación de mods.** Antes de entrar o de abrir el mundo, tus mods se comparan con los del mundo; las librerías y los mods de cliente no cuentan, y puedes elegir otros para ignorarlos.
 - 🖼️ **Apariencia del servidor.** Dale a tu mundo un MOTD de dos líneas con colores y su propio icono en la lista de servidores.
-- ⚙️ **Ajustes del mundo.** Se guardan con el mundo en la nube y los gestiona el anfitrión actual: modo online/offline, lista blanca, dificultad, modo de juego predeterminado, PvP, comandos para jugadores, intervalo de subida y anfitriones preferidos.
+- 🔑 **Permisos.** Manda el creador del mundo aunque aloje un amigo, y decide quién más tiene el menú, los comandos, `/skin` o los mods.
+- ⚙️ **Ajustes del mundo.** Se guardan con el mundo en la nube y los gestionan su creador y quien él permita: modo online/offline, lista blanca, dificultad, modo de juego predeterminado, PvP, comandos para jugadores, intervalo de subida y anfitriones preferidos.
 - ⚠️ **Avisos de mods en la pantalla de título.** Consulta las [Notas de compatibilidad](#notas-de-compatibilidad).
 - 🗂️ **Copias locales gestionadas.** Cuando una descarga sustituye tu copia local (o PermaLAN guarda progreso sin subir o quita mods), la copia anterior va a **Copias de PermaLAN** (en Un jugador o en el menú PermaLAN dentro del juego): recupérala como mundo de Un jugador, consérvala, bórrala o deja que se borre sola a los 15 días (de 7 a 90, o nunca).
 

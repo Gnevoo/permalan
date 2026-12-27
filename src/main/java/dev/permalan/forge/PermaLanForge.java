@@ -3,15 +3,16 @@ package dev.permalan.forge;
 
 import dev.permalan.PermaLan;
 
-import dev.permalan.client.PermaLanClient;
+import dev.permalan.access.LinkCommand;
+import dev.permalan.client.PermaLanCommands;
 import dev.permalan.client.ui.CloudIndicator;
-import net.minecraft.commands.Commands;
 import net.minecraftforge.api.distmarker.Dist;
 //? if >=1.17 {
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 //?} else
 /*import net.minecraftforge.client.event.ClientChatEvent;*/
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -77,59 +78,26 @@ public class PermaLanForge {
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
         //?} else
         /*MinecraftForge.EVENT_BUS.addListener(this::onClientChat);*/
+        MinecraftForge.EVENT_BUS.addListener(this::onRegisterCommands);
         MinecraftForge.EVENT_BUS.addListener(PermaLanForge::onHud);
     }
 
     //? if <1.17 {
     /*// Forge 1.16 has no client commands: /permalan is read from what the player sends.
     private void onClientChat(ClientChatEvent event) {
-        String[] words = event.getOriginalMessage().trim().split("\\s+");
-        if (!words[0].equals("/permalan") || !PermaLanClient.isLocalHost()) return;
+        if (!PermaLanCommands.run(event.getOriginalMessage())) return;
         event.setCanceled(true);
-        net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
-        mc.gui.getChat().addRecentChat(event.getOriginalMessage());
-        switch (words.length == 2 ? words[1] : "") {
-            case "enable": say(mc, PermaLanClient.enable()); break;
-            case "status": PermaLanClient.openStatus(); break;
-            case "address": PermaLanClient.address(); break;
-            case "invite": PermaLanClient.invite(); break;
-            case "sync": say(mc, PermaLanClient.syncNow()); break;
-            default: say(mc, net.minecraft.network.chat.Component.nullToEmpty("/permalan enable | status | address | invite | sync"));
-        }
-    }
-
-    private static void say(net.minecraft.client.Minecraft mc, net.minecraft.network.chat.Component text) {
-        dev.permalan.compat.Compat.showInChat(mc, text);
+        net.minecraft.client.Minecraft.getInstance().gui.getChat().addRecentChat(event.getOriginalMessage());
     }
     *///?}
 
+    private void onRegisterCommands(RegisterCommandsEvent event) {
+        LinkCommand.INSTANCE.register(event.getDispatcher());
+    }
+
     //? if >=1.17 {
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
-        event.getDispatcher().register(
-            Commands.literal("permalan")
-                // Only whoever runs the world (the current host) may use /permalan; guests don't see it.
-                .requires(src -> PermaLanClient.isLocalHost())
-                .then(Commands.literal("enable").executes(ctx -> {
-                    reply(ctx.getSource(), PermaLanClient.enable());
-                    return 1;
-                }))
-                .then(Commands.literal("status").executes(ctx -> {
-                    PermaLanClient.openStatus();
-                    return 1;
-                }))
-                .then(Commands.literal("address").executes(ctx -> {
-                    PermaLanClient.address();
-                    return 1;
-                }))
-                .then(Commands.literal("invite").executes(ctx -> {
-                    PermaLanClient.invite();
-                    return 1;
-                }))
-                .then(Commands.literal("sync").executes(ctx -> {
-                    reply(ctx.getSource(), PermaLanClient.syncNow());
-                    return 1;
-                }))
-        );
+        event.getDispatcher().register(PermaLanCommands.tree());
     }
     //?}
 
@@ -150,13 +118,4 @@ public class PermaLanForge {
         }
     }
     *///?}
-
-    //? if >=1.17 {
-    private static void reply(net.minecraft.commands.CommandSourceStack source, net.minecraft.network.chat.Component text) {
-        //? if >=1.20 {
-        source.sendSuccess(() -> text, false);
-        //?} else
-        /*source.sendSuccess(text, false);*/
-    }
-    //?}
 }

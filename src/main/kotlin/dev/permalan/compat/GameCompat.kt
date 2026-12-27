@@ -41,6 +41,32 @@ val ServerPlayer.remote: java.net.SocketAddress?
         //?} else
         /*connection.connection.remoteAddress*/
 
+/** Whether [this] is the player on the computer that runs the world. Its connection does not go through the network. */
+val ServerPlayer.isOnThisComputer: Boolean get() = remote is io.netty.channel.local.LocalAddress
+
+/** Shows [text] in the player's chat. */
+fun ServerPlayer.tell(text: Component) =
+    //? if >=1.19 {
+    sendSystemMessage(text)
+    //?} else
+    /*sendMessage(text, net.minecraft.Util.NIL_UUID)*/
+
+/** The player's UUID in the world it is in, which may be neither its Mojang nor its offline one. */
+fun ownUuid(mc: Minecraft): java.util.UUID? = mc.player?.uuid
+
+/** Runs [command] (without the slash) on the server, as if the player had typed it. */
+fun runServerCommand(mc: Minecraft, command: String) {
+    //? if >=1.19.3 {
+    mc.connection?.sendCommand(command)
+    //?} else if >=1.19 {
+    /*mc.player?.commandUnsigned(command)
+    *///?} else
+    /*mc.player?.chat("/$command")*/
+}
+
+/** Everyone who plays, as this client sees them. */
+fun onlineProfiles(mc: Minecraft): List<GameProfile> = mc.connection?.onlinePlayers.orEmpty().map { it.profile }
+
 /** The icon of a server-list entry, as PNG bytes. */
 var ServerData.icon: ByteArray?
     //? if >=1.19.4 {

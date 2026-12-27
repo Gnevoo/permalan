@@ -16,6 +16,10 @@ import dev.permalan.compat.broadcast
 import dev.permalan.compat.openConnections
 import dev.permalan.compat.savePlayersAndChunks
 import dev.permalan.PermaLan
+import dev.permalan.access.HostAccess
+import dev.permalan.access.Ownership
+import dev.permalan.access.WorldAuthority
+import dev.permalan.compat.ownUuid
 import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.client.ui.DriveBrokerDownScreen
 import dev.permalan.client.ui.LeaseLostScreen
@@ -355,10 +359,22 @@ object HostController {
                     PermaLan.LOG.warn("Failed to load world settings, using the cached copy: {}", e.message)
                     dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId)
                 }
+                val permissions = try {
+                    val self: java.util.UUID? = ownUuid(mc) ?: mc.user.profileId
+                    if (self == null) WorldAuthority.local.refresh(backend, cloudId)
+                    else WorldAuthority.local.enter(backend, cloudId, self, mc.user.name, Ownership.ownsWorld(cloudId))
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Failed to load the world's permissions, using the last known ones: {}", e.message)
+                    WorldAuthority.local.current(cloudId)
+                }
                 // The whitelist needs each player's UUID in this world, which the registry knows.
                 dev.hopline.players.HoplineIdentity.activeRegistry()?.awaitLoaded(PLAYERS_WAIT_MILLIS)
                 try {
-                    server.submit { dev.permalan.world.WorldSettingsApplier.apply(server, settings) }.join()
+                    server.submit {
+                        HostAccess.begin(server, cloudId) // a world made permanent while it was open
+                        HostAccess.usePermissions(server, permissions)
+                        dev.permalan.world.WorldSettingsApplier.apply(server, settings)
+                    }.join()
                 } catch (e: Exception) {
                     PermaLan.LOG.warn("Failed to apply world settings: {}", e.message)
                 }
@@ -686,6 +702,13 @@ object HostController {
         }
         if (levelId == null || worldName == null) return null
         return buildInviteComponent(levelId, worldName)
+    }
+
+    /** The invite of the world being played as a guest, for whoever may use the menu. */
+    fun guestInviteLine(): Component? {
+        val access = dev.permalan.access.GuestAccess.current ?: return null
+        val name = ActiveJoin.current()?.worldName ?: "PermaLAN"
+        return PermaLanClient.store.inviteForCloud(access.cloudId, name)?.let(::inviteComponent)
     }
 
     fun addressLines(): List<Component> {
@@ -1107,7 +1130,10 @@ object HostController {
     }
 
     private fun buildInviteComponent(levelId: String, worldName: String): Component? {
-        val invite = PermaLanClient.store.inviteFor(levelId, worldName) ?: return null
+        return PermaLanClient.store.inviteFor(levelId, worldName)?.let(::inviteComponent)
+    }
+
+    private fun inviteComponent(invite: dev.permalan.invite.Invite): Component {
         val encoded = InviteCodec.encode(invite)
         val copyBtn = Component.translatable("permalan.invite.copy").withStyle { style ->
             style

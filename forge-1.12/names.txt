@@ -64,3 +64,5 @@ Style.EMPTY	dev.permalan.mc.NO_STYLE
 # A list entry has plain text and numbers there on 1.12.2
 data.version =	data.versionText =
 data.playerList =	data.playerLines =
+net.minecraft.commands.Commands	dev.hopline.mc.Commands
+net.minecraft.commands.CommandSourceStack	dev.hopline.mc.CommandSourceStack

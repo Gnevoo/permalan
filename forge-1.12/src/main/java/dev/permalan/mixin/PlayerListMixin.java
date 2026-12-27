@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.mixin;
 
+import com.mojang.authlib.GameProfile;
+import dev.permalan.access.HostAccess;
 import dev.permalan.client.PermaLanClient;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.server.MinecraftServer;
@@ -16,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 @Mixin(PlayerList.class)
 public abstract class PlayerListMixin {
@@ -25,6 +28,14 @@ public abstract class PlayerListMixin {
     @Unique
     private boolean permalan$isPermanent() {
         return server instanceof IntegratedServer && PermaLanClient.isPermanentWorld((IntegratedServer) server);
+    }
+
+    /** In a permanent world the creator decides who has commands, not who hosts nor the world's cheats. */
+    @Inject(method = "canSendCommands", at = @At("HEAD"), cancellable = true)
+    private void permalan$worldPermissions(GameProfile player, CallbackInfoReturnable<Boolean> cir) {
+        boolean owner = server.isSinglePlayer() && player.getName().equalsIgnoreCase(server.getServerOwner());
+        Integer level = HostAccess.commandLevel(server, player.getId(), owner);
+        if (level != null) cir.setReturnValue(level > 0);
     }
 
     /** The host changes in a permanent world, so players keep their own game mode instead of the published one. */

@@ -3,6 +3,7 @@ package dev.permalan.client.ui
 
 import dev.hopline.compat.currentScreen
 import dev.permalan.PermaLan
+import dev.permalan.access.LocalAccess
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.StorageBackend
 import dev.hopline.skins.SkinService
@@ -72,7 +73,8 @@ internal object SettingsSync {
      * Saves on a daemon thread named [threadName]: [prepare] builds the settings to write (on that
      * thread), then a CAS write against [expectedEtag] (also read on that thread).
      * - Written: [onStored] (worker thread); with a running [server], the settings are applied on
-     *   the server thread and [onApplied] gets the unresolved names; otherwise [onSaved] runs.
+     *   the server thread and [onApplied] gets the unresolved names; otherwise
+     *   whoever hosts is told and [onSaved] runs.
      * - Conflict: the current settings are read again, [onStored] runs, then [onConflict].
      * - Any exception: logged with [failureLog], then [onFailed].
      */
@@ -108,6 +110,7 @@ internal object SettingsSync {
                                 }
                             }
                         } else {
+                            LocalAccess.changed(LocalAccess.World(backend, cloudId, null))
                             mc.execute {
                                 if (mc.currentScreen !== screen) return@execute
                                 onSaved(toSave, result.etag)

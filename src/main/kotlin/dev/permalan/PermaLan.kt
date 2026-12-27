@@ -154,6 +154,7 @@ object PermaLan {
     @Volatile private var inviteHandledElsewhereRegistration: HookRegistration? = null
     @Volatile private var authContextRegistration: HookRegistration? = null
     @Volatile private var playerJoinedRegistration: HookRegistration? = null
+    @Volatile private var skinAccessRegistration: HookRegistration? = null
 
     fun init(platform: String) {
         LOG.info("PermaLAN init on {}", platform)
@@ -183,6 +184,9 @@ object PermaLan {
         }
         playerJoinedRegistration = dev.hopline.players.PlayerHooks.registerPlayerJoined { player ->
             dev.permalan.client.GuestLink.onPlayerJoined(player)
+        }
+        skinAccessRegistration = dev.hopline.players.PlayerHooks.registerSkinAccess { player ->
+            dev.permalan.access.HostAccess.skinAccess(player)
         }
         // PermaLAN's host source and sections for Hopline's world status screen (kept, never closed).
         // Everyone's skin is synced in a permanent world, whatever the route: heads in the Tab list.

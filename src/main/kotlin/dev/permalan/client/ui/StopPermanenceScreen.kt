@@ -8,6 +8,7 @@ import dev.hopline.compat.TOAST_PERIODIC
 import dev.hopline.compat.show
 import dev.hopline.compat.toastSink
 import dev.permalan.PermaLan
+import dev.permalan.access.Ownership
 import dev.permalan.client.Backups
 import dev.permalan.client.HostController
 import dev.permalan.client.PermaLanClient
@@ -240,7 +241,8 @@ class StopPermanenceScreen(
         setInitialFocus(download)
     }
 
-    private fun mayDeleteCloud(): Boolean = StopPermanence.mayDeleteCloud(accountRef, levelId, cloudId)
+    private fun mayDeleteCloud(): Boolean = 
+        StopPermanence.mayDeleteCloud(accountRef, levelId, cloudId) && Ownership.mayDeleteCloud(cloudId)
 
     private fun toggleLabel(): Component = Component.literal(
         (if (deleteCloud) "☑ " else "☐ ") + Component.translatable("permalan.stop.delete_cloud").string,

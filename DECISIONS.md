@@ -13,6 +13,26 @@ PermaLAN-specific points:
 - **Loom stays on 1.19:** 1.20 changes mixin remapping and needs in-game testing first.
 - **Kotlin:** unchanged (user decision).
 
+## Permissions belong to the world's creator
+
+- **Who rules.** The creator, whoever hosts. Hosting gives nothing by itself: `HostAccess` applies the permissions
+  to everyone, the host included, and the menu and commands ask `LocalAccess`, never "is this the host?".
+  `/permalan` is one tree (`PermaLanCommands`) for every loader.
+- **Identity is a key, not a name.** Without premium accounts a UUID only says which name somebody typed. Each PC
+  has an ECDSA P-256 key (`config/permalan/signing-key`; Java 8 has no Ed25519). `permissions.json` is signed by
+  the creator, and a guest signs a challenge of the host's (`/permalan-link proof`) before its permissions count.
+  A member without a known key counts by UUID until the creator's PC sees the one it left in `player-keys.json`.
+- **First seen is trusted.** The creator's key comes in the invite or in the first file seen, and is then fixed
+  (`trusted-creators.json`). Another key, an older revision or a missing file leave the last good permissions, and
+  the creator's PC puts its file back.
+- **Its own file.** Older versions rewrite `settings.json` without the fields they do not know.
+- **Worlds from before.** Until a creator signs, everything works as it did. The PC that made the world permanent
+  signs by itself on its next entry, as host or as guest.
+- **A command as the way back.** The guest talks to the host with `/permalan-link`: the same code on every loader
+  and version, and an older host just does not know it.
+- **Limits.** Whoever hosts runs the world on their PC and can change their own game, and whoever has the invite can
+  write in the world's cloud. Permissions keep order among friends; they do not protect from a hostile host.
+
 ## World rules and players that stay coherent
 
 - **First settings.** A world with no `settings.json` in its cloud gets one made from the rules it is played with

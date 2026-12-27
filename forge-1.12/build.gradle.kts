@@ -35,6 +35,10 @@ repositories {
             includeGroup("com.cleanroommc")
         }
     }
+    exclusiveContent {
+        forRepository { maven("https://libraries.minecraft.net") { name = "Mojang" } }
+        filter { includeModule("com.mojang", "brigadier") }
+    }
     // Hopline: see build.forge.gradle.kts
     fromMain("repo").takeIf { it.isNotEmpty() }?.let { maven(uri(it)) { name = "hopline" } }
     mavenLocal {
@@ -54,6 +58,8 @@ dependencies {
     // As files: RetroFuturaGradle only finds modules in Gradle's own cache, not in Maven Local or the CI's folder
     implementation(rfg.deobf(files(hopline.files)))
     implementation("org.jetbrains.kotlin:kotlin-stdlib:${libs.versions.kotlin.get()}")
+    // Commands: at run time, the copy inside Hopline
+    compileOnly(libs.brigadier)
     testImplementation(libs.bouncycastle)
 
     testImplementation(platform(libs.junit.bom))
@@ -199,8 +205,9 @@ tasks {
             "ForceLoadAsMod" to "true",
         )
         from(sourceSets.main.map { it.output })
-        // The Kotlin inside Hopline
+        // The Kotlin and the Brigadier inside Hopline
         relocate("kotlin", "dev.hopline.shadow.kotlin")
+        relocate("com.mojang.brigadier", "dev.hopline.shadow.brigadier")
         exclude("META-INF/*.kotlin_module")
     }
 

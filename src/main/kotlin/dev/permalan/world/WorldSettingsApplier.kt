@@ -6,6 +6,7 @@ import dev.hopline.compat.setCommandsForEveryone
 import dev.permalan.compat.pvpAllowed
 import dev.permalan.compat.setServerIcon
 import dev.permalan.PermaLan
+import dev.permalan.access.HostAccess
 import dev.hopline.compat.PlayerKey
 import dev.hopline.compat.isOwner
 import dev.hopline.compat.keyOf
@@ -26,17 +27,8 @@ import net.minecraft.network.chat.Component
 import net.minecraft.world.Difficulty
 import net.minecraft.world.level.GameType
 import net.minecraft.world.level.storage.LevelResource
-import java.lang.ref.WeakReference
 
 object WorldSettingsApplier {
-    /** The server whose settings give commands to every player; null when the option is off. */
-    @Volatile
-    private var commandsForEveryoneOn: WeakReference<IntegratedServer>? = null
-
-    /** Whether the settings applied to [server] have "Commands for everyone" on. Cheap: asked on every permission check. */
-    @JvmStatic
-    fun commandsForEveryone(server: IntegratedServer): Boolean = commandsForEveryoneOn?.get() === server
-
     /**
      * The settings a world gets the first time it is hosted: the rules it is played with now, instead of
      * the defaults. Without this, a hard or creative world turned normal and survival on becoming permanent.
@@ -70,7 +62,7 @@ object WorldSettingsApplier {
 
         val playerList = server.playerList
         // Before the call below: on 26.3+ it already asks for everyone's permissions.
-        commandsForEveryoneOn = if (settings.commandsForPlayers) WeakReference(server) else null
+        HostAccess.useSettings(server, settings)
         setCommandsForEveryone(server, settings.commandsForPlayers)
         // Clients keep the old command tree until told: resend permission level and commands so
         // newly allowed commands show up (and autocomplete) without reconnecting.

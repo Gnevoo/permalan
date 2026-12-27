@@ -9,10 +9,12 @@ import java.util.ArrayList;
 import java.util.List;
 import dev.permalan.PermaLan;
 
-import dev.permalan.client.PermaLanClient;
+import dev.permalan.access.AccessPayload;
+import dev.permalan.access.GuestAccess;
+import dev.permalan.access.LinkCommand;
+import dev.permalan.client.PermaLanCommands;
 import net.fabricmc.api.ClientModInitializer;
 //? if >=1.19 {
-import net.fabricmc.fabric.api.client.command.v2.ClientCommandManager;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 //?} else
 /*import net.fabricmc.fabric.api.client.command.v1.ClientCommandManager;*/
@@ -47,43 +49,25 @@ public class PermaLanFabric implements ClientModInitializer {
         //? if >=1.20.5 {
         PayloadTypeRegistry.playS2C().register(dev.permalan.join.WorldInfoPayload.TYPE, dev.permalan.join.WorldInfoPayload.STREAM_CODEC);
         ClientPlayNetworking.registerGlobalReceiver(dev.permalan.join.WorldInfoPayload.TYPE, (p, ctx) -> dev.permalan.client.GuestLink.onWorldInfo(p));
+        PayloadTypeRegistry.playS2C().register(AccessPayload.TYPE, AccessPayload.STREAM_CODEC);
+        ClientPlayNetworking.registerGlobalReceiver(AccessPayload.TYPE, (p, ctx) -> GuestAccess.onAccess(p));
         //?} else {
         /*ClientPlayNetworking.registerGlobalReceiver(dev.permalan.join.WorldInfoPayload.ID, (client, handler, buf, sender) -> {
             dev.permalan.join.WorldInfoPayload p = dev.permalan.join.WorldInfoPayload.read(buf);
             dev.permalan.client.GuestLink.onWorldInfo(p);
         });
+        ClientPlayNetworking.registerGlobalReceiver(AccessPayload.ID, (client, handler, buf, sender) ->
+            GuestAccess.onAccess(AccessPayload.read(buf)));
         *///?}
-        //? if >=1.17 {
-        var command =
-        //?} else
-        /*com.mojang.brigadier.builder.LiteralArgumentBuilder<net.fabricmc.fabric.api.client.command.v1.FabricClientCommandSource> command =*/
-            ClientCommandManager.literal("permalan")
-            // Only whoever runs the world (the current host) may use /permalan; guests don't see it.
-            .requires(src -> PermaLanClient.isLocalHost())
-            .then(ClientCommandManager.literal("enable").executes(ctx -> {
-                ctx.getSource().sendFeedback(PermaLanClient.enable());
-                return 1;
-            }))
-            .then(ClientCommandManager.literal("status").executes(ctx -> {
-                PermaLanClient.openStatus();
-                return 1;
-            }))
-            .then(ClientCommandManager.literal("address").executes(ctx -> {
-                PermaLanClient.address();
-                return 1;
-            }))
-            .then(ClientCommandManager.literal("invite").executes(ctx -> {
-                PermaLanClient.invite();
-                return 1;
-            }))
-            .then(ClientCommandManager.literal("sync").executes(ctx -> {
-                ctx.getSource().sendFeedback(PermaLanClient.syncNow());
-                return 1;
-            }));
         //? if >=1.19 {
-        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(command));
-        //?} else
-        /*ClientCommandManager.DISPATCHER.register(command);*/
+        ClientCommandRegistrationCallback.EVENT.register((dispatcher, registryAccess) -> dispatcher.register(PermaLanCommands.tree()));
+        net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+            LinkCommand.INSTANCE.register(dispatcher));
+        //?} else {
+        /*ClientCommandManager.DISPATCHER.register(PermaLanCommands.tree());
+        net.fabricmc.fabric.api.command.v1.CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) ->
+            LinkCommand.INSTANCE.register(dispatcher));
+        *///?}
     }
 
     /** The mod's own files plus those of the mods bundled in it (some mods are only a wrapper). */

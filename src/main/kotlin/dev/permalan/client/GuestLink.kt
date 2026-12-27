@@ -20,6 +20,7 @@ object GuestLink {
     fun onPlayerJoined(player: ServerPlayer) {
         val server = player.hostServer as? IntegratedServer ?: return
         if (!PermaLanClient.isPermanentWorld(server)) return
+        dev.permalan.access.HostAccess.onPlayerJoined(server, player)
         if (isOwner(server, player)) return
         val cloudId = HostController.settingsContext().cloudId ?: return
         val worldName = server.worldData.levelName.ifBlank { cloudId }

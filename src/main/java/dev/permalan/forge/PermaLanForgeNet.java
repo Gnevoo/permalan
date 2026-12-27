@@ -3,6 +3,8 @@ package dev.permalan.forge;
 
 import dev.hopline.compat.PayloadRoutes;
 import dev.permalan.PermaLan;
+import dev.permalan.access.AccessPayload;
+import dev.permalan.access.GuestAccess;
 import dev.permalan.client.GuestLink;
 import dev.permalan.join.WorldInfoPayload;
 import java.util.Optional;
@@ -14,8 +16,8 @@ import net.minecraftforge.network.PacketDistributor;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 /**
- * Forge 1.20.1 does not route raw custom payload packets to mods: PermaLAN's remaining payload
- * (WorldInfoPayload — skins, passwords and identities are Hopline's) travels over a SimpleChannel.
+ * Forge 1.20.1 does not route raw custom payload packets to mods: PermaLAN's payloads
+ * (skins, passwords and identities are Hopline's) travel over a SimpleChannel.
  * Compat's sendCustomPayload goes through Hopline's PayloadRoutes, where this loader layer installs
  * the sender for the payload id.
  */
@@ -39,9 +41,20 @@ final class PermaLanForgeNet {
                 ctx.get().setPacketHandled(true);
             },
             Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        // An older PermaLAN logs that it does not know this one and goes on.
+        CHANNEL.registerMessage(1, AccessPayload.class,
+            AccessPayload::write,
+            AccessPayload::read,
+            (p, ctx) -> {
+                ctx.get().enqueueWork(() -> GuestAccess.onAccess(p));
+                ctx.get().setPacketHandled(true);
+            },
+            Optional.of(NetworkDirection.PLAY_TO_CLIENT));
 
         // Hopline's Compat.sendCustomPayload routes through here on Forge.
         PayloadRoutes.register(WorldInfoPayload.ID, (player, payload, write) ->
+            CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), payload));
+        PayloadRoutes.register(AccessPayload.ID, (player, payload, write) ->
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), payload));
     }
 }

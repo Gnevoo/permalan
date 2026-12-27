@@ -75,6 +75,7 @@ dev.hopline.compat.setPvp
 dev.hopline.compat.setWhitelistEnabled
 dev.hopline.compat.hostServer
 dev.hopline.compat.playerListOrNull
+dev.hopline.compat.playerOrNull
 dev.hopline.compat.nameOrNull
 dev.hopline.compat.isGameMaster
 dev.hopline.compat.scrollY
@@ -146,6 +147,7 @@ dev.hopline.players.PlayerDataStore.Write.Ok
 dev.hopline.players.PlayerDataStore.Write.Conflict
 dev.hopline.players.PlayerDataStore.Entry
 dev.hopline.players.PlayerHooks
+dev.hopline.players.SkinAccess
 dev.hopline.skins.SkinService
 dev.hopline.skins.SkinSettings
 dev.hopline.transport.HostTransports

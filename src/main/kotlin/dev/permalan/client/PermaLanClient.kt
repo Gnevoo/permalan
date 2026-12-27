@@ -181,6 +181,7 @@ object PermaLanClient {
     @JvmStatic
     fun onClientTick() {
         val mc = Minecraft.getInstance()
+        dev.permalan.access.GuestAccess.onClientTick(mc)
         if (!backupMaintenanceStarted) {
             backupMaintenanceStarted = true
             Backups.startupMaintenance(mc)
@@ -280,7 +281,7 @@ object PermaLanClient {
 
     @JvmStatic
     fun invite() {
-        val line = HostController.inviteLine()
+        val line = HostController.inviteLine() ?: HostController.guestInviteLine()
         if (line == null) {
             HostController.showChat(Component.translatable("permalan.net.none"))
         } else {
@@ -334,9 +335,21 @@ object PermaLanClient {
         return Component.translatable("permalan.status.permanent", label, id)
     }
 
+    /** From the chat: after its screen has closed, or closing it would close the menu too. */
     @JvmStatic
-    fun openStatus() {
-        dev.hopline.client.HoplineClient.openNextTick { dev.hopline.client.status.HoplineStatus.open(null) }
+    fun openMenu() = dev.hopline.client.HoplineClient.openNextTick { openMenu(null) }
+
+    /** PermaLAN's menu: the world's status for the host, and its settings for a guest, who has no status to see. */
+    @JvmStatic
+    fun openMenu(parent: net.minecraft.client.gui.screens.Screen?) {
+        if (isLocalHost()) {
+            dev.hopline.client.status.HoplineStatus.open(parent)
+            return
+        }
+        val world = dev.permalan.access.LocalAccess.world()
+        Minecraft.getInstance().show(
+            dev.permalan.client.ui.WorldSettingsScreen(parent, world?.backend, world?.cloudId, null, world != null),
+        )
     }
 
     @JvmStatic
@@ -412,6 +425,7 @@ object PermaLanClient {
         if (ActiveJoin.current()?.role == ActiveJoin.ROLE_HOST) {
             ActiveJoin.clear()
         }
+        dev.permalan.access.HostAccess.end(server)
         HostController.onServerStopped(server)
     }
 
@@ -491,6 +505,7 @@ object PermaLanClient {
             //? if >=1.13
             dropLevelDatPlayer(server) // later on 1.12.2: see onWorldsLoaded
             val cloudId = binding.cloudId ?: return
+            dev.permalan.access.HostAccess.begin(server, cloudId)
             val account = store.account(binding.accountId) ?: return
             val players = dev.permalan.cloud.CloudPlayerDataStore(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId)
             val registry = dev.hopline.players.IdentityRegistry(players)

@@ -577,6 +577,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             store.addInviteAccount(invite.provider, invite.appKey, invite.refreshToken, label)
         }
         store.rememberGuestWorld(invite.cloudId, account.id)
+        invite.creatorKey?.let { store.authority.learnCreatorKey(invite.cloudId, it) }
         val backend = Backends.forWorld(account, invite.cloudId)
         // The world may have been moved by another client since it was first opened.
         runCatching { backend.recheckRedirect() }
