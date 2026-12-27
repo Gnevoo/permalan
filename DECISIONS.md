@@ -190,3 +190,15 @@ Forge only, with the same cloud format and the same invites. MixinBooter is requ
   permanent worlds, or the next host would become the previous one.
 - **Closing a world blocks the screen** until it is saved, so the notice about a slow save cannot be drawn there.
 - **No file dialog library**: the world icon is chosen with Java's own dialog.
+
+## Two players with the same Minecraft UUID (after 1.3.11)
+
+The lease knew its holder only by UUID, and offline launchers derive it from the name. A friend with the host's name (or
+account) was taken for the host coming back after a crash: they got the lease and the real host was sent to the menu.
+
+- `Holder.pc` tells the PCs apart (`PcId`). A live lease is ours only if both match. After a crash, the same PC and game
+  folder still get it back at once; another PC waits for it to expire (2 minutes).
+- The friend is stopped with an explanation instead of joining: the game itself drops the first of two equal players.
+- Leases from older versions have no `pc` and count as another PC, so updating only the friend already protects the host.
+  A friend who has not updated still takes the world over.
+- While the other PC uploads the world to close it, this one waits as before: that is how one person changes PC.

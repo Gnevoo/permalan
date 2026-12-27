@@ -3,6 +3,7 @@ package dev.permalan.world
 import com.google.gson.Gson
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.config.CloudAccount
+import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
 import java.nio.file.Files
@@ -30,14 +31,14 @@ object StopPermanence {
      * Whether "Stop being permanent" may proceed. [hostingHere] means this PC is hosting the world right
      * now; otherwise [status] is the cloud lease's state. Same lease-head extraction as JoinFlow.
      */
-    fun availability(status: LeaseStatus, selfId: String, hostingHere: Boolean): Availability {
+    fun availability(status: LeaseStatus, self: Holder, hostingHere: Boolean): Availability {
         if (hostingHere) return Availability.HostingHere
         return when (status) {
             is LeaseStatus.Alive -> {
                 val lease = status.lease
                 when {
                     lease.state == LeaseState.HANDOFF -> Availability.HandoffInProgress
-                    lease.holder?.id == selfId -> Availability.HostingHere
+                    self.isSameAs(lease.holder) -> Availability.HostingHere
                     else -> Availability.HostedBy(lease.holder?.name ?: "?")
                 }
             }

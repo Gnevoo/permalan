@@ -1,5 +1,6 @@
 package dev.permalan.join
 
+import dev.permalan.lease.Holder
 import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseState
@@ -18,7 +19,9 @@ sealed class JoinDecision {
         val startPhase: String? = null,
         val startProgress: Int? = null,
     ) : JoinDecision()  // Alive STARTING, or HOSTING without transports yet
-    data class HostedBySelf(val lease: Lease) : JoinDecision()   // Alive and holder.id == selfId (stale own lease)
+    data class HostedBySelf(val lease: Lease) : JoinDecision()   // Alive and ours (stale own lease)
+    /** Another PC hosts with our own id. Joining is impossible: the game drops the first of two equal players. */
+    data class SameIdentity(val holderName: String) : JoinDecision()
 }
 
 object JoinPlanner {
@@ -34,7 +37,7 @@ object JoinPlanner {
     /** How long to keep waiting for the host to publish its "p2p" transport after it started hosting. */
     const val P2P_PUBLISH_GRACE_MILLIS = 45_000L
 
-    fun decide(status: LeaseStatus, selfId: String, nowMillis: Long = System.currentTimeMillis()): JoinDecision = when (status) {
+    fun decide(status: LeaseStatus, self: Holder, nowMillis: Long = System.currentTimeMillis()): JoinDecision = when (status) {
         is LeaseStatus.Absent,
         is LeaseStatus.Idle,
         is LeaseStatus.Expired,
@@ -46,12 +49,14 @@ object JoinPlanner {
             val lease = status.lease
             val holder = lease.holder
             val transports = supported(lease.transports)
-            if (holder?.id == selfId) {
+            if (self.isSameAs(holder)) {
                 JoinDecision.HostedBySelf(lease)
             } else if (lease.state == LeaseState.HOSTING && lease.startPhase == LeaseManager.PHASE_CLOSING) {
                 // The host stopped serving and is uploading the world before releasing (B46): its old
                 // transports lead to a server that is gone, so wait instead of connecting.
                 JoinDecision.WaitHost(holder?.name ?: "?", startPhase = lease.startPhase, startProgress = lease.startProgress)
+            } else if (self.sharesIdWith(holder)) {
+                JoinDecision.SameIdentity(holder?.name ?: "?")
             } else if (lease.state == LeaseState.STARTING || transports.isEmpty()) {
                 val noRoutes = lease.state == LeaseState.HOSTING && transports.isEmpty() &&
                     lease.hostingSinceMillis != null && nowMillis - lease.hostingSinceMillis >= P2P_PUBLISH_GRACE_MILLIS
