@@ -148,7 +148,7 @@ class RegionCodecTest {
         }
     }
 
-    //? if >=1.15 {
+    //? if >=1.15 || !forge {
     @Test
     fun `write rejects chunk needing more than 255 sectors`() {
         // 255 sectors hold 4 + 5 + payload bytes max: payload <= 255*4096 - 5 = 1_044_475.
