@@ -12,7 +12,10 @@ import dev.permalan.lease.Holder
 import dev.permalan.lease.Lease
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.Transport
+import dev.permalan.mods.CloudMods
 import dev.permalan.mods.ModCheck
+import dev.permalan.mods.ModContent
+import dev.permalan.mods.WorldMods
 import dev.permalan.sync.LocalPackStore
 import dev.permalan.sync.Manifest
 import dev.permalan.sync.ManifestJson
@@ -55,6 +58,8 @@ sealed class HostEvent {
     data class HeldByOther(val holderName: String) : HostEvent()
     object RemoteIsNewer : HostEvent()          // cloud head differs from the last head this machine uploaded
     data class ModsMismatch(val diff: ModDiff) : HostEvent()
+    /** Hosting stopped: this player may not add mods to the world, and has these ones besides. */
+    data class ModsNotAllowed(val ids: List<String>) : HostEvent()
     object LeaseLost : HostEvent()
     data class Error(val message: String) : HostEvent()
     /** Sent once per session, the first time the disk turns out to be slow: uploads now wait [intervalMinutes]. */
@@ -81,6 +86,9 @@ class HostSession(
     private val maxBackups: Int = 3,
     private val minBackups: Int = 2,
     private val modList: List<String> = emptyList(),
+    private val worldMods: WorldMods? = null,
+    private val mayChangeMods: () -> Boolean = { true },
+    private val touchesWorld: (String) -> Boolean = ModContent::touchesWorld,
 ) {
     /** Time between automatic uploads. The world settings can change it while the world is open. */
     @Volatile
@@ -210,17 +218,22 @@ class HostSession(
         val nestedToWrite = localNested.filter { id -> modList.any { it.substringBefore('@') == id } }.toSet()
         val blocked = try {
             val ignoredRead = java.util.concurrent.CompletableFuture.supplyAsync { ModCheck.ignoredByWorld(backend, cloudId) }
+            val allowedRead = java.util.concurrent.CompletableFuture.supplyAsync { mayChangeMods() }
+            val signedRead = java.util.concurrent.CompletableFuture.supplyAsync { worldMods?.read()?.let(ModCheck::fromPublished) }
             val existing = backend.readSmall(modsPath)
             val ignored = ignoredRead.join()
+            val allowed = allowedRead.join()
+            val world = signedRead.join() ?: existing?.let {
+                CloudMods(ModList.fromJson(it.bytes), ModList.nestedFromJson(it.bytes), ModList.clientFromJson(it.bytes))
+            }
             var blocking = false
-            if (existing != null) {
-                val cloudMods = ModList.fromJson(existing.bytes)
+            if (world != null) {
                 // The same filter as the check before opening: never stop here for something it let through.
-                val hidden = ModList.nestedFromJson(existing.bytes) + ModList.clientFromJson(existing.bytes) +
-                    PermaLan.neverComparedModIds() + ignored
-                val diff = ModList.diff(ModCheck.comparable(cloudMods, hidden), ModCheck.comparable(modList, hidden))
-                if (diff.blocking) {
-                    events(HostEvent.ModsMismatch(diff))
+                val hidden = world.nested + world.client + PermaLan.neverComparedModIds() + ignored
+                val diff = ModList.diff(ModCheck.comparable(world.mods, hidden), ModCheck.comparable(modList, hidden))
+                val added = if (allowed) emptyList() else ModCheck.addedContent(world.mods, modList, hidden, touchesWorld)
+                if (diff.blocking || added.isNotEmpty()) {
+                    events(if (diff.blocking) HostEvent.ModsMismatch(diff) else HostEvent.ModsNotAllowed(added))
                     active = false
                     try {
                         lease.release()
@@ -232,7 +245,8 @@ class HostSession(
                     events(HostEvent.ModsMismatch(diff))
                 }
             }
-            if (!blocking) {
+            // A world without a mod list yet gets one from its first host, whoever it is.
+            if (!blocking && (allowed || existing == null)) {
                 val res = backend.writeIfMatch(modsPath, ModList.toJson(modList, nestedToWrite, PermaLan.detectedIgnorableModIds(), ignored), existing?.etag)
                 if (res is CasResult.Conflict) {
                     PermaLan.LOG.warn("Conflict writing {} for {}: {}", modsPath, cloudId, res.currentEtag)

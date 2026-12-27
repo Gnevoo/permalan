@@ -12,7 +12,8 @@ import net.minecraft.util.FormattedCharSequence
 
 /**
  * Shown when the local mod list differs from the one stored in the cloud for a world.
- * Block offers only going back; Warn lets the player continue anyway or cancel.
+ * [onInstall] offers the world's own files, when there is a list of them to trust.
+ * Otherwise Block offers only going back; Warn lets the player continue anyway or cancel.
  */
 class ModMismatchScreen(
     private val parent: Screen?,
@@ -20,45 +21,31 @@ class ModMismatchScreen(
     private val onContinue: () -> Unit,
     private val onCancel: () -> Unit,
     private val onRemove: (() -> Unit)? = null,
+    private val onInstall: (() -> Unit)? = null,
 ) : HoplineScreen(titleFor(verdict)) {
 
     override fun init() {
-        val buttonY = height - 30
+        val buttons = ArrayList<Pair<String, () -> Unit>>()
+        onInstall?.let { buttons.add("permalan.mods.install" to it) }
         when (verdict) {
             is ModVerdict.Block -> {
-                val onRemove = onRemove
-                if (onRemove != null) {
-                    addRenderableWidget(
-                        Button.builder(Component.translatable("permalan.mods.remove.button")) {
-                            onRemove()
-                        }.bounds(width / 2 - 155, buttonY, 150, BUTTON_HEIGHT).build(),
-                    )
-                    addRenderableWidget(
-                        Button.builder(Component.translatable("permalan.mods.back")) {
-                            onCancel()
-                        }.bounds(width / 2 + 5, buttonY, 150, BUTTON_HEIGHT).build(),
-                    )
-                } else {
-                    addRenderableWidget(
-                        Button.builder(Component.translatable("permalan.mods.back")) {
-                            onCancel()
-                        }.bounds(width / 2 - 100, buttonY, 200, BUTTON_HEIGHT).build(),
-                    )
-                }
+                onRemove?.let { buttons.add("permalan.mods.remove.button" to it) }
+                buttons.add("permalan.mods.back" to onCancel)
             }
             is ModVerdict.Warn -> {
-                addRenderableWidget(
-                    Button.builder(Component.translatable("permalan.mods.continue")) {
-                        onContinue()
-                    }.bounds(width / 2 - 155, buttonY, 150, BUTTON_HEIGHT).build(),
-                )
-                addRenderableWidget(
-                    Button.builder(Component.translatable("gui.cancel")) {
-                        onCancel()
-                    }.bounds(width / 2 + 5, buttonY, 150, BUTTON_HEIGHT).build(),
-                )
+                buttons.add("permalan.mods.continue" to onContinue)
+                buttons.add("gui.cancel" to onCancel)
             }
-            ModVerdict.Ok -> {}
+            ModVerdict.Ok -> return
+        }
+        val total = if (buttons.size == 1) 200 else (150 * buttons.size + GAP * (buttons.size - 1)).coerceAtMost(width - 20)
+        val each = (total - GAP * (buttons.size - 1)) / buttons.size
+        for ((i, button) in buttons.withIndex()) {
+            val (label, press) = button
+            addRenderableWidget(
+                Button.builder(Component.translatable(label)) { press() }
+                    .bounds((width - total) / 2 + i * (each + GAP), height - 30, each, BUTTON_HEIGHT).build(),
+            )
         }
     }
 
@@ -97,6 +84,7 @@ class ModMismatchScreen(
 
     private companion object {
         private const val BUTTON_HEIGHT = HoplineUi.BUTTON_HEIGHT
+        private const val GAP = 6
         private const val TITLE_Y = 20
         private const val LINES_Y = 50
         private const val LINE_HEIGHT = 11

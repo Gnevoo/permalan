@@ -76,6 +76,25 @@ object ModCheck {
             null
         }
 
+    /** What the world has according to its signed list: unlike mods.json, whoever hosts cannot have changed it. */
+    fun fromPublished(published: WorldMods.Published): CloudMods = CloudMods(
+        mods = published.list.mods.map { "${it.id}@${it.version}" },
+        // The other mods of a jar come and go with it.
+        nested = published.list.mods.flatMap { it.ids.drop(1) }.toSet(),
+    )
+
+    /** The mods [local] would add to the world's [cloud] that leave something in it; what a host without permission cannot do. */
+    fun addedContent(cloud: List<String>?, local: List<String>, hidden: Set<String>, touchesWorld: (String) -> Boolean): List<String> =
+        if (cloud == null) emptyList() else ModList.diff(comparable(cloud, hidden), comparable(local, hidden)).extra.filter(touchesWorld)
+
+    fun notAllowed(ids: List<String>): ModVerdict.Block = ModVerdict.Block(
+        Component.translatable("permalan.mods.not_allowed.title"),
+        listOf(
+            Component.translatable("permalan.mods.not_allowed.extra", ids.joinToString(", ")),
+            Component.translatable("permalan.mods.not_allowed.hint"),
+        ),
+    )
+
     /** The mods this world's settings say not to compare. Unreadable settings ignore nothing. */
     fun ignoredByWorld(backend: StorageBackend, cloudId: String): Set<String> = try {
         WorldSettingsStore.read(backend, cloudId).first.ignoredMods.toSet()
