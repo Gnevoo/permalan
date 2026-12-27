@@ -14,6 +14,8 @@ import dev.permalan.access.Permission
 import dev.permalan.access.PermissionEditor
 import dev.permalan.access.WorldAuthority
 import dev.permalan.access.WorldPermissions
+import dev.permalan.compat.clientRequirement
+import dev.permalan.compat.clientSuggestions
 import dev.permalan.compat.onlineProfiles
 import dev.permalan.compat.runServerCommand
 import net.minecraft.client.Minecraft
@@ -32,7 +34,7 @@ object PermaLanCommands {
 
     @JvmStatic
     fun <S> tree(): LiteralArgumentBuilder<S> =
-        node<S>(NAME).requires { PermaLanClient.isLocalHost() || GuestAccess.current != null }
+        node<S>(NAME).requires(clientRequirement { PermaLanClient.isLocalHost() || GuestAccess.current != null })
             .then(command<S>("enable", { PermaLanClient.isLocalHost() }) { say(PermaLanClient.enable()) })
             .then(command<S>("menu", LocalAccess::mayUseMenu) { PermaLanClient.openMenu() })
             .then(command<S>("status", LocalAccess::mayUseMenu) { PermaLanClient.openMenu() })
@@ -40,7 +42,7 @@ object PermaLanCommands {
             .then(command<S>("invite", LocalAccess::mayUseMenu) { PermaLanClient.invite() })
             .then(command<S>("sync", LocalAccess::mayUseMenu) { hostOr(LinkCommand.SYNC) { say(PermaLanClient.syncNow()) } })
             .then(
-                node<S>("perms").requires { LocalAccess.cloudId() != null }
+                node<S>("perms").requires(clientRequirement { LocalAccess.cloudId() != null })
                     .then(command<S>("list", LocalAccess::mayUseMenu, ::list))
                     .then(change<S>("grant") { before, chosen -> before + chosen })
                     .then(change<S>("revoke") { before, chosen -> before - chosen })
@@ -70,7 +72,7 @@ object PermaLanCommands {
     private fun <S> node(name: String): LiteralArgumentBuilder<S> = LiteralArgumentBuilder.literal(name)
 
     private fun <S> command(name: String, allowed: () -> Boolean, action: () -> Unit): LiteralArgumentBuilder<S> =
-        node<S>(name).requires { allowed() }.executes {
+        node<S>(name).requires(clientRequirement(allowed)).executes {
             action()
             1
         }
@@ -81,7 +83,7 @@ object PermaLanCommands {
         result: (Set<Permission>, Set<Permission>) -> Set<Permission>,
     ): LiteralArgumentBuilder<S> {
         val player = RequiredArgumentBuilder.argument<S, String>("player", com.mojang.brigadier.arguments.StringArgumentType.word())
-            .suggests { _, builder -> dev.hopline.compat.suggestMatching(knownNames(), builder) }
+            .suggests(clientSuggestions(::knownNames))
         for (id in Permission.values().map { it.id } + ALL) {
             player.then(
                 node<S>(id).executes { ctx ->
@@ -91,7 +93,7 @@ object PermaLanCommands {
                 },
             )
         }
-        return node<S>(name).requires { LocalAccess.isCreator() }.then(player)
+        return node<S>(name).requires(clientRequirement(LocalAccess::isCreator)).then(player)
     }
 
     private fun <S> playerName(ctx: CommandContext<S>): String = ctx.getArgument("player", String::class.java)

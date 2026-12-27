@@ -32,6 +32,7 @@ PermaLAN-specific points:
   and version, and an older host just does not know it.
 - **Limits.** Whoever hosts runs the world on their PC and can change their own game, and whoever has the invite can
   write in the world's cloud. Permissions keep order among friends; they do not protect from a hostile host.
+- **Requirements and suggestions of `/permalan` go through `compat/ClientCommands.kt`**, never as plain lambdas: from Minecraft 26.4 on, NeoForge copies the client commands when a world opens and throws at any that is not one of the game's own kinds, so no world could be entered (1.3.11 and before too). `PermaLanCommandsTest` checks it on that variant. Fabric replaces the requirement and accepts any.
 
 ## World rules and players that stay coherent
 
