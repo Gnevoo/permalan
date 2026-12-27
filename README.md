@@ -48,7 +48,7 @@ Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](htt
 - ☁️ **Your cloud, not ours.** The world lives in your own Google Drive, Dropbox or any S3-compatible bucket such as Cloudflare R2, and its files travel straight between your PC and that cloud. No central server holds your world.
 - 🔁 **Automatic handoff.** When the host leaves, the world is uploaded and another online player is offered "keep playing?" and becomes the new host.
 - 🔗 **Invite codes instead of IPs.** The host shares a code starting with `permalan1:`. Friends paste it in **Multiplayer → Direct Connection** or **Add Server**. Permanent worlds leave the Singleplayer list and appear in the server list.
-- 📦 **Incremental uploads.** Only changed chunks are uploaded, periodically (every 5, 10 or 15 minutes, a world setting) and on exit. Distant Horizons LOD cache files are not uploaded.
+- 📦 **Incremental uploads.** Only changed chunks are uploaded, periodically (every 5, 10 or 15 minutes, a world setting) and on exit. The LOD files of Distant Horizons and Voxy are not uploaded.
 - 🧮 **Several clouds per world.** Add more cloud accounts to a world to add up their free space, or move the whole world to another cloud; old invites follow it.
 - 🛰️ **Connections that get through.** Direct first (LAN or UPnP), then P2P hole punching, and an end-to-end encrypted relay when no direct path opens (it keeps trying to switch back to direct).
 - 🪪 **Stable player identities.** Each player keeps one identity per world: the host's own data is never given to the next host, and offline/cracked accounts keep their inventory.
@@ -128,7 +128,7 @@ A guest tries these paths in order and uses the first one that works:
 - **Ignored mods.** In **World settings → Game → Ignored mods**, whoever runs the world chooses which other mods are not checked. The ones marked **⚠ Changes the world** add blocks, items, creatures or terrain: if someone opens the world without them, those things are deleted forever, so PermaLAN asks you to confirm.
 - **Mods you do not need.** It also warns about other mods that open the world to players — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** and **Essential** — because they are unnecessary with PermaLAN.
 - **Simple Voice Chat and Plasmo Voice.** Supported on every connection path (Hopline 1.1.2 or newer). When the host has one of them, voice travels inside the encrypted P2P session (direct or relay), and over UPnP its UDP port is opened too. Install it on the host and on every guest who wants voice.
-- **Distant Horizons.** LOD cache files are not uploaded to the cloud.
+- **Distant Horizons and Voxy.** LODs are not uploaded to the cloud. Each player keeps their own for a permanent world, whether they join it or host it, in `permalan-cache/<world>/lod` (Distant Horizons 2.3 or newer).
 - **Menu mods** that replace the Singleplayer/Multiplayer screens (e.g. **Dreams Menu**) work: permanent worlds stay out of Singleplayer, invites stay masked, and joining goes through PermaLAN.
 
 ## JVM system properties

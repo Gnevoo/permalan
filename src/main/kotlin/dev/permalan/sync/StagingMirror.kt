@@ -37,7 +37,7 @@ object StagingMirror {
 
     /** Makes `staging` an exact copy of `world` (recursively), copying only files whose size or
      *  lastModifiedTime differ, deleting files/dirs in staging that no longer exist in world.
-     *  Skips `session.lock`. Copies with a stable-copy loop (B53) and keeps the source mtime so mtimes
+     *  Skips `session.lock` and `voxy`. Copies with a stable-copy loop (B53) and keeps the source mtime so mtimes
      *  match next time. On the first mirror against a new staging dir, region files are always
      *  re-copied and verified (heals torn copies staged by older versions); a sibling marker file
      *  records that the one-time verification is done.
@@ -123,6 +123,7 @@ object StagingMirror {
             // Not Files.walk: it throws if a file is renamed between listing its folder and reading it.
             Files.walkFileTree(world, object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                    if (WorldScanner.isVoxy(world.relativize(dir).toString())) return FileVisitResult.SKIP_SUBTREE
                     visit(dir)
                     return FileVisitResult.CONTINUE
                 }

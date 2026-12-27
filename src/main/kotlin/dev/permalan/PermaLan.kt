@@ -186,6 +186,7 @@ object PermaLan {
         }
         // PermaLAN's host source and sections for Hopline's world status screen (kept, never closed).
         dev.permalan.client.ui.PermaLanStatus.register()
+        dev.permalan.compat.LodFolders.register()
     }
 
     fun modsHash(): String {

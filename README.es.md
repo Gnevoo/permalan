@@ -48,7 +48,7 @@ Desde la 1.3.0, la parte de red de PermaLAN vive en su propio mod: [Hopline](htt
 - ☁️ **Tu nube, no la nuestra.** El mundo vive en tu propio Google Drive, en Dropbox o en cualquier bucket compatible con S3, como Cloudflare R2, y sus archivos van directamente entre tu PC y esa nube. Ningún servidor central guarda tu mundo.
 - 🔁 **Relevo automático.** Cuando el anfitrión se va, el mundo se sube y a otro jugador conectado se le ofrece «¿Seguir jugando?» y pasa a ser el nuevo anfitrión.
 - 🔗 **Códigos de invitación en lugar de IPs.** El anfitrión comparte un código que empieza por `permalan1:`. Los amigos lo pegan en **Multijugador → Conexión directa** o **Añadir servidor**. Los mundos permanentes salen de la lista de un jugador y aparecen en la lista de servidores.
-- 📦 **Subidas incrementales.** Solo se suben los chunks que han cambiado, de forma periódica (cada 5, 10 o 15 minutos, ajuste del mundo) y al salir. Los archivos de caché LOD de Distant Horizons no se suben.
+- 📦 **Subidas incrementales.** Solo se suben los chunks que han cambiado, de forma periódica (cada 5, 10 o 15 minutos, ajuste del mundo) y al salir. Los archivos LOD de Distant Horizons y Voxy no se suben.
 - 🧮 **Varias nubes por mundo.** Añade más cuentas de nube a un mundo para sumar su espacio libre, o mueve el mundo entero a otra nube; las invitaciones antiguas lo siguen.
 - 🛰️ **Conexiones que llegan.** Primero la directa (LAN o UPnP), después P2P con perforación UDP y, si no se abre ninguna ruta directa, un relay cifrado de extremo a extremo (que sigue intentando volver a la directa).
 - 🪪 **Identidades estables.** Cada jugador conserva una identidad por mundo: los datos del anfitrión nunca pasan al siguiente anfitrión y las cuentas offline o piratas conservan su inventario.
@@ -127,7 +127,7 @@ Un invitado prueba estas rutas en orden y usa la primera que funcione:
 - **Mods ignorados.** En **Ajustes del mundo → Juego → Mods ignorados**, quien lleva el mundo elige qué otros mods no se comprueban. Los marcados con **⚠ Toca el mundo** añaden bloques, objetos, criaturas o terreno: si alguien abre el mundo sin ellos, todo eso se borra para siempre, así que PermaLAN te pide que lo confirmes.
 - **Mods que no necesitas.** También avisa de otros mods que abren el mundo a otros jugadores — **Custom LAN**, **LAN World Plug-n-Play**, **World Host** y **Essential** — porque con PermaLAN sobran.
 - **Simple Voice Chat y Plasmo Voice.** Compatibles por cualquier vía de conexión (con Hopline 1.1.2 o posterior). Si el anfitrión tiene uno de ellos, la voz viaja dentro de la sesión P2P cifrada (directa o por relay), y por UPnP también se abre su puerto UDP. Instálalo en el anfitrión y en cada invitado que quiera voz.
-- **Distant Horizons.** Los archivos de caché LOD no se suben a la nube.
+- **Distant Horizons y Voxy.** Los LOD no se suben a la nube. Cada jugador conserva los suyos para un mundo permanente, tanto si entra como si lo aloja, en `permalan-cache/<mundo>/lod` (Distant Horizons 2.3 o posterior).
 - **Mods de menú** que sustituyen las pantallas de Un jugador/Multijugador (p. ej. **Dreams Menu**) funcionan: los mundos permanentes no salen en Un jugador, las invitaciones siguen ocultas y la conexión pasa por PermaLAN.
 
 ## Propiedades del sistema JVM
