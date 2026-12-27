@@ -1,5 +1,6 @@
 package dev.permalan.compat.legacy
 
+//? if >=1.16
 import com.mojang.blaze3d.vertex.PoseStack
 import dev.hopline.compat.legacy.GuiGraphics
 import net.minecraft.client.Minecraft
@@ -18,10 +19,13 @@ fun GuiGraphics.drawString(font: Font, text: String, x: Int, y: Int, color: Int)
 
 fun GuiGraphics.drawString(font: Font, text: Component, x: Int, y: Int, color: Int) = drawString(font, text, x, y, color, true)
 
+// Before 1.16 text ready to draw is a String, as above.
+//? if >=1.16 {
 fun GuiGraphics.drawString(font: Font, text: FormattedCharSequence, x: Int, y: Int, color: Int) = drawString(font, text, x, y, color, true)
 
 fun GuiGraphics.drawCenteredString(font: Font, text: FormattedCharSequence, x: Int, y: Int, color: Int) =
     drawString(font, text, x - font.width(text) / 2, y, color, true)
+//?}
 
 fun GuiGraphics.renderOutline(x: Int, y: Int, width: Int, height: Int, color: Int) {
     fill(x, y, x + width, y + 1, color)
@@ -33,6 +37,9 @@ fun GuiGraphics.renderOutline(x: Int, y: Int, width: Int, height: Int, color: In
 @Suppress("UnusedReceiverParameter")
 fun GuiGraphics.guiWidth(): Int = Minecraft.getInstance().window.guiScaledWidth
 
-/** Widgets and lists still draw on a bare [PoseStack]. */
-fun Widget.render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) =
+/** Widgets and lists still draw on a bare PoseStack, or on nothing before 1.16. */
+fun Widget.render(@Suppress("UNUSED_PARAMETER") guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) =
+    //? if >=1.16 {
     render(guiGraphics.pose(), mouseX, mouseY, partialTick)
+    //?} else
+    /*render(mouseX, mouseY, partialTick)*/

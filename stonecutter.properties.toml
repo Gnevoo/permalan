@@ -25,6 +25,26 @@ mod.forge_range = "[14.23.5.2847,)"
 deps.forge = "1.12.2-14.23.5.2847"
 deps.mixinbooter = "12.8"
 
+["1.14.4"]
+mod.mc_releases = ["1.14.4"]
+mod.pack_resource = "4"
+mod.pack_data = "4"
+
+[fabric."1.14.4"]
+mod.mc_compat = "1.14.4"
+deps.fabric_api = "0.28.5+1.14"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+["1.15.2"]
+mod.mc_releases = ["1.15.2"]
+mod.pack_resource = "5"
+mod.pack_data = "5"
+
+[fabric."1.15.2"]
+mod.mc_compat = "1.15.2"
+deps.fabric_api = "0.28.5+1.15"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
 ["1.16.5"]
 mod.mc_releases = ["1.16.5"]
 mod.pack_resource = "6"

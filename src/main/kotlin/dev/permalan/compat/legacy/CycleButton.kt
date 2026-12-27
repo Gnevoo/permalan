@@ -19,7 +19,7 @@ class CycleButton<T : Any> private constructor(
     private val values: List<T>,
     initial: T,
     private val changed: (CycleButton<T>, T) -> Unit,
-) : VanillaButton(x, y, width, height, Component.empty()) {
+) : VanillaButton(x, y, width, height, /^? if >=1.16 {^/Component.empty()/^?} else {^//^""^//^?}^/) {
     var value: T = initial
         private set
 
@@ -28,7 +28,11 @@ class CycleButton<T : Any> private constructor(
     }
 
     private fun show() {
-        message = Component.translatable("options.generic_value", name, label(value))
+        val text = Component.translatable("options.generic_value", name, label(value))
+        //? if >=1.16 {
+        message = text
+        //?} else
+        /^message = text.coloredString^/
     }
 
     private fun move(step: Int) {

@@ -3,6 +3,7 @@ package dev.permalan.world
 import dev.hopline.compat.nameOrNull
 import dev.hopline.compat.setCommandsForEveryone
 import dev.permalan.compat.pvpAllowed
+import dev.permalan.compat.worldId
 import dev.permalan.compat.setServerIcon
 import dev.permalan.PermaLan
 import dev.permalan.access.HostAccess
@@ -19,7 +20,6 @@ import dev.permalan.client.HostController
 import dev.permalan.client.PermaLanClient
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
-import dev.permalan.mixin.MinecraftServerAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
@@ -34,7 +34,7 @@ object WorldSettingsApplier {
      * A world Hopline shared before also keeps the choices made there. Server thread.
      */
     fun rulesOf(server: IntegratedServer): WorldSettings {
-        val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+        val worldDir = server.getWorldPath(LevelResource.ROOT)
         return HoplineWorldFiles.settings(
             worldDir,
             WorldSettings(
@@ -198,7 +198,7 @@ object WorldSettingsApplier {
         if (ctx != null && ctx.server === server && ctx.backend != null && ctx.cloudId != null) {
             return ctx.backend to ctx.cloudId
         }
-        val levelId = (server as? MinecraftServerAccessor)?.storageSource?.levelId ?: return null
+        val levelId = server?.worldId ?: return null
         val store = PermaLanClient.store
         val binding = store.binding(levelId) ?: return null
         val cloudId = binding.cloudId ?: return null

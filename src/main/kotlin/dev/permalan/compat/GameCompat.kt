@@ -32,8 +32,10 @@ fun pvpAllowed(server: IntegratedServer): Boolean =
 fun PlayerList.broadcast(text: Component) =
     //? if >=1.19 {
     broadcastSystemMessage(text, false)
-    //?} else
-    /*broadcastMessage(text, net.minecraft.network.chat.ChatType.SYSTEM, net.minecraft.Util.NIL_UUID)*/
+    //?} else if >=1.16 {
+    /*broadcastMessage(text, net.minecraft.network.chat.ChatType.SYSTEM, net.minecraft.Util.NIL_UUID)
+    *///?} else
+    /*broadcastMessage(text)*/
 
 val ServerPlayer.remote: java.net.SocketAddress?
     get() =
@@ -49,8 +51,10 @@ val ServerPlayer.isOnThisComputer: Boolean get() = remote is io.netty.channel.lo
 fun ServerPlayer.tell(text: Component) =
     //? if >=1.19 {
     sendSystemMessage(text)
-    //?} else
-    /*sendMessage(text, net.minecraft.Util.NIL_UUID)*/
+    //?} else if >=1.16 {
+    /*sendMessage(text, net.minecraft.Util.NIL_UUID)
+    *///?} else
+    /*sendMessage(text)*/
 
 /** The player's UUID in the world it is in, which may be neither its Mojang nor its offline one. */
 fun ownUuid(mc: Minecraft): java.util.UUID? = mc.player?.uuid
@@ -82,6 +86,21 @@ var ServerData.icon: ByteArray?
     }
     *///?}
 
+/** The texts of a server-list entry: the description, the player count and what hovering over the count shows. */
+fun ServerData.showStatus(motd: Component, players: Component, hover: List<Component>, version: Component) {
+    //? if >=1.16 {
+    this.motd = motd
+    status = players
+    playerList = hover
+    this.version = version
+    //?} else {
+    /*this.motd = motd.coloredString
+    status = players.coloredString
+    playerList = hover.joinToString("\n") { it.coloredString }
+    this.version = version.coloredString
+    *///?}
+}
+
 /** Adds an entry the player sees in the list. */
 fun ServerList.addVisible(data: ServerData) =
     //? if >=1.19 {
@@ -104,6 +123,14 @@ fun MinecraftServer.openConnections(): List<net.minecraft.network.Connection>? =
     connection?.connections
     //?} else
     /*connection?.let { (it as dev.permalan.mixin.ServerConnectionsAccessor).`permalan$connections`() }*/
+
+/** The name of the folder of the world that is running. */
+val MinecraftServer.worldId: String
+    get() =
+        //? if >=1.16 {
+        (this as dev.permalan.mixin.MinecraftServerAccessor).storageSource.levelId
+        //?} else
+        /*levelIdName*/
 
 /** What vanilla's own autosave does. */
 fun MinecraftServer.savePlayersAndChunks() {
@@ -135,7 +162,7 @@ fun worldIconFile(server: MinecraftServer): java.nio.file.Path? = server.worldSc
 fun hostProfileOf(@Suppress("UNUSED_PARAMETER") server: IntegratedServer): GameProfile? = Minecraft.getInstance().user.gameProfile
 *///?}
 
-//? if <26.3 {
+//? if >=1.15 && <26.3 {
 /** The system's own dialog to open an image: its path, or null. Never on the render thread, it waits for the player. */
 fun chooseImageFile(title: String, kind: String): String? =
     org.lwjgl.system.MemoryStack.stackPush().use { stack ->
@@ -147,3 +174,15 @@ fun chooseImageFile(title: String, kind: String): String? =
         org.lwjgl.util.tinyfd.TinyFileDialogs.tinyfd_openFileDialog(title, null, patterns, kind, false)
     }
 //?}
+
+//? if <1.16 {
+/*/^* Calls [action] with the files dropped onto the window, until it is null. Screens hear of them from 1.16 on. ^/
+fun onFilesDropped(action: ((List<java.nio.file.Path>) -> Unit)?) {
+    val callback = action?.let {
+        org.lwjgl.glfw.GLFWDropCallback.create { _, count, names ->
+            it((0 until count).map { i -> java.nio.file.Paths.get(org.lwjgl.glfw.GLFWDropCallback.getName(names, i)) })
+        }
+    }
+    org.lwjgl.glfw.GLFW.glfwSetDropCallback(Minecraft.getInstance().window.window, callback)?.free()
+}
+*///?}

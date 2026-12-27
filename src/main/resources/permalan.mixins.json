@@ -9,6 +9,7 @@
   ],
   "client": [
     "ChatPublishLineMixin",
+    "CommandSuggestionsMixin",
     "LevelStorageSourceMixin",
     "SelectWorldScreenMixin",
     "GuiMixin",
@@ -25,6 +26,7 @@
     "ProfilePermissionsMixin",
     "PrimaryLevelDataAccessor",
     "ServerSaveMixin",
+    "TypedCommandsMixin",
     "WorldOpenFlowsMixin",
     "WorldSelectionListMixin"
   ],

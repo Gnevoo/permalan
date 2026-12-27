@@ -33,7 +33,6 @@ import dev.permalan.host.SyncSkippedException
 import dev.permalan.invite.InviteCodec
 import dev.permalan.lease.Holder
 import dev.permalan.lease.Transport
-import dev.permalan.mixin.MinecraftServerAccessor
 import dev.hopline.p2p.P2pHost
 import dev.hopline.p2p.P2pSessionStats
 import dev.hopline.skins.SkinService
@@ -190,7 +189,7 @@ object HostController {
         val mc = Minecraft.getInstance()
         val backend = Backends.forWorld(account, cloudId)
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
-        val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+        val worldDir = server.getWorldPath(LevelResource.ROOT)
         val self = Holder(mc.user.profileId.toString(), mc.user.name)
         val mcVersion = mcVersionName()
         val modsHash = PermaLan.modsHash()

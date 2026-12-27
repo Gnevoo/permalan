@@ -6,6 +6,7 @@ import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.players.PlayerList;
+//? if >=1.16
 import net.minecraft.world.level.storage.WorldData;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -76,7 +77,10 @@ public abstract class PlayerListMixin {
     /*@ModifyExpressionValue(method = "loadPlayerData", at = @At(value = "INVOKE",
     *///?} else
     @ModifyExpressionValue(method = "load", at = @At(value = "INVOKE",
+        //? if >=1.16 {
         target = "Lnet/minecraft/world/level/storage/WorldData;getLoadedPlayerTag()Lnet/minecraft/nbt/CompoundTag;"))
+        //?} else
+        /*target = "Lnet/minecraft/world/level/storage/LevelData;getLoadedPlayerTag()Lnet/minecraft/nbt/CompoundTag;"))*/
     private CompoundTag permalan$ignoreLevelDatPlayer(CompoundTag original) {
         if (permalan$isPermanent()) return null;
         return original;

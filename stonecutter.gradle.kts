@@ -117,6 +117,19 @@ stonecutter parameters {
             // Java mixins only; Kotlin screens get addRenderableWidget from HoplineScreen and PlainScreen
             replace("addRenderableWidget(\n            Button", "addButton(\n            Button")
         }
+        // Before 1.16 screens draw without a PoseStack and take plain strings: Hopline's stand-ins (Before116.kt there)
+        string(current.parsed < "1.16") {
+            for (name in listOf("access", "backup", "client", "client.setup", "client.ui", "compat", "compat.legacy", "join", "mods", "world")) replace("package dev.permalan.$name\n", "package dev.permalan.$name\n\nimport dev.hopline.compat.legacy.*\n")
+            for (name in listOf(
+                "client.gui.components.MultiLineLabel", "util.FormattedCharSequence",
+                "network.chat.MutableComponent", "network.chat.TextColor", "world.level.storage.LevelResource",
+            )) replace("import net.minecraft.$name\n", "import dev.hopline.compat.legacy.${name.substringAfterLast('.')}\n")
+            replace("net.minecraft.util.FormattedCharSequence?", "String?")
+            replace("net.minecraft.util.FormattedCharSequence.", "dev.hopline.compat.legacy.FormattedCharSequence.")
+            replace("Style.EMPTY", "Style()")
+            replace("SystemToast.add(\n", "SystemToast.addOrUpdate(\n")
+            replace("server.setDefaultGameType(", "server.setDefaultGameMode(")
+        }
         string(current.parsed >= "1.21.9") {
             replace("import net.minecraft.client.gui.screens.EditServerScreen;", "import net.minecraft.client.gui.screens.ManageServerScreen;")
             replace("@Mixin(EditServerScreen.class)", "@Mixin(ManageServerScreen.class)")

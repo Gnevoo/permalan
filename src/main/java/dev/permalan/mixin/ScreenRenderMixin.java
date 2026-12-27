@@ -44,9 +44,9 @@ public abstract class ScreenRenderMixin {
         net.minecraft.client.Minecraft mc = net.minecraft.client.Minecraft.getInstance();
         Screen screen = mc.screen;
         if (screen == null || mc.getOverlay() != null || mc.noRender) return;
-        com.mojang.blaze3d.vertex.PoseStack poseStack = new com.mojang.blaze3d.vertex.PoseStack();
-        SlowSaveHint.draw(screen, new GuiGraphics(poseStack));
-        dev.permalan.compat.legacy.HoverTexts.draw(screen, poseStack);
+        GuiGraphics guiGraphics = new GuiGraphics(/^? if >=1.16 {^/new com.mojang.blaze3d.vertex.PoseStack()/^?}^/);
+        SlowSaveHint.draw(screen, guiGraphics);
+        dev.permalan.compat.legacy.HoverTexts.draw(screen, guiGraphics);
     *///?}
     }
 }

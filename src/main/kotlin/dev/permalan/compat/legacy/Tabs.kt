@@ -132,7 +132,7 @@ class TabNavigationBar(private val manager: TabManager, screenWidth: Int, privat
             val left = tabsLeft + i * tabWidth
             val selected = tab === manager.currentTab
             guiGraphics.fill(left + 1, 2, left + tabWidth - 1, HEIGHT - 1, if (selected) SELECTED else if (i == hovered) HOVERED else NORMAL)
-            val name = font.substrByWidth(tab.tabTitle, tabWidth - 6).string
+            val name = font.fitting(tab.tabTitle, tabWidth - 6)
             guiGraphics.drawCenteredString(font, name, left + tabWidth / 2, 8, if (selected || i == hovered) WHITE else GREY)
             if (selected) {
                 val half = font.width(name) / 2 + 2

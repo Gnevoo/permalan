@@ -57,6 +57,6 @@ public abstract class SelectWorldScreenMixin extends Screen {
         //? if >=1.19.4 {
         return BackupsButtonLayout.place(this.width, this.font.width(this.title), searchBox.getX() + searchBox.getWidth(), searchBox.getY());
         //?} else
-        /*return BackupsButtonLayout.place(this.width, this.font.width(this.title), searchBox.x + searchBox.getWidth(), searchBox.y);*/
+        /*return BackupsButtonLayout.place(this.width, this.font.width(this.title/^? if <1.16 {^//^.getColoredString()^//^?}^/), searchBox.x + searchBox.getWidth(), searchBox.y);*/
     }
 }

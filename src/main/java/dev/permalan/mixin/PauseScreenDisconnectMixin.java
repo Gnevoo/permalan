@@ -19,7 +19,7 @@ public abstract class PauseScreenDisconnectMixin {
     @Inject(method = "disconnectFromWorld", at = @At("HEAD"))
 *///?} else if <1.19.4 {
 /*// The button's code has no name of its own here: it is told by the level it leaves.
-@Mixin(net.minecraft.client.multiplayer.ClientLevel.class)
+@Mixin(net.minecraft.client.multiplayer./^? if >=1.15 {^/ClientLevel/^?} else {^//^MultiPlayerLevel^//^?}^/.class)
 public abstract class PauseScreenDisconnectMixin {
 
     @Inject(method = "disconnect()V", at = @At("HEAD"))

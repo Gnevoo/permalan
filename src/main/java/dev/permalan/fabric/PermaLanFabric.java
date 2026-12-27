@@ -15,7 +15,7 @@ import dev.permalan.client.PermaLanCommands;
 import net.fabricmc.api.ClientModInitializer;
 //? if >=1.19 {
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
-//?} else
+//?} else if >=1.16
 /*import net.fabricmc.fabric.api.client.command.v1.ClientCommandManager;*/
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 //? if >=1.20.5
@@ -63,7 +63,9 @@ public class PermaLanFabric implements ClientModInitializer {
         net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             LinkCommand.INSTANCE.register(dispatcher));
         //?} else {
-        /*ClientCommandManager.DISPATCHER.register(PermaLanCommands.tree());
+        /*// Before 1.16 there are no client commands: see TypedCommandsMixin.
+        //? if >=1.16
+        ClientCommandManager.DISPATCHER.register(PermaLanCommands.tree());
         net.fabricmc.fabric.api.command.v1.CommandRegistrationCallback.EVENT.register((dispatcher, dedicated) ->
             LinkCommand.INSTANCE.register(dispatcher));
         *///?}
