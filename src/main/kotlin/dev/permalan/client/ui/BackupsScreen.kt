@@ -542,7 +542,11 @@ class BackupsScreen(
 /** Locale of the language the game is shown in, so months follow it. */
 internal fun gameLocale(): Locale {
     val code = Minecraft.getInstance().options.languageCode.orEmpty()
-    return if (code.isBlank()) Locale.getDefault() else Locale.forLanguageTag(code.replace('_', '-'))
+    return when {
+        code.isBlank() -> Locale.getDefault()
+        code == "esan" -> Locale.forLanguageTag("es-ES") // Andalusian, which Java does not know
+        else -> Locale.forLanguageTag(code.replace('_', '-'))
+    }
 }
 
 /** A backup row's text, already fitted to [maxWidth]. */

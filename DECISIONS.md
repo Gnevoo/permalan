@@ -284,3 +284,8 @@ Forge only, with the same cloud format and the same invites. MixinBooter is requ
   permanent worlds, or the next host would become the previous one.
 - **Closing a world blocks the screen** until it is saved, so the notice about a slow save cannot be drawn there.
 - **No file dialog library**: the world icon is chosen with Java's own dialog.
+
+## Every variant of Spanish (2026-12-27)
+
+Minecraft shows English when a mod lacks the exact language chosen, so `es_ar` or `es_mx` did not get the texts of
+`es_es`. The build copies `es_es` to every variant the game has (`gradle/spanish.gradle.kts`). Only `es_es` is edited.
