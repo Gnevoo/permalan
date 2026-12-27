@@ -202,5 +202,7 @@ permanent world, `permalan-cache/<cloud id>/lod`, whatever the player is. What t
   `getBasePath`; if that method goes away, Voxy works as it does without PermaLAN.
 - The folder the mod would take says whether the player is the host. Distant Horizons asks while the server starts,
   before the game knows it has one.
+- A newer copy replaces the world before the mods ask for their folder, so `WorldDownloader` takes the terrain out of the
+  old one (`LodHome.gather`), and so does the first visit as a guest. Of two for the same dimension the larger one stays.
 - What Voxy has under `127.0.0.1` is not moved: any world reached through a tunnel had that address.
 - Voxy's folder is left out of the upload and of the staging copy: it can be many MB, and its files are locked meanwhile.

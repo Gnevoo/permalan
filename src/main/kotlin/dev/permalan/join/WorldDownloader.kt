@@ -6,6 +6,7 @@ import dev.hopline.compat.stringOr
 import dev.permalan.PermaLan
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.compat.LodHome
 import dev.permalan.sync.BlobCodec
 import dev.permalan.sync.BlobHashMismatchException
 import dev.permalan.sync.LocalPackStore
@@ -269,6 +270,7 @@ class WorldDownloader(
             }
 
             if (hadTarget && Files.exists(oldDir)) {
+                LodHome.gather(oldDir, cacheDir.resolve(LodHome.FOLDER))
                 val adopt = onReplaced
                 if (adopt != null) {
                     try {
