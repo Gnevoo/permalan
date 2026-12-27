@@ -73,6 +73,7 @@ class SnapshotTest {
         writeFile(dir.resolve("data/DistantHorizons.sqlite"), randomBytes(rng, 300))
         writeFile(dir.resolve("data/DistantHorizons.sqlite-wal"), randomBytes(rng, 300))
         writeFile(dir.resolve("DIM-1/data/DistantHorizons.sqlite-shm"), randomBytes(rng, 300))
+        writeFile(dir.resolve("voxy/0a1b/storage/000005.sst"), randomBytes(rng, 300))
         writeFile(dir.resolve("region/c.5.5.mcc"), mcc)
         RegionCodec.write(dir.resolve("region/r.0.0.mca"), r00)
         RegionCodec.write(dir.resolve("DIM-1/region/r.-1.0.mca"), dim)

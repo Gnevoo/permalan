@@ -83,6 +83,7 @@
     "SameJeiMixin",
     "SameJourneyMapMixin",
     "SamePlansMixin",
+    "SameVoxyMixin",
     "SystemReportMixin",
     "CarpetLeavingMixin",
     "FarHorizonMixin",
