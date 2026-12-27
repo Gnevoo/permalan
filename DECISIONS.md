@@ -222,6 +222,17 @@ is compiled for Java 16; the reasons are in Hopline's DECISIONS.md.
   `PauseScreenDisconnectMixin` has a static handler for those versions.
 - **Forge 1.17 has no client commands**: `/permalan` is read from the chat, as on 1.16.5.
 
+## Minecraft 1.13.2 (2026-12-27)
+
+Only Forge exists for it. The names, and the Mixin Hopline carries, are explained in Hopline's DECISIONS.md;
+`mappings-1.13.2.gradle.kts` and `names-1.13.2.txt` are copies of Hopline's and must stay the same.
+
+- **A text box is no widget in 1.13**, so `compat/legacy/EditBox` wraps it in one, and the screens stay as they are. Tab goes
+  from one box to the next because Hopline does it; buttons cannot be reached with the keyboard, as in the whole game there.
+- **Chunks are written by one slow thread**, as on 1.12.2: a copy of the world waits for it (`finishChunkWrites`), and closing
+  the world first queues the chunks that thread left behind (`ServerLevelMixin`).
+- **The list of worlds is read by the subclass** of the class that looks like the one to change (`LevelStorageSourceMixin`).
+
 ## Minecraft 1.14.4 and 1.15.2 (2026-12-27)
 
 The same screens, on the stand-ins Hopline has for what Minecraft 1.16 brought (its DECISIONS.md explains them).

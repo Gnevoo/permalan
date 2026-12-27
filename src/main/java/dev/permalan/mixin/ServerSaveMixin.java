@@ -13,8 +13,10 @@ public abstract class ServerSaveMixin {
 
     //? if >=1.18 {
     @Inject(method = "saveEverything(ZZZ)Z", at = @At("RETURN"))
-    //?} else
-    /*@Inject(method = "saveAllChunks(ZZZ)Z", at = @At("RETURN")) // the players are saved just before*/
+    //?} else if >=1.14 {
+    /*@Inject(method = "saveAllChunks(ZZZ)Z", at = @At("RETURN")) // the players are saved just before
+    *///?}
+    //? if >=1.14 {
     private void permalan$onSaveEverything(
         boolean suppressLog,
         boolean flush,
@@ -27,4 +29,16 @@ public abstract class ServerSaveMixin {
             PermaLanClient.onServerSaved((MinecraftServer) (Object) this, suppressLog, flush, force);
         }
     }
+    //?} else {
+    /*// The players are saved just before. While a copy is being made nothing is saved, and it says nothing.
+    @Inject(method = "saveAllChunks(Z)V", at = @At("RETURN"))
+    private void permalan$onSaveEverything(boolean suppressLog, org.spongepowered.asm.mixin.injection.callback.CallbackInfo ci) {
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        if (!server.isRunning()) return; // the save of stopServer has its own hook
+        for (net.minecraft.server.level.ServerLevel level : server.getAllLevels()) {
+            if (level.noSave) return;
+        }
+        PermaLanClient.onServerSaved(server, suppressLog, false, false);
+    }
+    *///?}
 }

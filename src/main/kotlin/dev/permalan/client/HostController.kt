@@ -808,7 +808,7 @@ object HostController {
                 resume
             },
             settle = {
-                //? if <1.13
+                //? if <1.14
                 //dev.permalan.compat.finishChunkWrites(server)
                 WorldSettle(
                     lastWrite = { WorldSettle.scan(worldDir) },

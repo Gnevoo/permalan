@@ -33,7 +33,7 @@ public abstract class ProfilePermissionsMixin {
     @Inject(method = "getProfilePermissions", at = @At("HEAD"), cancellable = true)
     private void permalan$worldPermissions(com.mojang.authlib.GameProfile player, CallbackInfoReturnable<Integer> cir) {
         MinecraftServer server = (MinecraftServer) (Object) this;
-        Integer level = HostAccess.commandLevel(server, player.getId(), server.isSingleplayerOwner(player));
+        Integer level = HostAccess.commandLevel(server, player.getId(), /*? if >=1.14 {*/server.isSingleplayerOwner(player)/*?} else {*//*player.getName().equalsIgnoreCase(server.getSingleplayerName())*//*?}*/);
         if (level != null) cir.setReturnValue(level);
     }
     //?}

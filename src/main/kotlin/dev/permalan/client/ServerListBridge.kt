@@ -313,7 +313,10 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
             val data = list.get(i)
             if (isPermaLan(data.ip) && InviteCodec.decode(data.ip)?.cloudId == cloudId) toRemove.add(data)
         }
+        //? if >=1.14 || <1.13 {
         for (data in toRemove) list.remove(data)
+        //?} else
+        /*for (i in list.size() - 1 downTo 0) if (list.get(i) in toRemove) list.remove(i)*/
         if (toRemove.isNotEmpty()) list.save()
         return toRemove.size
     }

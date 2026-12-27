@@ -27,15 +27,19 @@ public abstract class PauseScreenMixin extends Screen {
 public abstract class PauseScreenMixin {
 *///?}
 
+    //? if >=1.14 {
     @Shadow
     @Final
     private boolean showPauseMenu;
+    //?}
 
     @Inject(method = "init()V", at = @At("TAIL"))
     private void permalan$onInit(CallbackInfo ci) {
+        //? if >=1.14 {
         if (!showPauseMenu) {
             return;
         }
+        //?}
         Minecraft mc = Minecraft.getInstance();
         IntegratedServer server = mc.getSingleplayerServer();
         if ((server != null && !PermaLanClient.isPermanentWorld(server)) || !LocalAccess.mayUseMenu()) {
