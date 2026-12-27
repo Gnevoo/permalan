@@ -18,6 +18,14 @@ public abstract class IntegratedServerMixin {
         PermaLanClient.onIntegratedServerCreated((IntegratedServer) (Object) this);
     }
 
+    //? if <1.16 {
+    /*/^* level.dat is read here, long after the server object was created. ^/
+    @Inject(method = "loadLevel", at = @At("RETURN"))
+    private void permalan$onWorldsLoaded(CallbackInfo ci) {
+        PermaLanClient.onWorldsLoaded((IntegratedServer) (Object) this);
+    }
+    *///?}
+
     // 26.2+ funnels every LAN publish (the vanilla screen and the overloads) through (scope, port)
     //? if >=26.2 {
     /*@Inject(method = "publishServer(Lnet/minecraft/server/MinecraftServer$MultiplayerScope;I)Z", at = @At("RETURN"))

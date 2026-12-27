@@ -487,8 +487,8 @@ object PermaLanClient {
         }
     }
 
-    //? if <1.13 {
-    /*/^* The server object of 1.12.2 is created before level.dat is read. ^/
+    //? if <1.16 {
+    /*/^* Before 1.16 the server object is created before level.dat is read. ^/
     @JvmStatic
     fun onWorldsLoaded(server: IntegratedServer) {
         if (isPermanentWorld(server)) dropLevelDatPlayer(server)
@@ -535,8 +535,8 @@ object PermaLanClient {
         try {
             val levelId = server.worldId
             val binding = store.binding(levelId) ?: return
-            //? if >=1.13
-            dropLevelDatPlayer(server) // later on 1.12.2: see onWorldsLoaded
+            //? if >=1.16
+            dropLevelDatPlayer(server) // later before 1.16: see onWorldsLoaded
             val cloudId = binding.cloudId ?: return
             dev.permalan.access.HostAccess.begin(server, cloudId)
             val account = store.account(binding.accountId) ?: return

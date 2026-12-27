@@ -148,7 +148,7 @@ class RegionCodecTest {
         }
     }
 
-    //? if >=1.13 {
+    //? if >=1.15 {
     @Test
     fun `write rejects chunk needing more than 255 sectors`() {
         // 255 sectors hold 4 + 5 + payload bytes max: payload <= 255*4096 - 5 = 1_044_475.
@@ -161,7 +161,16 @@ class RegionCodecTest {
         assertEquals(listOf(maxOk), data.entries)
         assertEquals(emptyList(), data.warnings)
     }
-    //?}
+    //?} else {
+    /*@Test
+    fun `chunks of more than 255 sectors stay in the region file`() {
+        val long = ChunkEntry(1, 1, 2, false, ByteArray(300 * 4096) { it.toByte() })
+        val next = ChunkEntry(2, 1, 2, false, byteArrayOf(1, 2, 3))
+        val data = RegionCodec.read(RegionCodec.write(listOf(long, next)))
+        assertEquals(listOf(long, next), data.entries)
+        assertEquals(emptyList(), data.warnings)
+    }
+    *///?}
 
     @Test
     fun `write path and read path round trip with overwrite`(@TempDir dir: Path) {
