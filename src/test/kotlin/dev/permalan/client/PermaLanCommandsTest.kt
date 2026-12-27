@@ -6,9 +6,11 @@ package dev.permalan.client
 import com.mojang.brigadier.tree.CommandNode
 import net.minecraft.commands.CommandSourceStack
 import net.minecraft.commands.Commands
+import net.minecraft.commands.suggestions.AskServer
 import net.minecraft.commands.suggestions.CustomSuggestion
 import net.minecraft.server.permissions.PermissionProviderCheck
 import kotlin.test.Test
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 
 /** What NeoForge 26.4 demands of client commands: with anything else, no world opens. */
@@ -27,7 +29,8 @@ class PermaLanCommandsTest {
         for (node in nodes) {
             assertTrue(node.requirement === byDefault || node.requirement is PermissionProviderCheck<*>, "${node.name}: ${node.requirement}")
             if (node is ArgumentCommandNode<CommandSourceStack, *>) {
-                node.customSuggestions?.let { CustomSuggestion.castOrThrow(it) }
+                val suggestions = node.customSuggestions ?: continue
+                assertNotEquals(AskServer.TYPE, CustomSuggestion.unwrapOrThrow(suggestions).serializable().type(), node.name)
             }
         }
     }

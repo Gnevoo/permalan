@@ -28,15 +28,11 @@ fun <S> clientRequirement(allowed: () -> Boolean): Predicate<S> =
 @Suppress("UNCHECKED_CAST")
 fun <S> clientSuggestions(names: () -> Iterable<String>): SuggestionProvider<S> =
     //? if neoforge && >=26.4 {
-    /*// NeoForge answers this kind itself, by asking the client command again
-    object : net.minecraft.commands.suggestions.ServerOnlyCustomSuggestion {
-        override fun generate(
-            context: com.mojang.brigadier.context.CommandContext<out net.minecraft.commands.suggestions.SuggestionContext>,
-            builder: com.mojang.brigadier.suggestion.SuggestionsBuilder,
-        ) = suggestMatching(names(), builder)
+    /*// Not the kind that asks the server: NeoForge 26.4.1.5 answers that one with a source its own check rejects
+    object : net.minecraft.commands.suggestions.SerializableCustomSuggestion {
+        override fun type() = net.minecraft.commands.suggestions.SerializableCustomSuggestion.singletonType(this)
 
         override fun generate(
-            server: net.minecraft.server.MinecraftServer,
             context: com.mojang.brigadier.context.CommandContext<out net.minecraft.commands.suggestions.SuggestionContext>,
             builder: com.mojang.brigadier.suggestion.SuggestionsBuilder,
         ) = suggestMatching(names(), builder)
