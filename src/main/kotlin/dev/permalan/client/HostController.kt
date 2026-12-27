@@ -271,6 +271,12 @@ object HostController {
         return true
     }
 
+    /** Starts the P2P side of [cloudId] before its world is open. The cloud is only used from the opening on. */
+    internal fun prepareP2pHost(mc: Minecraft, cloudId: String): HostPreparation =
+        HostPreparation.begin(cloudId, P2pHost(null, cloudId, 0, p2pKeyFile(mc), useUpnp = true))
+
+    private fun p2pKeyFile(mc: Minecraft): Path = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
+
     private fun startP2pHostAsync(
         mc: Minecraft,
         backend: StorageBackend,
@@ -279,8 +285,8 @@ object HostController {
         session: HostSession,
         transports: HostTransports?,
     ) {
-        if (port == null) return
-        val claimed = synchronized(lock) {
+        val preparation = HostPreparation.take(cloudId)
+        val claimed = port != null && synchronized(lock) {
             if (currentSession !== session) {
                 false
             } else {
@@ -288,16 +294,21 @@ object HostController {
                 true
             }
         }
-        if (!claimed) return
         Thread({
+            // Taken but not used below: its host must not stay online.
+            val prepared = preparation?.await()
+            if (port == null || !claimed) {
+                prepared?.stop()
+                return@Thread
+            }
             try {
                 val p2pStartNanos = System.nanoTime()
                 val stillSame = synchronized(lock) { currentSession === session }
                 if (stillSame) {
-                    val keyFile = mc.gameDirectory.toPath().resolve("permalan").resolve("p2p-key")
-                    val p2pHost = P2pHost(dev.permalan.cloud.StorageSignalStore(backend), cloudId, port, keyFile, useUpnp = true)
+                    val signals = dev.permalan.cloud.StorageSignalStore(backend)
+                    val p2pHost = prepared ?: P2pHost(signals, cloudId, port, p2pKeyFile(mc), useUpnp = true)
                     val p2pTransport = try {
-                        p2pHost.start()
+                        if (prepared != null) prepared.open(port, signals) else p2pHost.start()
                     } catch (e: Exception) {
                         PermaLan.LOG.warn("Failed to start P2P host: {}", e.message)
                         null
@@ -317,6 +328,8 @@ object HostController {
                         PermaLan.LOG.info("P2P host ready in {} ms", (System.nanoTime() - p2pStartNanos) / 1_000_000)
                         session.updateTransports(mergeP2pTransport(transports?.current() ?: emptyList(), p2pTransport))
                     }
+                } else {
+                    prepared?.stop()
                 }
             } finally {
                 synchronized(lock) { if (currentSession === session) currentP2pStarting = false }

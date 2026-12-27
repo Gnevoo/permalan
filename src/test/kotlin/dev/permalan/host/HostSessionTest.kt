@@ -6,9 +6,11 @@ import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.LocalFolderBackend
 import dev.permalan.cloud.RemoteFile
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.cloud.Versioned
 import dev.permalan.join.WorldDownloader
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseJson
+import dev.permalan.lease.Transport
 import dev.permalan.sync.Manifest
 import dev.permalan.sync.ManifestJson
 import dev.permalan.sync.PackCache
@@ -593,6 +595,51 @@ class HostSessionTest {
             }
             assertContentEquals(preservedBytes, Files.readAllBytes(packsDir.resolve(preservedPack)))
             assertFalse(Files.exists(packsDir.resolve("99-0.pack")), "unreferenced pack should have been pruned")
+        } finally {
+            session.stop(finalSync = false)
+        }
+    }
+
+    /** Runs [onRead] when the session reads the head manifest: it holds the lease by then, but is not active yet. */
+    private class DuringStartBackend(private val delegate: StorageBackend) : StorageBackend by delegate {
+        @Volatile
+        var onRead: (() -> Unit)? = null
+
+        override fun readSmall(path: String): Versioned? {
+            if (path.contains("/manifests/")) onRead?.also { onRead = null }?.invoke()
+            return delegate.readSmall(path)
+        }
+    }
+
+    @Test
+    fun `a route that is ready while the session starts reaches the lease at once`() {
+        val worldDir = createTinyWorld(tmp.resolve("world"))
+        val cache = tmp.resolve("cache")
+        val backend = DuringStartBackend(LocalFolderBackend(tmp.resolve("cloud")))
+        val first = LinkedBlockingQueue<HostEvent>()
+        val before = newSession(backend, alice, cache, worldDir, first)
+        assertTrue(before.start())
+        assertIs<HostEvent.Uploaded>(awaitNonProgressEvent(first))
+        before.stop(finalSync = false)
+
+        // The world is in the cloud already, so no first upload writes the lease again either.
+        val lan = Transport("lan", "192.168.1.2:25565")
+        val p2p = Transport("p2p", "offer")
+        val session = newSession(backend, alice, cache, worldDir, LinkedBlockingQueue())
+        session.updateTransports(listOf(lan))
+        var updated = false
+        backend.onRead = {
+            assertFalse(session.active)
+            session.updateTransports(listOf(lan, p2p))
+            updated = true
+        }
+        try {
+            assertTrue(session.start())
+            assertTrue(updated)
+            fun published() = LeaseJson.fromJson(backend.readSmall("worlds/$cloudId/lease.json")!!.bytes).transports
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (published() != listOf(lan, p2p) && System.nanoTime() < deadline) Thread.sleep(20)
+            assertEquals(listOf(lan, p2p), published())
         } finally {
             session.stop(finalSync = false)
         }

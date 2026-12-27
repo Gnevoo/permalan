@@ -222,6 +222,20 @@ The same sources again, on Java 8 this time. Mods can be built on the Hopline ja
 On every Forge version up to 1.20.1 the password is asked inside the world, so a wrong one looked like a lost connection:
 the guest was sent back in and asked again without a word. The disconnect screen now stays, with its reason.
 
+## Preparing the P2P host before the world opens (Hopline 1.3.0)
+
+Whoever took over a permanent world started its P2P side (router, public address, relay) only once the world was open, so
+the first routes in the lease lacked P2P and the waiting players had to try again. `JoinFlow.host` now starts it right
+after claiming the world, while it downloads and loads (`HostPreparation`), and `HostController` opens it with the game
+port.
+
+- **Invisible to the others**: the lease still gets its routes only when the world is open and its settings are applied.
+- **No extra cloud requests**: the preparation has no access to the cloud; its signaling starts with the opening.
+- **It ends with the claim.** The thread that keeps the claim drops the preparation when the start is cancelled or fails.
+- If the preparation failed, the host starts the old way.
+- **Routes that change while the session starts** are written to the lease as soon as it has started. They used to wait for
+  the next heartbeat (30 s), which a prepared route hit easily: it is ready before the session is.
+
 ## Minecraft 1.12.2 (1.3.11)
 
 Forge only, with the same cloud format and the same invites. MixinBooter is required, as for Hopline.
