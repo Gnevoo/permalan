@@ -19,9 +19,17 @@ plugins {
 
 stonecutter {
     create(rootProject) {
+        // -Ppermalan.variants=1.20.1,26.2-forge configures only the variants starting with those names (plus the
+        // active one), which is much faster than configuring all of them. CI uses it.
+        val only = providers.gradleProperty("permalan.variants").orNull.orEmpty().split(',').filter { it.isNotBlank() }
+
         // Creates versions/{project}-{loader}, built with build.{loader}.gradle.kts.
         fun match(project: String, vararg loaders: String, version: String = project) {
-            for (loader in loaders) version("$project-$loader", version).buildscript("build.$loader.gradle.kts")
+            for (loader in loaders) {
+                val name = "$project-$loader"
+                if (name != "1.21.1-fabric" && only.isNotEmpty() && only.none { name.startsWith(it) }) continue
+                version(name, version).buildscript("build.$loader.gradle.kts")
+            }
         }
 
         match("1.20.1", "fabric", "forge")

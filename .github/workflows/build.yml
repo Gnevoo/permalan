@@ -1,112 +1,87 @@
-# Builds and tests every Minecraft version and loader on each push and pull request.
+# Builds and tests every Minecraft version and loader, a few of them in each job.
 name: Build
 
 on:
+  # Every branch, so a pull request's own commits are already built. Not tags: their commit was built on its branch.
   push:
+    branches: ["**"]
+    paths-ignore: ["**.md", "docs/**", ".github/FUNDING.yml"]
+  # Only for forks: see the condition of the job
   pull_request:
+    paths-ignore: ["**.md", "docs/**", ".github/FUNDING.yml"]
   workflow_dispatch:
 
+# A new push replaces the build of the previous one
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  # PermaLAN compiles against Hopline from Maven, and Gradle configures every Stonecutter project
-  # in each job, so every job needs Hopline for all 12 versions. Build them once (cached per
-  # Hopline version) and hand them to the matrix as an artifact.
-  hopline:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v5
-
-      - name: Hopline version
-        run: echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
-
-      - uses: actions/cache@v4
-        id: cache
-        with:
-          path: ~/.m2/repository/dev/hopline
-          key: hopline-maven-${{ env.HOPLINE_VERSION }}
-
-      - uses: actions/setup-java@v5
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          distribution: zulu
-          java-version: |
-            17
-            21
-            25
-
-      - uses: gradle/actions/setup-gradle@v5
-        if: steps.cache.outputs.cache-hit != 'true'
-
-      - uses: actions/checkout@v5
-        if: steps.cache.outputs.cache-hit != 'true'
-        with:
-          repository: Gnevoo/hopline
-          ref: v${{ env.HOPLINE_VERSION }}
-          path: hopline
-
-      # The plugin repositories sometimes fail for a moment, so retry before the real build.
-      - name: Download the Gradle plugins
-        if: steps.cache.outputs.cache-hit != 'true'
-        working-directory: hopline
-        run: bash .github/gradle/run.sh help --quiet
-
-      - name: Publish Hopline to Maven Local
-        if: steps.cache.outputs.cache-hit != 'true'
-        working-directory: hopline
-        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.20.1,1.21,26 --stacktrace
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: hopline-maven
-          path: /home/runner/.m2/repository/dev/hopline
-
   build:
-    needs: hopline
+    # A branch of this repository is built by its push: building its pull request too would do everything twice
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
-        project:
-          - 1.20.1-fabric
-          - 1.21.1-fabric
-          - 1.21.1-neoforge
-          - 1.21.11-fabric
-          - 1.21.11-neoforge
-          - 26.1.2-fabric
-          - 26.1.2-neoforge
-          - 26.2-fabric
-          - 26.2-neoforge
-          - 26.3-fabric
-          - 26.3-neoforge
-          - 26.4.1-fabric
-          - 26.4.1-neoforge
-    name: ${{ matrix.project }}
+        # The variants are shared out among these jobs (see .github/gradle/variants.sh)
+        part: [1, 2, 3, 4, 5, 6]
+    name: Part ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v5
-        with:
-          distribution: zulu
-          # Toolchains: 17 for 1.20.1, 21 for 1.20.5-1.21.x, 25 for 26.x (Gradle itself runs on 25)
-          java-version: |
-            17
-            21
-            25
+      - name: Choose the variants
+        run: |
+          variants=$(bash .github/gradle/variants.sh ${{ strategy.job-index }} ${{ strategy.job-total }})
+          echo "$variants" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "VARIANTS=$variants"
+            echo "VARIANTS_NAME=${variants%% *}-to-${variants##* }"
+            # Gradle itself runs on 25. The toolchains (8, 17, 21 and 25) are all installed on the runner.
+            echo "JAVA_HOME=$JAVA_HOME_25_X64"
+          } >> "$GITHUB_ENV"
 
       - uses: gradle/actions/setup-gradle@v5
 
-      - uses: actions/download-artifact@v4
+      # PermaLAN compiles against Hopline from Maven. Each job builds only the Hopline variants it needs, once per Hopline commit.
+      # That commit is its tag or, while that version is being prepared, its release/<version> branch.
+      - name: Hopline commit
+        run: |
+          version=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)
+          refs=$(git ls-remote https://github.com/Gnevoo/hopline "refs/tags/v$version^{}" "refs/tags/v$version" "refs/heads/release/$version")
+          commit=$(sed -n 's/\t.*^{}$//p' <<< "$refs")
+          [ -n "$commit" ] || commit=$(sed -n 's/\trefs\/tags\/.*//p' <<< "$refs")
+          [ -n "$commit" ] || commit=$(sed -n 's/\trefs\/heads\/.*//p' <<< "$refs")
+          if [ -z "$commit" ]; then echo "::error::Hopline $version has no tag and no release branch"; exit 1; fi
+          # 1.21.1-fabric is always configured (it is Stonecutter's active version), so its Hopline is always needed
+          needed=$(printf '%s\n' 1.21.1-fabric $VARIANTS | sort -u | paste -sd' ')
+          { echo "HOPLINE_COMMIT=$commit"; echo "HOPLINE_VARIANTS=$needed"; } >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        id: hopline
         with:
-          name: hopline-maven
-          path: /home/runner/.m2/repository/dev/hopline
+          path: ~/.m2/repository/dev/hopline
+          key: hopline-maven-${{ env.HOPLINE_COMMIT }}-${{ env.VARIANTS_NAME }}
 
-      # The plugin repositories sometimes fail for a moment, so retry before the real build.
-      - name: Download the Gradle plugins
-        run: bash .github/gradle/run.sh help --quiet
+      - uses: actions/checkout@v5
+        if: steps.hopline.outputs.cache-hit != 'true'
+        with:
+          repository: Gnevoo/hopline
+          ref: ${{ env.HOPLINE_COMMIT }}
+          path: hopline
 
+      - name: Publish Hopline to Maven Local
+        if: steps.hopline.outputs.cache-hit != 'true'
+        working-directory: hopline
+        run: bash .github/gradle/run.sh $(printf ':%s:publishToMavenLocal ' $HOPLINE_VARIANTS) "-Phopline.variants=${HOPLINE_VARIANTS// /,}" --stacktrace
+
+      # run.sh tries again after a failed download, never after a failed test. --continue: one broken variant does not hide the others.
       - name: Build and test
-        run: bash .github/gradle/run.sh ":${{ matrix.project }}:build" --stacktrace
+        run: bash .github/gradle/run.sh $(printf ':%s:build ' $VARIANTS) "-Ppermalan.variants=${VARIANTS// /,}" --continue --stacktrace
 
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
         with:
-          name: permalan-${{ matrix.project }}
-          path: versions/${{ matrix.project }}/build/libs/*.jar
+          name: permalan-${{ env.VARIANTS_NAME }}
+          path: versions/*/build/libs/*.jar
