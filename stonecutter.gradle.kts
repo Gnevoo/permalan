@@ -73,6 +73,11 @@ stonecutter parameters {
             replace("override fun renderContents(", "override fun extractContents(")
             replace("override fun renderContent(", "override fun extractContent(")
         }
+        // These two versions have no renderOutline
+        if (current.parsed >= "1.21.9" && current.parsed < "1.21.11") string(true) {
+            replace("guiGraphics.renderOutline(", "dev.permalan.compat.outline(guiGraphics, ")
+            replace(" g.renderOutline(", " dev.permalan.compat.outline(g, ")
+        }
         // Stand-ins for GUI and text classes older versions do not have (dev.hopline.compat.legacy, dev.permalan.compat.legacy)
         // An `if`, not a condition: even when inactive this one would hide the import from the 26.1 rename above
         if (current.parsed < "1.20") string(true) {
@@ -95,6 +100,10 @@ stonecutter parameters {
             replace("Component.literal(", "dev.hopline.compat.legacy.Texts.literal(")
             replace("Component.translatable(", "dev.hopline.compat.legacy.Texts.translatable(")
             replace("Component.empty(", "dev.hopline.compat.legacy.Texts.empty(")
+        }
+        // Forge's network package was in a temporary place in 1.17
+        if (current.parsed >= "1.17" && current.parsed < "1.18") string(true) {
+            replace("net.minecraftforge.network.", "net.minecraftforge.fmllegacy.network.")
         }
         // Minecraft 1.16 runs on Java 8: no java.net.http there
         // An `if` here too: when inactive, the imports above of 1.17 to 1.19 would be renamed the other way

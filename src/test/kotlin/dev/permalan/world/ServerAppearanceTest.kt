@@ -5,7 +5,7 @@ import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
 import net.minecraft.network.chat.TextColor
-//? if >=1.20.5 {
+//? if >=1.20.2 {
 import net.minecraft.network.chat.contents.PlainTextContents
 //?} else if >=1.19 {
 /*import net.minecraft.network.chat.contents.LiteralContents as PlainTextContents

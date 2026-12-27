@@ -1,7 +1,7 @@
 package dev.permalan.mixin;
 
 import dev.permalan.client.ui.CloudIndicator;
-//? if >=1.20.5
+//? if >=1.21
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.gui.Gui;
 //? if >=1.20 {
@@ -26,7 +26,7 @@ public abstract class GuiMixin {
     @Inject(
         //? if >=26.1 {
         /*method = "extractRenderState(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
-        *///?} else if >=1.20.5 {
+        *///?} else if >=1.21 {
         method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
         //?} else if >=1.20 {
         /*method = "render(Lnet/minecraft/client/gui/GuiGraphics;F)V",
@@ -34,7 +34,7 @@ public abstract class GuiMixin {
         /*method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;F)V",*/
         at = @At("TAIL")
     )
-    //? if >=1.20.5 {
+    //? if >=1.21 {
     private void permalan$onRender(GuiGraphics guiGraphics, DeltaTracker deltaTracker, CallbackInfo ci) {
     //?} else if >=1.20 {
     /*private void permalan$onRender(GuiGraphics guiGraphics, float partialTick, CallbackInfo ci) {

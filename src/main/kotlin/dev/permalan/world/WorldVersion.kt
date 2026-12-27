@@ -24,7 +24,7 @@ data class WorldVersion(val data: Int, val name: String) {
         fun running(): WorldVersion = WorldVersion(
             //? if >=1.21.6 {
             /*SharedConstants.getCurrentVersion().dataVersion().version(),
-            *///?} else if >=1.17 {
+            *///?} else if >=1.18 {
             SharedConstants.getCurrentVersion().dataVersion.version,
             //?} else
             /*SharedConstants.getCurrentVersion().worldVersion,*/

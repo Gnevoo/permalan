@@ -6,10 +6,10 @@ import net.minecraft.server.network.ServerConnectionListener;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-/** The connections of a running world; from Minecraft 1.17 on the class has a getter of its own. */
+/** The connections of a running world; from Minecraft 1.18 on the class has a getter of its own. */
 @Mixin(ServerConnectionListener.class)
 public interface ServerConnectionsAccessor {
-    //? if <1.17 {
+    //? if <1.18 {
     /*@Accessor("connections")
     List<Connection> permalan$connections();
     *///?}

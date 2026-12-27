@@ -157,13 +157,15 @@ class ConnectedCloudCard(
     /*override fun onPress(input: net.minecraft.client.input.InputWithModifiers) {
         if (pressAllowed(clickBand)) onClick()
     }
-
-    override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     *///?} else {
     override fun onPress() {
         if (pressAllowed(clickBand)) onClick()
     }
+    //?}
 
+    //? if >=1.21.11 {
+    /*override fun renderContents(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
+    *///?} else {
     override fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) { drawCard(g, mouseX, mouseY) }
     //?}
 
@@ -491,7 +493,7 @@ class ProviderScreen(
         )
     }
 
-    //? if >=1.20.5 {
+    //? if >=1.20.2 {
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
         if (maxScroll <= 0) return super.mouseScrolled(mouseX, mouseY, scrollX, scrollY)
     //?} else {

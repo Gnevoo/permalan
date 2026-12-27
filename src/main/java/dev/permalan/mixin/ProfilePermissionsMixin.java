@@ -21,6 +21,13 @@ public abstract class ProfilePermissionsMixin {
                 net.minecraft.server.permissions.PermissionLevel.byId(level)));
         }
     }
+    *///?} else if >=1.21.9 {
+    /*@Inject(method = "getProfilePermissions", at = @At("HEAD"), cancellable = true)
+    private void permalan$worldPermissions(net.minecraft.server.players.NameAndId player, CallbackInfoReturnable<Integer> cir) {
+        MinecraftServer server = (MinecraftServer) (Object) this;
+        Integer level = HostAccess.commandLevel(server, player.id(), server.isSingleplayerOwner(player));
+        if (level != null) cir.setReturnValue(level);
+    }
     *///?} else {
     @Inject(method = "getProfilePermissions", at = @At("HEAD"), cancellable = true)
     private void permalan$worldPermissions(com.mojang.authlib.GameProfile player, CallbackInfoReturnable<Integer> cir) {

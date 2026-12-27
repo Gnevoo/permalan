@@ -12,6 +12,11 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class PauseScreenDisconnectMixin {
 
     @Inject(method = "disconnectFromWorld", at = @At("HEAD"))
+*///?} else if >=1.21.6 {
+/*@Mixin(PauseScreen.class)
+public abstract class PauseScreenDisconnectMixin {
+
+    @Inject(method = "disconnectFromWorld", at = @At("HEAD"))
 *///?} else if <1.19.4 {
 /*// The button's code has no name of its own here: it is told by the level it leaves.
 @Mixin(net.minecraft.client.multiplayer.ClientLevel.class)
@@ -24,7 +29,7 @@ public abstract class PauseScreenDisconnectMixin {
 
     @Inject(method = "onDisconnect()V", at = @At("HEAD"))
 //?}
-    private void permalan$onDisconnect(CallbackInfo ci) {
+    private /*? if >=1.21.6 && <1.21.9 {*//*static *//*?}*/void permalan$onDisconnect(CallbackInfo ci) {
         //? if <1.19.4
         /*if (!(net.minecraft.client.Minecraft.getInstance().screen instanceof PauseScreen)) return;*/
         ActiveJoin.clear();

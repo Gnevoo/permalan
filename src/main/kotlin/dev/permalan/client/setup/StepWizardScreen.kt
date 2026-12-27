@@ -116,7 +116,7 @@ abstract class StepWizardScreen(
     private fun innerTop(): Int = panelTop() + 1 + PANEL_PADDING
     private fun innerBottom(): Int = panelBottom() - 1 - PANEL_PADDING
 
-    //? if >=1.20.5 {
+    //? if >=1.20.2 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
     //?} else {
