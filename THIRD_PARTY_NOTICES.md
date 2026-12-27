@@ -1,6 +1,6 @@
 # Third-party notices
 
-PermaLAN is MIT-licensed (see LICENSE). Parts of it follow, or were written from, the work below.
+PermaLAN is licensed under the GNU LGPL, version 3 (see LICENSE and licenses/GPL-3.0.txt). Parts of it follow, or were written from, the work below.
 
 ## iroh / iroh-relay — n0, inc.
 
@@ -54,3 +54,33 @@ under CC0 1.0 (or, at your option, Apache-2.0 or Apache-2.0 with LLVM exceptions
 The relay-backed design (start over a relay, move to a direct path when hole punching works, show
 direct/relay and latency) was inspired by P2PC, https://github.com/Tyuanfang/P2PClient (MIT). No
 P2PC code is included.
+
+## PermaLAN up to 1.3.11, and the Forge 1.20.1 port — Gnevoo and Caracol-turbo
+
+PermaLAN was released under the MIT License up to version 1.3.11, and those versions stay under it. The
+Forge 1.20.1 port (`src/main/java/dev/permalan/forge/` and related changes) was contributed by Caracol-turbo
+under that license, whose notice is kept here:
+
+```
+MIT License
+
+Copyright (c) 2026 Gnevoo
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
