@@ -96,8 +96,8 @@ La [wiki](https://github.com/Gnevoo/permalan/wiki) explica a fondo cómo funcion
 
 ## Requisitos
 
-- **Minecraft Java Edition** 1.12.2 (Forge), 1.14.4 o 1.15.2 (Fabric), 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4 o 1.20.1 (Fabric, Forge), 1.20.4 (Fabric), 1.20.6, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 o 26.4.1
-- **Fabric** (Fabric API, Fabric Language Kotlin y Hopline, Fabric Loader 0.16 o superior), **NeoForge** (con Kotlin for Forge y Hopline) o **Forge** (Hopline; en la 1.20.1 también Kotlin for Forge 4.13 o posterior; en la 1.12.2 también [MixinBooter](https://modrinth.com/mod/mixinbooter) 10.7 o posterior)
+- **Minecraft Java Edition** 1.12.2 (Forge), 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4 o 1.20.1 (Fabric, Forge), 1.20.4 (Fabric), 1.20.6, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 o 26.4.1
+- **Fabric** (Fabric API, Fabric Language Kotlin y Hopline, Fabric Loader 0.16 o superior), **NeoForge** (con Kotlin for Forge y Hopline) o **Forge** (Hopline; en la 1.20.1 también Kotlin for Forge 4.13 o posterior; en la 1.14.4 también [MixinBootstrap](https://modrinth.com/mod/mixinbootstrap); en la 1.12.2 también [MixinBooter](https://modrinth.com/mod/mixinbooter) 10.7 o posterior)
 - **Java 8** de 1.12.2 a 1.16.5, **Java 16** para 1.17.1, **Java 17** de 1.18.2 a 1.20.4, **Java 21** para 1.20.6 y 1.21.x, **Java 25** para 26.x (normalmente lo trae el launcher)
 - Hopline 1.3.0 o posterior
 - Todos los jugadores necesitan el mod y la misma versión de Minecraft: un mundo solo se abre con la versión con la que se guardó
