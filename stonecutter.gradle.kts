@@ -115,7 +115,9 @@ stonecutter parameters {
             replace("import net.minecraft.client.gui.narration.", "import dev.permalan.compat.legacy.")
             replace("net.minecraftforge.network.", "net.minecraftforge.fml.network.")
             // Java mixins only; Kotlin screens get addRenderableWidget from HoplineScreen and PlainScreen
-            replace("addRenderableWidget(\n            Button", "addButton(\n            Button")
+            // On 1.14 they do not extend Screen: Forge would load it too early (see Hopline's DECISIONS.md)
+            val outside = current.parsed >= "1.13" && current.parsed < "1.15"
+            replace("this.addRenderableWidget(", if (outside) "dev.hopline.compat.legacy.ScreenButtons.add(this, " else "this.addButton(")
         }
         // Before 1.16 screens draw without a PoseStack and take plain strings: Hopline's stand-ins (Before116.kt there)
         // An `if`, not a condition: when inactive these would be applied the other way round

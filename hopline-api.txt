@@ -168,3 +168,4 @@ dev.hopline.compat.legacy.GuiGraphics
 dev.hopline.compat.legacy.Button
 dev.hopline.compat.legacy.Tooltip
 dev.hopline.compat.legacy.Texts
+dev.hopline.compat.legacy.LevelResource

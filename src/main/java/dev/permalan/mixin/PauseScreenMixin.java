@@ -2,11 +2,8 @@ package dev.permalan.mixin;
 
 import dev.permalan.access.LocalAccess;
 import dev.permalan.client.PermaLanClient;
+import dev.permalan.client.ui.MenuButtons;
 import net.minecraft.client.Minecraft;
-//? if >=1.19.4 {
-import net.minecraft.client.gui.components.Button;
-//?} else
-/*import dev.hopline.compat.legacy.Button;*/
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.server.IntegratedServer;
@@ -19,15 +16,19 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(PauseScreen.class)
+//? if >=1.15 {
 public abstract class PauseScreenMixin extends Screen {
+    protected PauseScreenMixin(Component title) {
+        super(title);
+    }
+//?} else {
+/*// Forge 1.14 loads whatever a mixin extends, too early for the mixins of Screen: this one does not extend it.
+public abstract class PauseScreenMixin {
+*///?}
 
     @Shadow
     @Final
     private boolean showPauseMenu;
-
-    protected PauseScreenMixin(Component title) {
-        super(title);
-    }
 
     @Inject(method = "init()V", at = @At("TAIL"))
     private void permalan$onInit(CallbackInfo ci) {
@@ -39,10 +40,6 @@ public abstract class PauseScreenMixin extends Screen {
         if ((server != null && !PermaLanClient.isPermanentWorld(server)) || !LocalAccess.mayUseMenu()) {
             return;
         }
-        addRenderableWidget(
-            Button.builder(Component.translatable("permalan.status.button"), btn ->
-                PermaLanClient.openMenu(this)
-            ).bounds(5, 5, 80, 20).build()
-        );
+        this.addRenderableWidget(MenuButtons.status((Screen) (Object) this));
     }
 }

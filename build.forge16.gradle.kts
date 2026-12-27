@@ -5,20 +5,22 @@ plugins {
     id("me.modmuss50.mod-publish-plugin")
 }
 
-// Forge 1.16.5: ModDevGradle starts at 1.17 and Architectury Loom cannot share a build with Fabric
+// Forge 1.14.4 to 1.16.5: ModDevGradle starts at 1.17 and Architectury Loom cannot share a build with Fabric
 // Loom, so this project generates the sources and hands them to the separate build in forge-1.16.
 version = sc.properties["mod.version"]
+val minecraft = sc.current.version
 
 fun nested(name: String, vararg nestedTasks: String) = tasks.register<GradleBuild>(name) {
     // Both: the nested build reads the generated main and test sources from disk.
     dependsOn("stonecutterGenerate", "stonecutterGenerateTest")
     setDir(rootProject.file("forge-1.16"))
-    buildName = "forge-1.16-$name" // two builds of one folder need different names
+    buildName = "forge-$minecraft-$name" // two builds of one folder need different names
     setTasks(nestedTasks.toList())
     startParameter.projectProperties = mapOf(
         "permalan.sources" to layout.buildDirectory.dir("generated/stonecutter").get().asFile.path,
         "permalan.build" to layout.buildDirectory.dir("forge").get().asFile.path,
         "permalan.mod_version" to sc.properties["mod.version"].toString(),
+        "permalan.minecraft" to minecraft,
         "permalan.forge" to sc.properties["deps.forge"].toString(),
         "permalan.res.mod_id" to sc.properties["mod.id"].toString(),
         "permalan.res.mod_name" to sc.properties["mod.name"].toString(),
@@ -50,7 +52,7 @@ tasks {
 
     val copyJar = register<Copy>("copyJar") {
         dependsOn(forgeJar)
-        from(layout.buildDirectory.file("forge/libs/permalan-forge-1.16.5-${sc.properties["mod.version"]}.jar"))
+        from(layout.buildDirectory.file("forge/libs/permalan-forge-$minecraft-${sc.properties["mod.version"]}.jar"))
         into(layout.buildDirectory.dir("libs"))
     }
     assemble { dependsOn(copyJar) }
@@ -67,9 +69,9 @@ tasks {
 
 // Publishing to Modrinth and CurseForge: `./gradlew publishMods` (tokens come from the environment).
 publishMods {
-    file = layout.file(tasks.named<Copy>("copyJar").map { it.outputs.files.singleFile.resolve("permalan-forge-1.16.5-${sc.properties["mod.version"]}.jar") })
-    displayName = "PermaLAN ${sc.properties["mod.version"]} (Forge 1.16.5)"
-    version = "${sc.properties["mod.version"]}+1.16.5-forge"
+    file = layout.file(tasks.named<Copy>("copyJar").map { it.outputs.files.singleFile.resolve("permalan-forge-$minecraft-${sc.properties["mod.version"]}.jar") })
+    displayName = "PermaLAN ${sc.properties["mod.version"]} (Forge $minecraft)"
+    version = "${sc.properties["mod.version"]}+$minecraft-forge"
     changelog = providers.environmentVariable("CHANGELOG").orElse("See https://github.com/Gnevoo/permalan/releases")
     type = STABLE
     modLoaders.add("forge")

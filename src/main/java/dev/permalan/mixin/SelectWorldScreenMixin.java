@@ -2,10 +2,8 @@ package dev.permalan.mixin;
 
 import dev.permalan.client.Backups;
 import dev.permalan.client.BackupsButtonLayout;
-//? if >=1.19.4 {
-import net.minecraft.client.gui.components.Button;
-//?} else
-/*import dev.hopline.compat.legacy.Button;*/
+import dev.permalan.client.ui.MenuButtons;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
@@ -19,26 +17,27 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 /** Singleplayer: a "PermaLAN backups" button (top right) when there are backups to manage. */
 @Mixin(SelectWorldScreen.class)
+//? if >=1.15 {
 public abstract class SelectWorldScreenMixin extends Screen {
+    protected SelectWorldScreenMixin(Component title) {
+        super(title);
+    }
+//?} else {
+/*// Forge 1.14 loads whatever a mixin extends, too early for the mixins of Screen: this one does not extend it.
+public abstract class SelectWorldScreenMixin {
+*///?}
+
     @Shadow
     protected EditBox searchBox;
 
     @Unique
-    private Button permalan$backups;
-
-    protected SelectWorldScreenMixin(Component title) {
-        super(title);
-    }
+    private AbstractWidget permalan$backups;
 
     @Inject(method = "init", at = @At("TAIL"))
     private void permalan$backupsButton(CallbackInfo ci) {
         permalan$backups = null;
         if (!Backups.any()) return;
-        BackupsButtonLayout.Box box = permalan$place();
-        permalan$backups = addRenderableWidget(
-            Button.builder(Component.translatable("permalan.backups.open"), b -> Backups.open(this))
-                .bounds(box.getX(), box.getY(), box.getWidth(), box.getHeight()).build()
-        );
+        permalan$backups = this.addRenderableWidget(MenuButtons.backups((Screen) (Object) this, permalan$place()));
     }
 
     //? if >=1.21.9 {
@@ -56,7 +55,12 @@ public abstract class SelectWorldScreenMixin extends Screen {
     private BackupsButtonLayout.Box permalan$place() {
         //? if >=1.19.4 {
         return BackupsButtonLayout.place(this.width, this.font.width(this.title), searchBox.getX() + searchBox.getWidth(), searchBox.getY());
-        //?} else
-        /*return BackupsButtonLayout.place(this.width, this.font.width(this.title/^? if <1.16 {^//^.getColoredString()^//^?}^/), searchBox.x + searchBox.getWidth(), searchBox.y);*/
+        //?} else if >=1.15 {
+        /*return BackupsButtonLayout.place(this.width, this.font.width(this.title/^? if <1.16 {^//^.getColoredString()^//^?}^/), searchBox.x + searchBox.getWidth(), searchBox.y);
+        *///?} else {
+        /*Screen screen = (Screen) (Object) this;
+        int title = net.minecraft.client.Minecraft.getInstance().font.width(screen.getTitle().getColoredString());
+        return BackupsButtonLayout.place(screen.width, title, searchBox.x + searchBox.getWidth(), searchBox.y);
+        *///?}
     }
 }

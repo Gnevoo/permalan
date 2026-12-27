@@ -57,9 +57,15 @@ public abstract class PlayerListMixin {
     // MixinExtras' redirect wrapper, which crashed on Fabric Loader 0.19.3 in large packs (Limodded).
     //? if forge {
     /*// Forge 1.20.1 does not bundle MixinExtras: redirect the call with core Mixin instead.
+    //? if >=1.16 {
     @Redirect(method = "load", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/world/level/storage/WorldData;getLoadedPlayerTag()Lnet/minecraft/nbt/CompoundTag;"))
     private CompoundTag permalan$ignoreLevelDatPlayer(WorldData data) {
+    //?} else {
+    /^@Redirect(method = "load", at = @At(value = "INVOKE",
+        target = "Lnet/minecraft/world/level/storage/LevelData;getLoadedPlayerTag()Lnet/minecraft/nbt/CompoundTag;"))
+    private CompoundTag permalan$ignoreLevelDatPlayer(net.minecraft.world.level.storage.LevelData data) {
+    ^///?}
         CompoundTag original = data.getLoadedPlayerTag();
         if (permalan$isPermanent()) return null;
         return original;
