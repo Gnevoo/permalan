@@ -5,7 +5,7 @@
 #   tag             an existing annotated tag, e.g. v1.3.1 (its message becomes the changelog)
 #   publish_stores  upload every jar to Modrinth and CurseForge (needs MODRINTH_TOKEN / CURSEFORGE_TOKEN)
 #   github_release  create the GitHub release with all jars
-# With both switches off it only builds the jars and keeps them as a workflow artifact.
+# With both switches off it builds, does a dry run of the upload and keeps the jars as a workflow artifact.
 name: Release
 
 on:
@@ -77,28 +77,29 @@ jobs:
           ref: v${{ env.HOPLINE_VERSION }}
           path: hopline
 
-      # The plugin repositories sometimes fail for a moment, so retry before the real build.
-      - name: Download the Gradle plugins (Hopline)
-        working-directory: hopline
-        run: bash .github/gradle/run.sh help --quiet
-
+      # A failed download is tried again. The uploads below never are.
       - name: Publish Hopline to Maven Local
         working-directory: hopline
-        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.12.2,1.13.2,1.14.4,1.15.2,1.16.5,1.17,1.18.2,1.19,1.20,1.21,26 --stacktrace
+        run: bash .github/gradle/all.sh hopline publishToMavenLocal
 
-      # The plugin repositories sometimes fail for a moment, so retry before the real build.
-      - name: Download the Gradle plugins
-        run: bash .github/gradle/run.sh help --quiet
+      - name: Build and test all versions
+        run: bash .github/gradle/all.sh permalan "build buildAndCollect"
 
-      - name: Build all versions
-        run: bash .github/gradle/run.sh build buildAndCollect --stacktrace
+      - name: Check there is one jar for each version
+        run: |
+          expected=$(bash .github/gradle/variants.sh 0 1 | wc -w)
+          if [ "$(ls build/libs/*/*.jar | wc -l)" -ne "$expected" ]; then ls build/libs/*; echo "::error::Expected $expected jars"; exit 1; fi
+
+      - name: Dry run of the upload
+        if: ${{ !inputs.publish_stores }}
+        run: ONCE=1 bash .github/gradle/all.sh permalan publishMods
 
       - name: Publish to Modrinth and CurseForge
         if: inputs.publish_stores
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-        run: ./gradlew publishMods --stacktrace
+        run: ONCE=1 bash .github/gradle/all.sh permalan publishMods
 
       - name: GitHub release
         if: inputs.github_release

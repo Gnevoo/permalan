@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Runs one task of several variants, configuring only those.
-# Usage, from the folder of the mod: bash .github/gradle/build.sh <mod id> <task> <variants...>
+# Runs tasks of several variants, configuring only those.
+# Usage, from the folder of the mod: bash .github/gradle/build.sh <mod id> "<tasks>" <variants...>
+# With ONCE=1, for tasks that upload something, nothing is tried again and the first failure ends it.
 set -uo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 mod="$1"
-task="$2"
+tasks="$2"
 shift 2
 
 # Forge 1.13.2 to 1.16.5 go on their own, afterwards: their nested build has another Loom, and two Looms working at
@@ -23,6 +24,15 @@ done
 status=0
 for group in "${together[*]}" "${alone[*]}"; do
   if [ -z "$group" ]; then continue; fi
-  bash "$here/run.sh" $(printf ":%s:$task " $group) "-P$mod.variants=${group// /,}" --continue --stacktrace || status=$?
+  names=()
+  for variant in $group; do
+    for task in $tasks; do names+=(":$variant:$task"); done
+  done
+  only="-P$mod.variants=${group// /,}"
+  if [ -n "${ONCE:-}" ]; then
+    bash gradlew "${names[@]}" "$only" --stacktrace || exit $?
+  else
+    bash "$here/run.sh" "${names[@]}" "$only" --continue --stacktrace || status=$?
+  fi
 done
 exit "$status"
