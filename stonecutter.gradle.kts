@@ -118,7 +118,8 @@ stonecutter parameters {
             replace("addRenderableWidget(\n            Button", "addButton(\n            Button")
         }
         // Before 1.16 screens draw without a PoseStack and take plain strings: Hopline's stand-ins (Before116.kt there)
-        string(current.parsed < "1.16") {
+        // An `if`, not a condition: when inactive these would be applied the other way round
+        if (current.parsed >= "1.13" && current.parsed < "1.16") string(true) {
             for (name in listOf("access", "backup", "client", "client.setup", "client.ui", "compat", "compat.legacy", "join", "mods", "world")) replace("package dev.permalan.$name\n", "package dev.permalan.$name\n\nimport dev.hopline.compat.legacy.*\n")
             for (name in listOf(
                 "client.gui.components.MultiLineLabel", "util.FormattedCharSequence",

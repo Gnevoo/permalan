@@ -124,7 +124,14 @@ fun MinecraftServer.openConnections(): List<net.minecraft.network.Connection>? =
     //?} else
     /*connection?.let { (it as dev.permalan.mixin.ServerConnectionsAccessor).`permalan$connections`() }*/
 
-/** The name of the folder of the world that is running. */
+/** Where the world that is running keeps its files. */
+val MinecraftServer.worldFolder: java.nio.file.Path
+    //? if >=1.16 {
+    get() = (this as dev.permalan.mixin.MinecraftServerAccessor).storageSource.getLevelPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+    //?} else
+    /*get() = getWorldPath(dev.hopline.compat.legacy.LevelResource.ROOT)*/
+
+/** The name of that folder. */
 val MinecraftServer.worldId: String
     get() =
         //? if >=1.16 {

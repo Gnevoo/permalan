@@ -3,6 +3,7 @@ package dev.permalan.world
 import dev.hopline.compat.nameOrNull
 import dev.hopline.compat.setCommandsForEveryone
 import dev.permalan.compat.pvpAllowed
+import dev.permalan.compat.worldFolder
 import dev.permalan.compat.worldId
 import dev.permalan.compat.setServerIcon
 import dev.permalan.PermaLan
@@ -25,7 +26,6 @@ import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
 import net.minecraft.world.Difficulty
 import net.minecraft.world.level.GameType
-import net.minecraft.world.level.storage.LevelResource
 
 object WorldSettingsApplier {
     /**
@@ -34,7 +34,7 @@ object WorldSettingsApplier {
      * A world Hopline shared before also keeps the choices made there. Server thread.
      */
     fun rulesOf(server: IntegratedServer): WorldSettings {
-        val worldDir = server.getWorldPath(LevelResource.ROOT)
+        val worldDir = server.worldFolder
         return HoplineWorldFiles.settings(
             worldDir,
             WorldSettings(

@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.worldFolder
 import dev.hopline.client.status.StatusPlayer
 import dev.hopline.client.status.StatusPlayers
 import dev.hopline.compat.playerListOrNull
@@ -49,7 +50,6 @@ import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.HoverEvent
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.world.level.storage.LevelResource
 import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.Locale
@@ -189,7 +189,7 @@ object HostController {
         val mc = Minecraft.getInstance()
         val backend = Backends.forWorld(account, cloudId)
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
-        val worldDir = server.getWorldPath(LevelResource.ROOT)
+        val worldDir = server.worldFolder
         val self = Holder(mc.user.profileId.toString(), mc.user.name)
         val mcVersion = mcVersionName()
         val modsHash = PermaLan.modsHash()

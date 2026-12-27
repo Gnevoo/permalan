@@ -99,7 +99,7 @@ class WorldSettingsScreen(
     private var updateListener: HookRegistration? = null
 
     override fun init() {
-        //? if <1.16
+        //? if >=1.13 && <1.16
         /*dev.permalan.compat.onFilesDropped(::onFilesDrop)*/
         // Rebuild when the background update check finishes or a version is ignored.
         if (updateListener == null) {
@@ -307,7 +307,7 @@ class WorldSettingsScreen(
     }
 
     override fun removed() {
-        //? if <1.16
+        //? if >=1.13 && <1.16
         /*dev.permalan.compat.onFilesDropped(null)*/
         previewFavicon?.let {
             try {
@@ -951,7 +951,7 @@ class WorldSettingsScreen(
         //? if >=26.3 {
         /*// 26.3 dropped tinyfd; SDL3's own dialog replaces it. Dropping an image onto the window also works.
         openSdlIconDialog()
-        *///?} else if <1.15 {
+        *///?} else if >=1.13 && <1.15 {
         /*// Minecraft 1.14 ships no library for the system's dialogs.
         updateStatus(Component.translatable("permalan.settings.appearance.drop_hint"), COLOR_INFO)
         *///?} else {
@@ -1004,7 +1004,7 @@ class WorldSettingsScreen(
     *///?}
 
     /** An image dropped onto the window becomes the server-list icon. */
-    /*? if >=1.16 {*/override/*?} else {*//*private*//*?}*/ fun onFilesDrop(paths: List<Path>) {
+    /*? if >=1.16 || <1.13 {*/override/*?} else {*//*private*//*?}*/ fun onFilesDrop(paths: List<Path>) {
         val path = paths.firstOrNull() ?: return
         if (!editable || saving || iconBusy || backend == null || cloudId == null) return
         runIconJob { path }

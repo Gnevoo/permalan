@@ -1,5 +1,6 @@
 package dev.permalan.client
 
+import dev.permalan.compat.worldFolder
 import dev.permalan.compat.worldId
 import dev.hopline.client.ui.HoplineConfirmScreen
 import dev.hopline.compat.publishLan
@@ -21,7 +22,6 @@ import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
-import net.minecraft.world.level.storage.LevelResource
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 
@@ -436,14 +436,14 @@ object PermaLanClient {
      */
     private fun dropLevelDatPlayer(server: IntegratedServer) {
         try {
-            //? if >=1.16
+            //? if >=1.16 || <1.13
             val data = server.worldData
             //? if >=26.1 {
             /*if (data is net.minecraft.world.level.storage.PrimaryLevelData && data.singlePlayerUUID != null) {
                 (data as dev.permalan.mixin.PrimaryLevelDataAccessor).`permalan$setSinglePlayerUUID`(null)
                 PermaLan.LOG.info("Ignoring the last host remembered in level.dat of a permanent world")
             }
-            *///?} else if >=1.16 {
+            *///?} else if >=1.16 || <1.13 {
             if (data is net.minecraft.world.level.storage.PrimaryLevelData && data.loadedPlayerTag != null) {
                 (data as dev.permalan.mixin.PrimaryLevelDataAccessor).`permalan$setLoadedPlayerTag`(null)
                 PermaLan.LOG.info("Ignoring the host player stored in level.dat of a permanent world")
@@ -515,7 +515,7 @@ object PermaLanClient {
             val registry = dev.hopline.players.IdentityRegistry(players)
             dev.hopline.players.HoplineIdentity.activate(levelId, registry)
             identitiesOf = java.lang.ref.WeakReference(server)
-            val worldDir = server.getWorldPath(LevelResource.ROOT)
+            val worldDir = server.worldFolder
             Thread({
                 try {
                     dev.permalan.world.HoplineWorldFiles.toCloud(worldDir, players)
