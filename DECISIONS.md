@@ -13,6 +13,20 @@ PermaLAN-specific points:
 - **Loom stays on 1.19:** 1.20 changes mixin remapping and needs in-game testing first.
 - **Kotlin:** unchanged (user decision).
 
+## World rules and players that stay coherent
+
+- **First settings.** A world with no `settings.json` in its cloud gets one made from the rules it is played with
+  (difficulty, default game mode, PvP) and from what the host chose in Hopline (`WorldSettingsStore.readOrCreate`,
+  `WorldSettingsApplier.rulesOf`). The defaults used to turn a hard or creative world into normal and survival.
+- **Sent away is not disconnected.** A guest who is kicked, not on the whitelist, banned or replaced by another
+  login stays on Minecraft's screen with the reason (`LeaveReason`). They used to rejoin by themselves. A reason in
+  plain text also counts, because the game's own reasons for a lost connection are always translated.
+- **Players move with the world.** `HoplineWorldFiles` copies identities, skins and join settings from
+  `<world>/hopline/` to the cloud when a world becomes permanent, and back when it stops being permanent. Passwords
+  are tied to the world's id: they are left out on the way up (each player sets one again) and kept on the way back,
+  where the cloud id becomes Hopline's room id.
+- **Upload interval.** It applies at once, also for a new host, whose cached settings were from before.
+
 ## Google Drive (one click), 1.3.0
 
 **What it is.** A `gdrive` backend that talks to the Drive v3 REST API directly with the `drive.file`

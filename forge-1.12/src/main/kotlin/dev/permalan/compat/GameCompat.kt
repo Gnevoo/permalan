@@ -22,6 +22,8 @@ import java.util.Base64
 
 fun translationKey(text: Component): String? = (text as? TextComponentTranslation)?.key
 
+fun pvpAllowed(server: IntegratedServer): Boolean = server.isPVPEnabled
+
 fun PlayerList.broadcast(text: Component) = sendMessage(text)
 
 val ServerPlayer.remote: java.net.SocketAddress? get() = connection.netManager.remoteAddress

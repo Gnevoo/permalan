@@ -82,6 +82,8 @@ data class StatusSnapshot(
 
 object HostController {
     private const val LEASE_LOST_KICK_DELAY_MILLIS = 3_000L
+    /** Long enough for the first time, when the players of a world shared with Hopline go up to the cloud. */
+    private const val PLAYERS_WAIT_MILLIS = 20_000L
     private const val CLOSING_PUBLISH_WAIT_MILLIS = 3_000L
     private const val KOFI_URL = "https://ko-fi.com/lxgnzlz05"
     private val lock = Any()
@@ -207,7 +209,7 @@ object HostController {
             prepareStaging = { staging, freshSave -> prepareStaging(server, worldDir, liveCopy, staging, freshSave) },
             events = { event -> handleEvent(event, firstUpload, consecutiveErrors, levelId, worldName) },
             modList = PermaLan.worldModList(),
-            uploadIntervalMillis = uploadIntervalMillis(mc, cloudId),
+            uploadIntervalMillis = uploadIntervalMillis(dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId)),
         )
         return HostStart(account, mc, backend, worldName, firstUpload, consecutiveErrors, session)
     }
@@ -345,7 +347,11 @@ object HostController {
                 // non-premium account is dropped at login (offline-mode worlds).
                 val settingsNanos = System.nanoTime()
                 val settings = try {
-                    val (fresh, _) = dev.permalan.world.WorldSettingsStore.read(backend, cloudId)
+                    val fresh = dev.permalan.world.WorldSettingsStore.readOrCreate(backend, cloudId) {
+                        var rules = dev.permalan.world.WorldSettings()
+                        server.submit { rules = dev.permalan.world.WorldSettingsApplier.rulesOf(server) }.join()
+                        rules
+                    }
                     dev.permalan.world.WorldSettingsStore.writeCache(mc.gameDirectory.toPath(), cloudId, fresh)
                     fresh
                 } catch (e: Exception) {
@@ -353,7 +359,7 @@ object HostController {
                     dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId)
                 }
                 // The whitelist needs each player's UUID in this world, which the registry knows.
-                dev.hopline.players.HoplineIdentity.activeRegistry()?.awaitLoaded(5_000L)
+                dev.hopline.players.HoplineIdentity.activeRegistry()?.awaitLoaded(PLAYERS_WAIT_MILLIS)
                 try {
                     server.submit { dev.permalan.world.WorldSettingsApplier.apply(server, settings) }.join()
                 } catch (e: Exception) {
@@ -488,17 +494,18 @@ object HostController {
     }
 
     /** The world setting (5/10/15 min), unless [dev.permalan.DevFlags.UPLOAD_INTERVAL_SECONDS] forces another. */
-    private fun uploadIntervalMillis(mc: Minecraft, cloudId: String): Long {
+    private fun uploadIntervalMillis(settings: dev.permalan.world.WorldSettings): Long {
         dev.permalan.DevFlags.uploadIntervalMillis()?.let {
             PermaLan.LOG.warn("Upload interval forced to {} s by -D{}", it / 1000, dev.permalan.DevFlags.UPLOAD_INTERVAL_SECONDS)
             return it
         }
-        val minutes = try {
-            dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId).uploadIntervalMinutes
-        } catch (e: Exception) {
-            5
-        }
-        return minutes.coerceIn(1, 60) * 60_000L
+        return settings.uploadIntervalMinutes.coerceIn(1, 60) * 60_000L
+    }
+
+    /** [settings] now rule the world open on [server]: the upload interval is this session's, not the server's. */
+    fun onSettingsApplied(server: IntegratedServer, settings: dev.permalan.world.WorldSettings) {
+        val session = synchronized(lock) { if (currentServer === server) currentSession else null } ?: return
+        session.uploadIntervalMillis = uploadIntervalMillis(settings)
     }
 
     fun settingsContext(): SettingsContext = synchronized(lock) {

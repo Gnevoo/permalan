@@ -2,6 +2,7 @@ package dev.permalan.world
 
 import dev.hopline.compat.nameOrNull
 import dev.hopline.compat.setCommandsForEveryone
+import dev.permalan.compat.pvpAllowed
 import dev.permalan.compat.setServerIcon
 import dev.permalan.PermaLan
 import dev.hopline.compat.PlayerKey
@@ -23,6 +24,7 @@ import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
 import net.minecraft.world.Difficulty
 import net.minecraft.world.level.GameType
+import net.minecraft.world.level.storage.LevelResource
 import java.lang.ref.WeakReference
 
 object WorldSettingsApplier {
@@ -33,6 +35,23 @@ object WorldSettingsApplier {
     /** Whether the settings applied to [server] have "Commands for everyone" on. Cheap: asked on every permission check. */
     @JvmStatic
     fun commandsForEveryone(server: IntegratedServer): Boolean = commandsForEveryoneOn?.get() === server
+
+    /**
+     * The settings a world gets the first time it is hosted: the rules it is played with now, instead of
+     * the defaults. Without this, a hard or creative world turned normal and survival on becoming permanent.
+     * A world Hopline shared before also keeps the choices made there. Server thread.
+     */
+    fun rulesOf(server: IntegratedServer): WorldSettings {
+        val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+        return HoplineWorldFiles.settings(
+            worldDir,
+            WorldSettings(
+                difficulty = (server.worldData.difficulty as Enum<*>).name,
+                defaultGameMode = (server.defaultGameType as Enum<*>).name,
+                pvp = pvpAllowed(server),
+            ),
+        )
+    }
 
     /**
      * Applies [s] to [server] on the server thread.
@@ -114,6 +133,7 @@ object WorldSettingsApplier {
         }
 
         applyAppearance(server, settings)
+        HostController.onSettingsApplied(server, settings)
 
         return unresolved
     }
