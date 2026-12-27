@@ -1,10 +1,13 @@
 package dev.permalan.forge;
 
 import dev.hopline.compat.legacy.GuiGraphics;
+import dev.hopline.mc.BrigadierCommand;
 import dev.permalan.PermaLan;
+import dev.permalan.access.LinkCommand;
 import dev.permalan.client.ui.CloudIndicator;
 import dev.permalan.mixin.NetworkSystemAccessor;
 import dev.permalan.mods.InstalledMod;
+import kotlin.Unit;
 import net.minecraft.network.NetworkSystem;
 import net.minecraftforge.client.ClientCommandHandler;
 import net.minecraftforge.client.event.RenderGameOverlayEvent;
@@ -13,6 +16,7 @@ import net.minecraftforge.fml.common.Loader;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.common.ModContainer;
 import net.minecraftforge.fml.common.event.FMLPreInitializationEvent;
+import net.minecraftforge.fml.common.event.FMLServerStartingEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 
 import java.util.Arrays;
@@ -59,6 +63,14 @@ public class PermaLanForge {
         PermaLanForgeNet.register();
         MinecraftForge.EVENT_BUS.register(this);
         ClientCommandHandler.instance.registerCommand(new PermaLanCommand());
+    }
+
+    @Mod.EventHandler
+    public void serverStarting(FMLServerStartingEvent event) {
+        event.registerServerCommand(new BrigadierCommand(LinkCommand.NAME, dispatcher -> {
+            LinkCommand.INSTANCE.register(dispatcher);
+            return Unit.INSTANCE;
+        }));
     }
 
     private static Stream<ModContainer> mods() {

@@ -16,6 +16,7 @@ import dev.hopline.client.ui.InfoColumns
 import dev.hopline.compat.copiedText
 import dev.hopline.compat.show
 import dev.hopline.p2p.P2pDiagnostics
+import dev.permalan.access.LocalAccess
 import dev.permalan.client.ClientSettings
 import dev.permalan.client.HostController
 import dev.permalan.client.StatusSnapshot
@@ -101,13 +102,14 @@ internal object PermaLanStatus {
         override fun buttons(): List<StatusButton> {
             val hosting = HostController.statusSnapshot().hosting
             val result = ArrayList<StatusButton>(4)
+            val menu = LocalAccess.mayUseMenu()
             // Worlds on "each friend's own Google account": the creator adds or removes friends by e-mail here.
             gboxesCreatorAccount()?.let { account ->
                 result.add(StatusButton(label = { Component.translatable("permalan.status.gboxes_share") }) { parent ->
                     Minecraft.getInstance().show(GboxesShareScreen(parent, account))
                 })
             }
-            result.add(
+            if (menu) result.add(
                 StatusButton(label = { Component.translatable("permalan.settings.open") }) { parent ->
                     val ctx = HostController.settingsContext()
                     Minecraft.getInstance().show(
@@ -126,7 +128,7 @@ internal object PermaLanStatus {
                     dev.permalan.client.Backups.open(parent)
                 },
             )
-            if (!hosting) return result
+            if (!hosting || !menu) return result
             result.add(
                 StatusButton(
                     label = { copyButtonLabel() },

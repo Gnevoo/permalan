@@ -1,5 +1,6 @@
 package dev.permalan.mixin;
 
+import dev.permalan.access.LocalAccess;
 import dev.permalan.client.PermaLanClient;
 import net.minecraft.client.Minecraft;
 //? if >=1.19.4 {
@@ -35,12 +36,12 @@ public abstract class PauseScreenMixin extends Screen {
         }
         Minecraft mc = Minecraft.getInstance();
         IntegratedServer server = mc.getSingleplayerServer();
-        if (server == null || !PermaLanClient.isPermanentWorld(server)) {
+        if ((server != null && !PermaLanClient.isPermanentWorld(server)) || !LocalAccess.mayUseMenu()) {
             return;
         }
         addRenderableWidget(
             Button.builder(Component.translatable("permalan.status.button"), btn ->
-                dev.hopline.client.status.HoplineStatus.open(this)
+                PermaLanClient.openMenu(this)
             ).bounds(5, 5, 80, 20).build()
         );
     }

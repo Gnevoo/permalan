@@ -145,6 +145,33 @@ class WorldModsTest {
     }
 
     @Test
+    fun `the creator's permissions decide whose list counts`() {
+        fun player(name: String) = dev.permalan.access.WorldAuthority(tmp.resolve("config-$name"))
+        fun modsOf(name: String, authority: dev.permalan.access.WorldAuthority) =
+            WorldMods(backend, cloudId, tmp.resolve("$name.json"), dev.permalan.access.ModPermissions { authority })
+        val ana = player("ana")
+        val ben = player("ben")
+        val everybody = dev.permalan.access.ModPermissions { ben }
+        assertFalse(everybody.hasCreator(backend, cloudId))
+        assertNull(modsOf("ana", ana).publish(list(mod("a").first)), "nobody is known to have created the world")
+
+        ana.claim(backend, cloudId, java.util.UUID.randomUUID(), "Ana")
+        assertNotNull(modsOf("ana", ana).publish(list(mod("a").first)))
+        assertEquals("a", assertNotNull(modsOf("ben", ben).read()).list.mods.single().id)
+        assertNull(modsOf("ben", ben).publish(list(mod("extra").first)))
+
+        val benId = java.util.UUID.randomUUID()
+        ana.edit(backend, cloudId) {
+            it.copy(members = listOf(dev.permalan.access.Member(benId, "Ben", setOf(dev.permalan.access.Permission.MODS), ben.ownKey)))
+        }
+        assertNotNull(modsOf("ben", ben).publish(list(mod("extra").first)))
+        assertEquals("extra", assertNotNull(modsOf("ana", ana).read()).list.mods.single().id)
+
+        ana.edit(backend, cloudId) { it.copy(members = emptyList()) }
+        assertNull(modsOf("ana", ana).read(), "the permission was taken away")
+    }
+
+    @Test
     fun `removing mods from the world takes them out of the list`() {
         mods("ana").remove(setOf("a"))
         assertNull(backend.readSmall(path))

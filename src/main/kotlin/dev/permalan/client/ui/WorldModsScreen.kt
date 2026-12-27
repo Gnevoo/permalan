@@ -77,13 +77,16 @@ class WorldModsScreen(
         step = Step.STORING
         rebuildWidgets()
         work(Component.translatable("permalan.world_mods.stored")) {
-            val list = WorldMods.installed()
-            val files = InstalledMods.jars().associate { it.file.fileName.toString() to it.file }
+            // The world's list decides which mods, not what this game has besides: a guest with permission can do this too.
+            val list = worldMods().read()?.list ?: WorldMods.installed()
+            val jars = InstalledMods.jars().associate { it.file.fileName.toString() to it.file }
+            val files = WorldMods.installed().mods.associate { it.sha512 to jars.getValue(it.file) }
             val unknown = unknownOf(list)
+            val here = unknown.filter { it.sha512 in files }
             // The world's own copies need room too.
-            if (unknown.sumOf { it.size } > backend.quota().let { it.freeBytes - it.totalBytes / 10 }) throw NoRoom()
-            worldMods().store(list, unknown.map { it to files.getValue(it.file) }) { sent = it } ?: throw IllegalStateException("not allowed")
-            State(list, true, unknown, unknown.size, true)
+            if (here.sumOf { it.size } > backend.quota().let { it.freeBytes - it.totalBytes / 10 }) throw NoRoom()
+            worldMods().store(list, here.map { it to files.getValue(it.sha512) }) { sent = it } ?: throw IllegalStateException("not allowed")
+            State(list, true, unknown, here.size, true)
         }
     }
 

@@ -1,5 +1,6 @@
 package dev.permalan.mixin;
 
+import dev.permalan.access.HostAccess;
 import dev.permalan.client.PermaLanClient;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.nbt.CompoundTag;
@@ -11,10 +12,10 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
-//? if <1.17 {
-/*import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-*///?}
+import org.spongepowered.asm.mixin.injection.Inject;
+//? if <1.17
+/*import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;*/
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import org.spongepowered.asm.mixin.injection.Redirect;
 //? if fabric || neoforge {
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
@@ -27,6 +28,18 @@ public abstract class PlayerListMixin {
     @Unique
     private boolean permalan$isPermanent() {
         return server instanceof IntegratedServer && PermaLanClient.isPermanentWorld((IntegratedServer) server);
+    }
+
+    /** Whether the player counts as an operator: the same answer as its command level. */
+    @Inject(method = "isOp", at = @At("HEAD"), cancellable = true)
+    //? if >=1.21.9 {
+    /*private void permalan$worldPermissions(net.minecraft.server.players.NameAndId player, CallbackInfoReturnable<Boolean> cir) {
+        Integer level = HostAccess.commandLevel(server, player.id(), server.isSingleplayerOwner(player));
+    *///?} else {
+    private void permalan$worldPermissions(com.mojang.authlib.GameProfile player, CallbackInfoReturnable<Boolean> cir) {
+        Integer level = HostAccess.commandLevel(server, player.getId(), server.isSingleplayerOwner(player));
+    //?}
+        if (level != null) cir.setReturnValue(level > 0);
     }
 
     //? if <1.17 {

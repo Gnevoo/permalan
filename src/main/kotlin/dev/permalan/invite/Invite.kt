@@ -11,6 +11,8 @@ data class Invite(
     val refreshToken: String,
     val cloudId: String,
     val name: String,
+    /** The key of the world's creator, so that whoever joins knows whose permissions to believe. Null in old invites. */
+    val creatorKey: String? = null,
 ) {
     /** Never prints the app key or refresh token: an invite grants access to the world's cloud. */
     override fun toString(): String =
@@ -20,6 +22,7 @@ data class Invite(
 object InviteCodec {
     const val PREFIX = "permalan1:"
     private const val MAX_NAME_LENGTH = 64
+    private const val MAX_KEY_LENGTH = 200
     private val VALID_PROVIDERS = setOf("dropbox", "gdrive", "gscript", "s3", "gboxes")
     private val gson: Gson = Json.compact
 
@@ -29,6 +32,7 @@ object InviteCodec {
         val refreshToken: String? = null,
         val cloudId: String? = null,
         val name: String? = null,
+        val creatorKey: String? = null,
     )
 
     fun encode(invite: Invite): String {
@@ -91,6 +95,7 @@ object InviteCodec {
             refreshToken = refreshToken,
             cloudId = cloudId,
             name = name.take(MAX_NAME_LENGTH),
+            creatorKey = raw.creatorKey?.takeIf { it.length <= MAX_KEY_LENGTH },
         )
     }
 
