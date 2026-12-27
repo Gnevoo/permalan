@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.replica;
 
 import java.lang.ref.WeakReference;

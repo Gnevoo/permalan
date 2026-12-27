@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.host
 
 import dev.permalan.client.ExitSync

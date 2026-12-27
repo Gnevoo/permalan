@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.handoff
 
 /** Sizes for the player, with one decimal. What there is never reads like as much as what is needed. */

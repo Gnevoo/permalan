@@ -165,6 +165,9 @@ tasks {
 
     withType<Jar> {
         from(rootProject.file("LICENSE")) { rename { "${it}_PermaLAN" } }
+        from(rootProject.file("NOTICE.md")) { rename { "NOTICE_PermaLAN.md" } }
+        from(rootProject.file("licenses/GPL-3.0.txt")) { rename { "GPL-3.0_PermaLAN.txt" } }
+        from(rootProject.file("THIRD_PARTY_NOTICES.md")) { rename { "THIRD_PARTY_NOTICES_PermaLAN.md" } }
     }
 
     // The `jar` task produces the dev (mojmap) jar into build/devlibs; `reobfJar` produces the
