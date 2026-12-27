@@ -43,6 +43,8 @@ class StagingMirrorTest {
         Files.write(world.resolve("region/r.0.0.mca"), regionBytes)
         Files.write(world.resolve("playerdata/a.dat"), playerBytes)
         Files.write(world.resolve("session.lock"), byteArrayOf(9, 9, 9))
+        Files.createDirectories(world.resolve("voxy/0a1b/storage"))
+        Files.write(world.resolve("voxy/0a1b/storage/LOCK"), byteArrayOf(9))
 
         val stats = StagingMirror.mirror(world, staging)
 

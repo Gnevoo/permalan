@@ -11,6 +11,7 @@
     "ChatPublishLineMixin",
     "CommandSuggestionsMixin",
     "LevelStorageSourceMixin",
+    "SameVoxyMixin",
     "SelectWorldScreenMixin",
     "GuiMixin",
     "ScreenRenderMixin",

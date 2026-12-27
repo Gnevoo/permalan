@@ -39,8 +39,12 @@ object WorldScanner {
         // Distant Horizons LOD cache (and its -wal/-shm files): tens of MB per dimension, rebuilt by
         // DH on its own, and written while we copy it, so an uploaded copy can be inconsistent.
         if (name.startsWith("DistantHorizons.sqlite")) return true
+        if (isVoxy(rel)) return true
         return false
     }
+
+    /** Voxy's far terrain, which it keeps in the world of a host: a database of many MB, locked while the game runs. */
+    internal fun isVoxy(rel: String): Boolean = rel == "voxy" || rel.startsWith("voxy/")
 
     private fun isRegionFile(file: Path): Boolean {
         val parentName = file.parent?.fileName?.toString() ?: return false

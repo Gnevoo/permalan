@@ -289,3 +289,19 @@ Forge only, with the same cloud format and the same invites. MixinBooter is requ
 
 Minecraft shows English when a mod lacks the exact language chosen, so `es_ar` or `es_mx` did not get the texts of
 `es_es`. The build copies `es_es` to every variant the game has (`gradle/spanish.gradle.kts`). Only `es_es` is edited.
+
+## Far terrain of Distant Horizons and Voxy
+
+Both keep it in one folder for a server and inside the world for a world of this computer, and the world's folder is
+replaced whenever a newer copy arrives: every new host started without any. `LodFolders` gives them one folder for each
+permanent world, `permalan-cache/<cloud id>/lod`, whatever the player is. What there was is moved there the first time.
+
+- **Distant Horizons** is told through its API (`IDhApiSaveStructure`, since 2.3) by reflection, with the lowest
+  priority: another mod that chooses the folder wins. **Voxy** has no API, so `SameVoxyMixin` changes the result of
+  `getBasePath`; if that method goes away, Voxy works as it does without PermaLAN.
+- The folder the mod would take says whether the player is the host. Distant Horizons asks while the server starts,
+  before the game knows it has one.
+- A newer copy replaces the world before the mods ask for their folder, so `WorldDownloader` takes the terrain out of the
+  old one (`LodHome.gather`), and so does the first visit as a guest. Of two for the same dimension the larger one stays.
+- What Voxy has under `127.0.0.1` is not moved: any world reached through a tunnel had that address.
+- Voxy's folder is left out of the upload and of the staging copy: it can be many MB, and its files are locked meanwhile.

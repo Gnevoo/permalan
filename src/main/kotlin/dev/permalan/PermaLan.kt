@@ -149,6 +149,7 @@ object PermaLan {
         // Everyone's skin is synced in a permanent world, whatever the route: heads in the Tab list.
         dev.hopline.client.TabHeads.register { dev.permalan.client.ActiveJoin.current() != null }
         dev.permalan.client.ui.PermaLanStatus.register()
+        dev.permalan.compat.LodFolders.register()
     }
 
     fun modsHash(): String {

@@ -155,6 +155,9 @@ class WorldDownloaderTest {
         val stateJson1 = joinerCache.resolve("state.json").readText()
         assertEquals("""{"lastHead":"$head1"}""", stateJson1)
 
+        // The far terrain this player has as the host outlives the world it is in
+        Files.write(Files.createDirectories(targetDir.resolve("data")).resolve("DistantHorizons.sqlite"), byteArrayOf(1, 2, 3))
+
         // Second download of head2 into the existing targetDir replaces it cleanly
         val progress2 = ArrayList<Pair<Long, Long>>()
         downloader.download(head2, targetDir) { done, total -> progress2.add(done to total) }
@@ -162,6 +165,8 @@ class WorldDownloaderTest {
         assertDirectoriesEqualByteForByte(hostWorld, targetDir)
         assertFalse(Files.exists(targetDir.resolve("notes.txt")))
         assertTrue(Files.exists(targetDir.resolve("v2.txt")))
+        val terrain = Files.walk(joinerCache.resolve("lod")).use { all -> all.filter { Files.isRegularFile(it) }.toArray().single() as Path }
+        assertTrue(byteArrayOf(1, 2, 3).contentEquals(Files.readAllBytes(terrain)))
         val lastProgress2 = progress2.last()
         assertEquals(lastProgress2.second, lastProgress2.first)
 
