@@ -109,6 +109,14 @@ dev.hopline.join.ActiveTunnel
 dev.hopline.join.TransportConnector
 dev.hopline.join.TransportConnector.Phase
 dev.hopline.join.TransportConnector.Route
+dev.hopline.mods.ModSync
+dev.hopline.mods.SharedModList
+dev.hopline.mods.SharedMod
+dev.hopline.mods.ModChange
+dev.hopline.mods.ModSource
+dev.hopline.mods.InstalledMods
+dev.hopline.mods.InstalledJar
+dev.hopline.mods.KnownMods
 dev.hopline.p2p.Crypto
 dev.hopline.p2p.Endpoint
 dev.hopline.p2p.Candidate

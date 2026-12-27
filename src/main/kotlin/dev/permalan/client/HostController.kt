@@ -14,6 +14,8 @@ import dev.hopline.compat.mcVersionName
 import dev.permalan.compat.broadcast
 import dev.permalan.compat.openConnections
 import dev.permalan.compat.savePlayersAndChunks
+import dev.permalan.mods.ModListAuthority
+import dev.permalan.mods.WorldMods
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.client.ui.DriveBrokerDownScreen
@@ -205,6 +207,8 @@ object HostController {
             prepareStaging = { staging, freshSave -> prepareStaging(server, worldDir, liveCopy, staging, freshSave) },
             events = { event -> handleEvent(event, firstUpload, consecutiveErrors, levelId, worldName) },
             modList = PermaLan.worldModList(),
+            worldMods = WorldMods.of(mc.gameDirectory.toPath(), backend, cloudId),
+            mayChangeMods = { ModListAuthority.mayChangeMods(backend, cloudId) },
             uploadIntervalMillis = uploadIntervalMillis(dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId)),
         )
         return HostStart(account, mc, backend, worldName, firstUpload, consecutiveErrors, session)
@@ -315,6 +319,25 @@ object HostController {
         }, "PermaLAN-P2PStart").apply { isDaemon = true }.start()
     }
 
+    /** Tells the friends of this world which files it is played with, when this player may decide that. */
+    private fun publishModFiles(mc: Minecraft, backend: StorageBackend, cloudId: String) {
+        Thread({
+            try {
+                if (!ModListAuthority.current.canManageMods(backend, cloudId)) return@Thread
+                val worldMods = WorldMods.of(mc.gameDirectory.toPath(), backend, cloudId)
+                val before = worldMods.read()?.revision
+                val published = worldMods.publish(WorldMods.installed()) ?: return@Thread
+                if (published.revision == before) return@Thread
+                PermaLan.LOG.info("The world's list of mod files is now revision {} ({} mods)", published.revision, published.list.mods.size)
+                val known = dev.hopline.mods.ModSync.onModrinth(published.list.mods)
+                val unknown = published.list.mods.count { it.sha512 !in known && it.sha512 !in published.stored }
+                if (unknown > 0) showChat(Component.translatable("permalan.world_mods.not_on_modrinth", unknown))
+            } catch (e: Exception) {
+                PermaLan.LOG.warn("Could not publish the world's mod files: {}", e.toString())
+            }
+        }, "PermaLAN-Mod-Files").apply { isDaemon = true }.start()
+    }
+
     private fun startSessionAsync(
         server: IntegratedServer,
         levelId: String,
@@ -367,6 +390,7 @@ object HostController {
                 started = session.start()
                 PermaLan.LOG.info("Host session start took {} ms (started={})", (System.nanoTime() - startNanos) / 1_000_000, started)
                 if (started && session.active) {
+                    publishModFiles(mc, backend, cloudId)
                     server.execute { SkinService.start(server, CloudPlayerDataStore(backend, cloudId), settings.toSkinSettings()) }
                 }
             } catch (e: Exception) {
@@ -967,6 +991,10 @@ object HostController {
                     PermaLan.LOG.warn("Mod mismatch warning: extra={}, changed={}", diff.extra, diff.changed)
                     // No chat line: the player already confirmed this on ModMismatchScreen before opening.
                 }
+            }
+            is HostEvent.ModsNotAllowed -> {
+                PermaLan.LOG.warn("Cannot host the world: not allowed to add {}", event.ids)
+                showChat(Component.translatable("permalan.host.mods_not_allowed", formatModSummary(event.ids, 8)))
             }
             is HostEvent.SlowDisk -> {
                 // Once per session, in plain words: the interval grew so the game stays smooth.

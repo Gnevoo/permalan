@@ -146,6 +146,22 @@ host still copies the ids into `mods.json`'s `client` list, which 1.3.0-1.3.4 sk
 can tell them apart. `ModContent` marks what touches the world; anything it cannot look into, or that is not installed, is
 marked as well, because ignoring a content mod can delete its blocks for good.
 
+## Getting the world's mods
+
+Hopline downloads, checks and swaps the files; PermaLAN decides which list to trust and offers it when the mod check fails.
+
+- **`modsync.json` is signed.** Everybody who can join has the key to the cloud and can write any file there, so a list
+  only counts if somebody who may manage the world's mods signed it (`ModListAuthority`). It is a file of its own because
+  PermaLAN up to 1.3.11 rewrites `mods.json` with the mods of whoever hosts. When there is a signed list, the mod check
+  uses it instead of `mods.json`.
+- **Old lists are refused**: each PC remembers the newest revision it has seen of each world (`permalan/mod-lists.json`).
+- **A host without the permission** does not rewrite `mods.json`, cannot take mods out of the world and cannot open it with
+  a mod it lacks that changes the world. A world without a known creator works as before, and offers no downloads.
+  This is checked on the host's own PC: it keeps honest players from adding mods, not a modified PermaLAN.
+- **Mods that are not on Modrinth** go to the cloud only if somebody with the permission presses the button. They are joined
+  into as few files as possible (`modfiles/`), because Google Drive scripts hold 96 files per world. The cleanup of old
+  copies does not know them, so publishing a list deletes the ones it no longer uses.
+
 Hopline is a separate required mod again: it was bundled in 1.3.3 and 1.3.4 only while CurseForge had not approved it.
 
 ## A world is only opened with its Minecraft version (1.3.9)

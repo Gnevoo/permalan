@@ -51,6 +51,8 @@ class HostSessionModsTest {
         worldDir: Path,
         events: LinkedBlockingQueue<HostEvent>,
         modList: List<String>,
+        mayChangeMods: Boolean = true,
+        worldMods: dev.permalan.mods.WorldMods? = null,
         clock: () -> Long,
     ): HostSession = HostSession(
         backend = backend,
@@ -65,6 +67,9 @@ class HostSessionModsTest {
         heartbeatIntervalMillis = 3_600_000L,
         leaseClock = clock,
         modList = modList,
+        worldMods = worldMods,
+        mayChangeMods = { mayChangeMods },
+        touchesWorld = { it != "zoom" },
     )
 
     private fun awaitNonProgressEvent(events: LinkedBlockingQueue<HostEvent>): HostEvent {
@@ -169,5 +174,39 @@ class HostSessionModsTest {
         } finally {
             s5.stop(finalSync = false)
         }
+    }
+
+    @Test
+    fun `a host without permission adds no mods to the world and does not rewrite its list`() {
+        val worldDir = createTinyWorld(tmp.resolve("world"))
+        val now = 1_000_000L
+        val backend = LocalFolderBackend(tmp.resolve("cloud"), clock = { now })
+        val modsPath = "worlds/$cloudId/mods.json"
+        fun session(events: LinkedBlockingQueue<HostEvent>, vararg mods: String, worldMods: dev.permalan.mods.WorldMods? = null) =
+            newSession(backend, tmp.resolve("cache"), worldDir, events, mods.toList(), mayChangeMods = false, worldMods = worldMods) { now }
+
+        backend.writeIfMatch(modsPath, ModList.toJson(listOf("a@1")), null)
+        val refused = LinkedBlockingQueue<HostEvent>()
+        assertFalse(session(refused, "a@1", "extra@1", "zoom@1").start())
+        assertEquals(listOf("extra"), assertIs<HostEvent.ModsNotAllowed>(awaitNonProgressEvent(refused)).ids)
+        assertEquals(LeaseState.IDLE, LeaseJson.fromJson(backend.readSmall("worlds/$cloudId/lease.json")!!.bytes).state)
+
+        // A mod that leaves nothing in the world is their own business, but the world's list stays as it was.
+        val allowed = session(LinkedBlockingQueue(), "a@1", "zoom@1")
+        try {
+            assertTrue(allowed.start())
+            assertEquals(listOf("a@1"), ModList.fromJson(backend.readSmall(modsPath)!!.bytes))
+        } finally {
+            allowed.stop(finalSync = false)
+        }
+
+        // Adding the mod to mods.json by hand does not help: the signed list decides.
+        val mod = dev.hopline.mods.SharedMod(listOf("a"), "A", "1", "a.jar", 1, "0".repeat(128), "0".repeat(40))
+        val signed = dev.permalan.mods.WorldMods(backend, cloudId, tmp.resolve("seen.json"), dev.permalan.mods.NamesAuthority("ana", setOf("ana")))
+        assertNotNull(signed.publish(dev.hopline.mods.SharedModList("1.21.1", "fabric", "0.16", listOf(mod))))
+        backend.writeIfMatch(modsPath, ModList.toJson(listOf("a@1", "extra@1")), backend.readSmall(modsPath)!!.etag)
+        val forged = LinkedBlockingQueue<HostEvent>()
+        assertFalse(session(forged, "a@1", "extra@1", worldMods = signed).start())
+        assertEquals(listOf("extra"), assertIs<HostEvent.ModsNotAllowed>(awaitNonProgressEvent(forged)).ids)
     }
 }

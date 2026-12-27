@@ -485,6 +485,15 @@ class WorldSettingsScreen(
         ignoredModsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.ignored_mods.tooltip")))
         rows.add(listOf(Cell(ignoredModsBtn, 1)))
 
+        val worldModsBtn = Button.builder(Component.translatable("permalan.world_mods.button")) {
+            val cloud = backend
+            val id = cloudId
+            if (cloud != null && id != null) Minecraft.getInstance().show(WorldModsScreen(this, cloud, id))
+        }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
+        worldModsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.world_mods.tooltip")))
+        worldModsBtn.active = canEdit
+        rows.add(listOf(Cell(worldModsBtn, 1)))
+
         return SettingsTab("permalan.settings.tab.game", 1, rows, topOffset)
     }
 

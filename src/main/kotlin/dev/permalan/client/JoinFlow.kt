@@ -16,7 +16,11 @@ import dev.permalan.lease.AcquireResult
 import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
+import dev.hopline.mods.ModSync
 import dev.permalan.mods.ModCheck
+import dev.permalan.mods.ModContent
+import dev.permalan.mods.ModListAuthority
+import dev.permalan.mods.WorldMods
 import dev.permalan.mods.AcceptedMods
 import dev.permalan.mods.ModVerdict
 import dev.permalan.client.ui.ModMismatchScreen
@@ -79,7 +83,7 @@ object JoinFlow {
         /** Called instead of onFailure when the player stopped at the mod check (not a network failure). */
         onModsDeclined: ((Component) -> Unit)? = null,
     ): Boolean {
-        if (confirmMods(mc, backend, cloudId, forHost = false, isCancelled = isCancelled, onFailure = onModsDeclined ?: onFailure) == null) {
+        if (confirmMods(mc, backend, cloudId, worldName, forHost = false, isCancelled = isCancelled, onFailure = onModsDeclined ?: onFailure) == null) {
             return false
         }
         onStatus(Component.translatable("permalan.join.connecting", decision.holderName))
@@ -209,6 +213,7 @@ object JoinFlow {
             mc,
             backend,
             cloudId,
+            worldName,
             forHost = true,
             isCancelled = isCancelled,
             onFailure = onFailure,
@@ -447,6 +452,7 @@ object JoinFlow {
         }
         try {
             ModCheck.removeFromCloud(backend, cloudId, removeIds)
+            WorldMods.of(mc.gameDirectory.toPath(), backend, cloudId).remove(removeIds)
         } catch (e: Exception) {
             PermaLan.LOG.error("Could not update mods.json", e)
             onFailure(Component.literal(e.message ?: e.javaClass.simpleName))
@@ -578,21 +584,32 @@ object JoinFlow {
         mc: Minecraft,
         backend: StorageBackend,
         cloudId: String,
+        worldName: String,
         forHost: Boolean,
         isCancelled: () -> Boolean,
         onFailure: (Component) -> Unit,
         /** Called on the worker thread right before a confirmation screen is shown to the player. */
         onBeforeConfirm: () -> Unit = {},
     ): Set<String>? {
-        val cloud = ModCheck.readCloud(backend, cloudId)
+        val worldMods = WorldMods.of(mc.gameDirectory.toPath(), backend, cloudId)
+        val publishedRead = CompletableFuture.supplyAsync { worldMods.read() }
+        val mayChange = CompletableFuture.supplyAsync { !forHost || ModListAuthority.mayChangeMods(backend, cloudId) }
+        val recorded = ModCheck.readCloud(backend, cloudId)
+        val published = publishedRead.join()
+        val cloud = published?.let(ModCheck::fromPublished) ?: recorded
         // Client-only mods (minimaps, shaders, HUD…), libraries and bundled mods never need to match, either way.
         val hidden = (cloud?.nested ?: emptySet()) + (cloud?.client ?: emptySet()) + PermaLan.neverComparedModIds()
         val local = PermaLan.worldModList()
         fun check(hidden: Set<String>) =
             if (forHost) ModCheck.forHost(cloud?.mods, local, hidden) else ModCheck.forJoin(cloud?.mods, local, hidden)
         // The settings are one more request: read only when something differs.
-        val verdict = check(hidden).let { first ->
-            if (first is ModVerdict.Ok) first else check(hidden + ModCheck.ignoredByWorld(backend, cloudId))
+        if (check(hidden) is ModVerdict.Ok) return emptySet()
+        val ignored = ModCheck.ignoredByWorld(backend, cloudId)
+        val verdict = check(hidden + ignored).let { found ->
+            val added = if (found !is ModVerdict.Warn || mayChange.join()) emptyList() else {
+                ModCheck.addedContent(cloud?.mods, local, hidden + ignored, ModContent::touchesWorld)
+            }
+            if (added.isEmpty()) found else ModCheck.notAllowed(added)
         }
         if (verdict is ModVerdict.Ok) return emptySet()
         val accepted = AcceptedMods(mc.gameDirectory.toPath().resolve("permalan").resolve("accepted-mods.json"))
@@ -602,7 +619,8 @@ object JoinFlow {
         }
         PermaLan.LOG.info("Mod check ({}): {}", if (forHost) "host" else "join", verdict.javaClass.simpleName)
         onBeforeConfirm()
-        val removable = if (forHost && verdict is ModVerdict.Block) verdict.missingIds.toSet() else emptySet()
+        val removable = if (forHost && verdict is ModVerdict.Block && mayChange.join()) verdict.missingIds.toSet() else emptySet()
+        val wanted = published?.let { ModSync.missing(it.list) }.orEmpty().filter { it.mod.id !in ignored }
         // 0 = cancel, 1 = continue anyway (warnings), 2 = remove the missing mods (host block)
         val choice = CompletableFuture<Int>()
         mc.execute {
@@ -619,6 +637,12 @@ object JoinFlow {
                     )
                 }
             }
+            val onInstall: (() -> Unit)? = if (published == null || wanted.isEmpty()) null else {
+                {
+                    choice.complete(0)
+                    mc.show(ModSync.screen(worldName, wanted, worldMods.source(published), onBack = { mc.show(behind) }, onSkip = null))
+                }
+            }
             mc.show(
                 ModMismatchScreen(
                     behind,
@@ -626,6 +650,7 @@ object JoinFlow {
                     onContinue = { mc.show(behind); choice.complete(1) },
                     onCancel = { mc.show(behind); choice.complete(0) },
                     onRemove = onRemove,
+                    onInstall = onInstall,
                 ),
             )
         }
