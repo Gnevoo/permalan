@@ -173,6 +173,9 @@ object PermaLanClient {
         pendingAutoPublishExpiresAt = System.currentTimeMillis() + AUTO_PUBLISH_TIMEOUT_MS
     }
 
+    /** The world whose active identities are the ones in its cloud. */
+    private var identitiesOf: java.lang.ref.WeakReference<IntegratedServer>? = null
+
     private var backupMaintenanceStarted = false
 
     @JvmStatic
@@ -228,9 +231,11 @@ object PermaLanClient {
             } else if (mc.level == null) {
                 val screen = mc.currentScreen
                 val reason = dev.hopline.client.HoplineClient.lastDisconnectReasonKey
-                if (screen is DisconnectedScreen && reason?.startsWith("hopline.auth.") == true) {
-                    // Forge up to 1.20.1 asks for the password inside the world: a wrong one is no lost
-                    // connection to go back to, and this screen says what happened.
+                if (screen is DisconnectedScreen && (active.inWorld || reason?.startsWith("hopline.auth.") == true) &&
+                    dev.permalan.join.LeaveReason.sentAway(reason)
+                ) {
+                    // Kicked, left out of the whitelist or refused (Forge up to 1.20.1 asks for the password
+                    // inside the world): no lost connection to go back to, and this screen says what happened.
                     ActiveJoin.clear()
                     JoinFlow.closeActiveP2p()
                 } else if (screen is DisconnectedScreen && active.inWorld) {
@@ -451,9 +456,8 @@ object PermaLanClient {
      */
     @JvmStatic
     fun activateIdentitiesAfterEnable(server: IntegratedServer) {
-        if (dev.hopline.players.HoplineIdentity.activeRegistry() == null) {
-            onIntegratedServerCreated(server)
-        }
+        // Hopline may have its own registry active, if it was sharing this world: the cloud's takes its place.
+        if (identitiesOf?.get() !== server) onIntegratedServerCreated(server)
         val registry = dev.hopline.players.HoplineIdentity.activeRegistry() ?: return
         val profiles = server.playerList.players.map { it.gameProfile }
         val t = Thread({
@@ -488,9 +492,19 @@ object PermaLanClient {
             dropLevelDatPlayer(server) // later on 1.12.2: see onWorldsLoaded
             val cloudId = binding.cloudId ?: return
             val account = store.account(binding.accountId) ?: return
-            val registry = dev.hopline.players.IdentityRegistry(dev.permalan.cloud.CloudPlayerDataStore(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId))
+            val players = dev.permalan.cloud.CloudPlayerDataStore(dev.permalan.cloud.Backends.forWorld(account, cloudId), cloudId)
+            val registry = dev.hopline.players.IdentityRegistry(players)
             dev.hopline.players.HoplineIdentity.activate(levelId, registry)
-            registry.loadAsync()
+            identitiesOf = java.lang.ref.WeakReference(server)
+            val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+            Thread({
+                try {
+                    dev.permalan.world.HoplineWorldFiles.toCloud(worldDir, players)
+                } catch (e: Exception) {
+                    PermaLan.LOG.warn("Could not take the world's Hopline players to its cloud: {}", e.toString())
+                }
+                registry.loadAsync()
+            }, "PermaLAN-Players").apply { isDaemon = true }.start()
         } catch (e: Exception) {
             PermaLan.LOG.warn("PermaLAN identity registry not activated: {}", e.message)
         }

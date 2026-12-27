@@ -72,6 +72,17 @@ object WorldSettingsStore {
         return fromJson(versioned.bytes) to versioned.etag
     }
 
+    /** The world's settings; a world that has none yet gets [initial], saved unless another player was first. */
+    fun readOrCreate(backend: StorageBackend, cloudId: String, initial: () -> WorldSettings): WorldSettings {
+        val (stored, etag) = read(backend, cloudId)
+        if (etag != null) return stored
+        val created = normalize(initial())
+        return when (write(backend, cloudId, created, null)) {
+            is CasResult.Ok -> created
+            is CasResult.Conflict -> read(backend, cloudId).first
+        }
+    }
+
     fun write(backend: StorageBackend, cloudId: String, s: WorldSettings, etag: String?): CasResult {
         val normalized = normalize(s)
         return backend.writeIfMatch(path(cloudId), toJson(normalized), etag)

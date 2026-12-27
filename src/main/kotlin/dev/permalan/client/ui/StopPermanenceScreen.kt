@@ -520,6 +520,12 @@ class StopPermanenceScreen(
             var failure: Component? = null
             var failureDetail: String? = null
             try {
+                // Before anything is given up: if the players cannot be saved, the world stays as it was.
+                backend?.let {
+                    dev.permalan.world.HoplineWorldFiles.toWorld(
+                        dev.permalan.cloud.CloudPlayerDataStore(it, cloudId), cloudId, mc.levelSource.baseDir.resolve(levelId),
+                    )
+                }
                 val store = PermaLanClient.store
                 store.unbind(levelId)
                 ServerListBridge.removePermanentEntries(mc, cloudId)

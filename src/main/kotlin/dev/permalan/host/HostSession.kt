@@ -75,13 +75,17 @@ class HostSession(
     private val cacheDir: Path,                      // local per-world cache: state.json, staging/, packs/
     private val prepareStaging: (staging: Path, freshSave: Boolean) -> Unit,   // caller makes `staging` a consistent copy of the world (blocking)
     private val events: (HostEvent) -> Unit,         // called from worker threads
-    private val uploadIntervalMillis: Long = 5 * 60_000,
+    uploadIntervalMillis: Long = 5 * 60_000,
     private val heartbeatIntervalMillis: Long = 30_000,
     leaseClock: (() -> Long)? = null,                // tests; default backend.serverTimeMillis
     private val maxBackups: Int = 3,
     private val minBackups: Int = 2,
     private val modList: List<String> = emptyList(),
 ) {
+    /** Time between automatic uploads. The world settings can change it while the world is open. */
+    @Volatile
+    var uploadIntervalMillis: Long = uploadIntervalMillis
+
     private val root = "worlds/$cloudId"
     private val leasePath = "$root/lease.json"
     private val stateFile = cacheDir.resolve("state.json")

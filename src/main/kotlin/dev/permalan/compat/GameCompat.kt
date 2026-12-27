@@ -20,6 +20,13 @@ fun translationKey(text: Component): String? =
     //?} else
     /*(text as? net.minecraft.network.chat.TranslatableComponent)?.key*/
 
+/** Whether players can hurt each other: a game rule from 1.21.9 on, always on in singleplayer before. */
+fun pvpAllowed(server: IntegratedServer): Boolean =
+    //? if >=1.21.9 {
+    /*server.overworld().gameRules.get(net.minecraft.world.level.gamerules.GameRules.PVP)
+    *///?} else
+    server.isPvpAllowed
+
 /** Shows [text] in the chat of everyone who plays. */
 fun PlayerList.broadcast(text: Component) =
     //? if >=1.19 {
