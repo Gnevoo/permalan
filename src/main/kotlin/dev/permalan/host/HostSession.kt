@@ -107,13 +107,16 @@ class HostSession(
     fun updateTransports(list: List<Transport>) {
         val snapshot = list.toList()
         val prev = transports.getAndSet(snapshot)
-        if (prev != snapshot && active) {
-            synchronized(stopLock) {
-                if (active) {
-                    try {
-                        executor?.submit { runHeartbeat() }
-                    } catch (_: Exception) {
-                    }
+        if (prev != snapshot) publishTransports()
+    }
+
+    /** Writes the routes to the lease now. Does nothing while [start] runs: it calls this at its end if they changed. */
+    private fun publishTransports() {
+        synchronized(stopLock) {
+            if (active) {
+                try {
+                    executor?.submit { runHeartbeat() }
+                } catch (_: Exception) {
                 }
             }
         }
@@ -152,6 +155,7 @@ class HostSession(
         if (active) return true
 
         val state = loadState()
+        val routesBefore = transports.get()
         val acquiredLease = acquireLease() ?: return false
 
         val head = acquiredLease.head
@@ -165,6 +169,8 @@ class HostSession(
         active = true
 
         startSchedulers()
+        // A prepared P2P route is ready within milliseconds, often after the lease was taken and before this point.
+        if (transports.get() != routesBefore) publishTransports()
         return true
     }
 

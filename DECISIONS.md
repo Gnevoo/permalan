@@ -197,6 +197,8 @@ port.
 - **No extra cloud requests**: the preparation has no access to the cloud; its signaling starts with the opening.
 - **It ends with the claim.** The thread that keeps the claim drops the preparation when the start is cancelled or fails.
 - If the preparation failed, the host starts the old way.
+- **Routes that change while the session starts** are written to the lease as soon as it has started. They used to wait for
+  the next heartbeat (30 s), which a prepared route hit easily: it is ready before the session is.
 
 ## Minecraft 1.12.2 (1.3.11)
 
