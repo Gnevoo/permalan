@@ -216,7 +216,7 @@ object CloudIndicator {
         val playersText = if (status.players.isEmpty()) {
             "-"
         } else {
-            status.players.joinToString(", ") { "${it.name}(${it.via})" }
+            status.players.joinToString(", ") { "${it.name}(${it.route})" }
         }
         lines.add("players (${status.players.size}): $playersText" to 0xFFDDDDDD.toInt())
         status.lastError?.let { err ->

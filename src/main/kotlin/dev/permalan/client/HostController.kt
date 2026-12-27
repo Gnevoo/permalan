@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.client
 
+import dev.hopline.client.status.StatusPlayer
+import dev.hopline.client.status.StatusPlayers
 import dev.hopline.compat.playerListOrNull
 import dev.hopline.compat.chatMessage
 import dev.hopline.compat.overlayMessage
@@ -12,7 +14,6 @@ import dev.hopline.compat.show
 import dev.hopline.compat.mcVersionName
 import dev.permalan.compat.broadcast
 import dev.permalan.compat.openConnections
-import dev.permalan.compat.remote
 import dev.permalan.compat.savePlayersAndChunks
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.CloudIndicator
@@ -47,10 +48,6 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.HoverEvent
 import net.minecraft.server.level.ServerLevel
 import net.minecraft.world.level.storage.LevelResource
-import java.net.Inet4Address
-import java.net.Inet6Address
-import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.Locale
@@ -60,7 +57,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
-data class PlayerInfo(val name: String, val via: String, val rttMs: Int? = null)
 
 data class SettingsContext(val backend: StorageBackend?, val cloudId: String?, val server: IntegratedServer?)
 
@@ -74,7 +70,7 @@ data class StatusSnapshot(
     val nextSyncInMillis: Long?,
     val syncing: Boolean,
     val transports: List<Transport>,
-    val players: List<PlayerInfo>,
+    val players: List<StatusPlayer>,
     val provider: String?,
     val lastError: String?,
     val p2pPeers: List<String> = emptyList(),
@@ -641,7 +637,7 @@ object HostController {
         val mc = Minecraft.getInstance()
         val holderName = if (hosting) mc.user.name else null
         val p2pStats = if (hosting) state.p2pHost?.stats().orEmpty() else emptyList()
-        val players = if (hosting && server != null) collectPlayers(server, mc, p2pStats) else emptyList()
+        val players = if (hosting && server != null) StatusPlayers.collect(server, mc.user.profileId, p2pStats) else emptyList()
         val p2pPeers = if (hosting) formatP2pPeers(p2pStats) else emptyList()
         return StatusSnapshot(
             hosting = hosting,
@@ -1004,63 +1000,6 @@ object HostController {
         }
     }
 
-    private fun collectPlayers(server: IntegratedServer, mc: Minecraft, p2pStats: List<P2pSessionStats>): List<PlayerInfo> {
-        return try {
-            val hostId = mc.user.profileId
-            val p2pByName = p2pStats.filter { it.connected }.associateBy { it.peerName }
-            // Copy to an array first: this runs on the render thread while the server thread may modify the list.
-            server.playerList.players.toTypedArray().map { player ->
-                val via = if (isOwner(server, player) || player.uuid == hostId) {
-                    "local"
-                } else {
-                    classifyVia(player.remote)
-                }
-                val peer = if (via == P2P_VIA) p2pByName[player.gameProfile.name] else null
-                val shownVia = when {
-                    via == TUNNEL_VIA -> Component.translatable("permalan.status.via.tunnel").string
-                    via != P2P_VIA -> via
-                    peer?.pathKind == "relay" -> Component.translatable("permalan.status.via.p2p_relay").string
-                    else -> Component.translatable("permalan.status.via.p2p_direct", pathLabel(peer?.pathKind)).string
-                }
-                PlayerInfo(name = player.gameProfile.name, via = shownVia, rttMs = peer?.rttMs)
-            }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
-    private fun classifyVia(remote: java.net.SocketAddress?): String {
-        if (remote !is InetSocketAddress) {
-            return TUNNEL_VIA
-        }
-        val addr: InetAddress = remote.address ?: return "Internet"
-        if (addr.isLoopbackAddress) {
-            // Our own P2P bridge also reaches the server over loopback: tell it apart from other tunnels.
-            return if (dev.hopline.p2p.P2pBridgePorts.contains(remote.port)) P2P_VIA else TUNNEL_VIA
-        }
-        if (addr is Inet4Address && isTailscaleIpv4(addr)) {
-            return "Tailscale"
-        }
-        if (addr.isSiteLocalAddress || addr.isLinkLocalAddress || isIpv6Ula(addr)) {
-            return "LAN"
-        }
-        return "Internet"
-    }
-
-    private fun isTailscaleIpv4(addr: Inet4Address): Boolean {
-        val b = addr.address
-        if (b.size != 4) return false
-        val first = b[0].toInt() and 0xFF
-        val second = b[1].toInt() and 0xFF
-        return first == 100 && (second and 0xC0) == 64
-    }
-
-    private fun isIpv6Ula(addr: InetAddress): Boolean {
-        if (addr !is Inet6Address) return false
-        val b = addr.address
-        return b.isNotEmpty() && (b[0].toInt() and 0xFE) == 0xFC
-    }
-
     private data class SnapshotState(
         val session: HostSession?,
         val server: IntegratedServer?,
@@ -1077,8 +1016,6 @@ object HostController {
         return listOf(p2p) + withoutP2p
     }
 
-    private const val P2P_VIA = "p2p"
-    private const val TUNNEL_VIA = "tunnel"
 
     private fun pathLabel(kind: String?): String = when (kind) {
         "stun" -> "STUN"

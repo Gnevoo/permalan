@@ -400,7 +400,7 @@ class WorldSettingsScreen(
 
         if (editable) {
             val resetPasswordsBtn = Button.builder(Component.translatable("permalan.settings.passwords_reset")) {
-                Minecraft.getInstance().show(PasswordResetScreen(parent = this))
+                dev.hopline.client.settings.HoplineSettings.openPasswords(this)
             }.bounds(0, 0, columnWidth, BUTTON_HEIGHT).build()
             resetPasswordsBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.passwords_reset")))
             resetPasswordsBtn.active = !saving

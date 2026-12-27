@@ -13,7 +13,6 @@
     "PauseScreenDisconnectMixin",
     "PauseScreenMixin",
     "PlayerListMixin",
-    "PlayerTabOverlayMixin",
     "SelectWorldScreenMixin",
     "WorldInfoAccessor",
     "WorldListMixin",
