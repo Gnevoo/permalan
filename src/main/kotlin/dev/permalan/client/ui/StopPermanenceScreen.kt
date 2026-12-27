@@ -477,6 +477,7 @@ class StopPermanenceScreen(
             var next: Phase = Phase.Checking
             try {
                 var lastProgressMs = 0L
+                dev.permalan.client.GuestWorldUpdates.stop()
                 WorldDownloader(backend, cloudId, cacheDir) { replaced ->
                     Backups.store(mc).adoptReplaced(replaced, worldName)
                 }.download(head, localDir) { done, total ->

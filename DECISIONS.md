@@ -47,6 +47,16 @@ PermaLAN-specific points:
   where the cloud id becomes Hopline's room id.
 - **Upload interval.** It applies at once, also for a new host, whose cached settings were from before.
 
+## Guests keep their copy of the world up to date
+
+- **What was wrong.** A download already brought only the packs this PC did not have, but the cache of packs only moved on when this PC hosted. Somebody who had played ten evenings as a guest downloaded ten evenings of changes.
+- **From the cloud, not from the host.** While it plays, a guest brings the packs of the newest copy to its cache (`GuestWorldUpdates`, `WorldPrefetch`): one minute after entering, every 10 minutes, and once more on leaving. The host uploads nothing extra and no relay carries it. Sending every change from the host would cost its upload once per guest.
+- **Slowly.** 1 MB/s, one pack at a time, on a thread of low priority; it needs 1 GB of disk to spare. Only the packs change: the world folder is still put together when this PC hosts, after stopping this.
+- **Not on every upload.** Google's daily limit counts for all PermaLAN users together.
+- **It gives nobody new access.** Only a guest with the invite can read the cloud, and it could download the world before. Still, the copy has the seed, the chests and the inventories, so the creator can switch it off for the world (`guestCopies` in `settings.json`; versions that do not know it drop it when they save the settings, which switches it on again) and each player for its PC.
+- **Chunks that were only stored again stay in the cloud as they were** (`SameChunk`, from 1.4): Minecraft writes the time into every chunk it saves, and those were most of every upload. Nothing changes in the format of the copies.
+- **Known cost.** When the host rewrites half-empty packs, the others download that data again, now while they play.
+
 ## Google Drive (one click), 1.3.0
 
 **What it is.** A `gdrive` backend that talks to the Drive v3 REST API directly with the `drive.file`

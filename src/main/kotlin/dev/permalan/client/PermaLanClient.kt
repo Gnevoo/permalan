@@ -182,6 +182,7 @@ object PermaLanClient {
     fun onClientTick() {
         val mc = Minecraft.getInstance()
         dev.permalan.access.GuestAccess.onClientTick(mc)
+        GuestWorldUpdates.onClientTick(mc)
         if (!backupMaintenanceStarted) {
             backupMaintenanceStarted = true
             Backups.startupMaintenance(mc)
