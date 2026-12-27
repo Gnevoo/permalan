@@ -185,7 +185,7 @@ class WorldSettingsScreen(
     }
     //?}
 
-    //? if >=1.20.5 {
+    //? if >=1.20.2 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
     //?} else
     /*override fun renderBackground(guiGraphics: GuiGraphics) {*/
@@ -193,7 +193,7 @@ class WorldSettingsScreen(
         // so the vanilla background and the dimming fill cover the full physical screen.
         guiGraphics.pushPose()
         guiGraphics.translate(0.0f, -TITLE_BAND.toFloat())
-        //? if >=1.20.5 {
+        //? if >=1.20.2 {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
         //?} else
         /*super.renderBackground(guiGraphics)*/
@@ -279,7 +279,7 @@ class WorldSettingsScreen(
         super.mouseDragged(mouseX, mouseY - TITLE_BAND, button, dragX, dragY)
     //?}
 
-    //? if >=1.20.5 {
+    //? if >=1.20.2 {
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean =
         super.mouseScrolled(mouseX, mouseY - TITLE_BAND, scrollX, scrollY)
     //?} else {

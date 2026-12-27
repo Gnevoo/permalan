@@ -12,12 +12,6 @@ import dev.permalan.mc.gui.EditBox
 
 // The 1.12.2 version of src/main/kotlin/dev/permalan/compat/legacy/Widgets.kt, on dev.permalan.mc.gui.
 
-typealias Tooltip = dev.permalan.mc.gui.Tooltip
-
-fun AbstractWidget.setTooltip(tooltip: Tooltip?) {
-    hoverText = tooltip
-}
-
 /** Grey text shown while the box is empty and not being typed in. */
 fun EditBox.setHint(text: Component) {
     hint = text

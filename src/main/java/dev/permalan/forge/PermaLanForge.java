@@ -7,7 +7,7 @@ import dev.permalan.access.LinkCommand;
 import dev.permalan.client.PermaLanCommands;
 import dev.permalan.client.ui.CloudIndicator;
 import net.minecraftforge.api.distmarker.Dist;
-//? if >=1.17 {
+//? if >=1.18 {
 import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 //?} else
 /*import net.minecraftforge.client.event.ClientChatEvent;*/
@@ -37,6 +37,11 @@ public class PermaLanForge {
                     return ModList.get().getModContainerById(mod.getModId())
                         .flatMap(c -> c.getCustomExtension(net.minecraftforge.fml.ExtensionPoint.DISPLAYTEST))
                         .map(test -> net.minecraftforge.fml.network.FMLNetworkConstants.IGNORESERVERONLY.equals(test.getLeft().get()))
+                        .orElse(false);
+                    *///?} else if <1.18 {
+                    /*return ModList.get().getModContainerById(mod.getModId())
+                        .flatMap(c -> c.getCustomExtension(net.minecraftforge.fml.IExtensionPoint.DisplayTest.class))
+                        .map(test -> net.minecraftforge.network.FMLNetworkConstants.IGNORESERVERONLY.equals(test.suppliedVersion().get()))
                         .orElse(false);
                     *///?} else {
                     return mod.getConfig().getConfigElement("displayTest")
@@ -74,7 +79,7 @@ public class PermaLanForge {
             .map(c -> c.getModInfo().getVersion().toString()).orElse(null);
         PermaLan.INSTANCE.init("forge");
         PermaLanForgeNet.register();
-        //? if >=1.17 {
+        //? if >=1.18 {
         MinecraftForge.EVENT_BUS.addListener(this::onRegisterClientCommands);
         //?} else
         /*MinecraftForge.EVENT_BUS.addListener(this::onClientChat);*/
@@ -82,8 +87,8 @@ public class PermaLanForge {
         MinecraftForge.EVENT_BUS.addListener(PermaLanForge::onHud);
     }
 
-    //? if <1.17 {
-    /*// Forge 1.16 has no client commands: /permalan is read from what the player sends.
+    //? if <1.18 {
+    /*// Forge has no client commands before 1.18: /permalan is read from what the player sends.
     private void onClientChat(ClientChatEvent event) {
         if (!PermaLanCommands.run(event.getOriginalMessage())) return;
         event.setCanceled(true);
@@ -95,7 +100,7 @@ public class PermaLanForge {
         LinkCommand.INSTANCE.register(event.getDispatcher());
     }
 
-    //? if >=1.17 {
+    //? if >=1.18 {
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
         event.getDispatcher().register(PermaLanCommands.tree());
     }

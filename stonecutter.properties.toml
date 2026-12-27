@@ -40,6 +40,21 @@ mod.mc_compat = "[1.16.5]"
 mod.forge_range = "[36,)"
 deps.forge = "1.16.5-36.2.42"
 
+["1.17.1"]
+mod.mc_releases = ["1.17.1"]
+mod.pack_resource = "7"
+mod.pack_data = "7"
+
+[fabric."1.17.1"]
+mod.mc_compat = "1.17.1"
+deps.fabric_api = "0.46.1+1.17"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[forge."1.17.1"]
+mod.mc_compat = "[1.17.1]"
+mod.forge_range = "[37,)"
+deps.forge = "1.17.1-37.1.1"
+
 ["1.18.2"]
 mod.mc_releases = ["1.18.2"]
 mod.pack_resource = "8"
@@ -70,6 +85,21 @@ mod.mc_compat = "[1.19.2]"
 mod.forge_range = "[43,)"
 deps.forge = "1.19.2-43.5.2"
 
+["1.19.4"]
+mod.mc_releases = ["1.19.4"]
+mod.pack_resource = "13"
+mod.pack_data = "12"
+
+[fabric."1.19.4"]
+mod.mc_compat = "1.19.4"
+deps.fabric_api = "0.87.2+1.19.4"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[forge."1.19.4"]
+mod.mc_compat = "[1.19.4]"
+mod.forge_range = "[45,)"
+deps.forge = "1.19.4-45.4.5"
+
 ["1.20.1"]
 mod.mc_releases = ["1.20", "1.20.1"]
 mod.pack_resource = "15"
@@ -87,6 +117,31 @@ deps.forge = "1.20.1-47.4.32"
 # KFF 4.13.0 bundles exactly Kotlin 2.4.21 (gradle/libs.versions.toml), so the variants stay in lockstep
 deps.kff = "4.13.0"
 
+["1.20.4"]
+mod.mc_releases = ["1.20.4"]
+mod.pack_resource = "22"
+mod.pack_data = "26"
+
+[fabric."1.20.4"]
+mod.mc_compat = "1.20.4"
+deps.fabric_api = "0.97.3+1.20.4"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+["1.20.6"]
+mod.mc_releases = ["1.20.6"]
+mod.pack_resource = "32"
+mod.pack_data = "41"
+
+[fabric."1.20.6"]
+mod.mc_compat = "1.20.6"
+deps.fabric_api = "0.100.8+1.20.6"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[neoforge."1.20.6"]
+mod.mc_compat = "[1.20.6]"
+deps.neo_loader = "20.6.144"
+deps.kff = "5.13.0"
+
 ["1.21.1"]
 # Minecraft releases this jar is listed for on Modrinth/CurseForge
 mod.mc_releases = ["1.21", "1.21.1"]
@@ -102,6 +157,66 @@ deps.flk = "1.14.4+kotlin.2.5.0"
 mod.mc_compat = "[1.21, 1.21.1]"
 deps.neo_loader = "21.1.80"
 deps.kff = "5.13.0"
+
+["1.21.4"]
+mod.mc_releases = ["1.21.4"]
+mod.pack_resource = "46"
+mod.pack_data = "61"
+
+[fabric."1.21.4"]
+mod.mc_compat = "1.21.4"
+deps.fabric_api = "0.119.4+1.21.4"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[neoforge."1.21.4"]
+mod.mc_compat = "[1.21.4]"
+deps.neo_loader = "21.4.161"
+deps.kff = "5.13.0"
+
+["1.21.5"]
+mod.mc_releases = ["1.21.5"]
+mod.pack_resource = "55"
+mod.pack_data = "71"
+
+[fabric."1.21.5"]
+mod.mc_compat = "1.21.5"
+deps.fabric_api = "0.128.2+1.21.5"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[neoforge."1.21.5"]
+mod.mc_compat = "[1.21.5]"
+deps.neo_loader = "21.5.101"
+deps.kff = "5.13.0"
+
+["1.21.8"]
+mod.mc_releases = ["1.21.8"]
+mod.pack_resource = "64"
+mod.pack_data = "81"
+
+[fabric."1.21.8"]
+mod.mc_compat = "1.21.8"
+deps.fabric_api = "0.136.1+1.21.8"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[neoforge."1.21.8"]
+mod.mc_compat = "[1.21.8]"
+deps.neo_loader = "21.8.57"
+deps.kff = "5.13.0"
+
+["1.21.10"]
+mod.mc_releases = ["1.21.10"]
+mod.pack_resource = "69.0"
+mod.pack_data = "88.0"
+
+[fabric."1.21.10"]
+mod.mc_compat = "1.21.10"
+deps.fabric_api = "0.138.4+1.21.10"
+deps.flk = "1.14.4+kotlin.2.5.0"
+
+[neoforge."1.21.10"]
+mod.mc_compat = "[1.21.10]"
+deps.neo_loader = "21.10.64"
+deps.kff = "6.6.0"
 
 ["1.21.11"]
 mod.mc_releases = ["1.21.11"]

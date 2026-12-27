@@ -35,7 +35,7 @@ fun InputStream.skipFully(count: Long) {
 
 /** Parses [text] as JSON. */
 fun parseJson(text: String): JsonElement =
-    //? if >=1.17 {
+    //? if >=1.18 {
     com.google.gson.JsonParser.parseString(text)
     //?} else
     /*com.google.gson.JsonParser().parse(text)*/

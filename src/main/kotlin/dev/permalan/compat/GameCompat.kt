@@ -22,8 +22,10 @@ fun translationKey(text: Component): String? =
 
 /** Whether players can hurt each other: a game rule from 1.21.9 on, always on in singleplayer before. */
 fun pvpAllowed(server: IntegratedServer): Boolean =
-    //? if >=1.21.9 {
+    //? if >=1.21.11 {
     /*server.overworld().gameRules.get(net.minecraft.world.level.gamerules.GameRules.PVP)
+    *///?} else if >=1.21.9 {
+    /*server.overworld().gameRules.getBoolean(net.minecraft.world.level.GameRules.RULE_PVP)
     *///?} else
     server.isPvpAllowed
 
@@ -36,7 +38,7 @@ fun PlayerList.broadcast(text: Component) =
 
 val ServerPlayer.remote: java.net.SocketAddress?
     get() =
-        //? if >=1.20 {
+        //? if >=1.19.4 {
         connection.remoteAddress
         //?} else
         /*connection.connection.remoteAddress*/
@@ -99,14 +101,14 @@ fun setServerIcon(server: MinecraftServer, png: ByteArray) {
 
 /** The players' connections, also of those the player list no longer has. */
 fun MinecraftServer.openConnections(): List<net.minecraft.network.Connection>? =
-    //? if >=1.17 {
+    //? if >=1.18 {
     connection?.connections
     //?} else
     /*connection?.let { (it as dev.permalan.mixin.ServerConnectionsAccessor).`permalan$connections`() }*/
 
 /** What vanilla's own autosave does. */
 fun MinecraftServer.savePlayersAndChunks() {
-    //? if >=1.17 {
+    //? if >=1.18 {
     saveEverything(true, false, false)
     //?} else {
     /*playerList.saveAll()

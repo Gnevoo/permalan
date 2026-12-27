@@ -263,7 +263,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         return false
     }
 
-    //? if >=1.20.5 {
+    //? if >=1.20.2 {
     override fun renderBackground(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
         super.renderBackground(guiGraphics, mouseX, mouseY, partialTick)
     //?} else {
@@ -281,7 +281,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
     }
 
     override fun render(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float) {
-        //? if <1.20.5
+        //? if <1.20.2
         /*renderBackground(guiGraphics)*/
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         if (autoInvite != null) {

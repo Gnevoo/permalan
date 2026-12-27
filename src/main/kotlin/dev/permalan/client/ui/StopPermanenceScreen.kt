@@ -167,7 +167,7 @@ class StopPermanenceScreen(
         }
     }
 
-    //? if >=1.20.5 {
+    //? if >=1.20.2 {
     override fun mouseScrolled(mouseX: Double, mouseY: Double, scrollX: Double, scrollY: Double): Boolean {
         if (phase === Phase.Warn && warnMaxScroll > 0) {
             val next = (warnScroll - (scrollY * SCROLL_STEP).toInt()).coerceIn(0, warnMaxScroll)

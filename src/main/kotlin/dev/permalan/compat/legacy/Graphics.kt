@@ -5,7 +5,10 @@ import com.mojang.blaze3d.vertex.PoseStack
 import dev.hopline.compat.legacy.GuiGraphics
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.Font
-import net.minecraft.client.gui.components.Widget
+//? if >=1.19.4 {
+import net.minecraft.client.gui.components.Renderable as Widget
+//?} else
+/*import net.minecraft.client.gui.components.Widget*/
 import net.minecraft.network.chat.Component
 import net.minecraft.util.FormattedCharSequence
 

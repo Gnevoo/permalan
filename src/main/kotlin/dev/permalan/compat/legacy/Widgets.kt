@@ -2,7 +2,6 @@
 package dev.permalan.compat.legacy
 
 import com.mojang.blaze3d.vertex.PoseStack
-import dev.hopline.compat.legacy.Button
 import dev.hopline.compat.legacy.GuiGraphics
 import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.components.EditBox
@@ -11,18 +10,6 @@ import net.minecraft.network.chat.Component
 import net.minecraft.client.gui.components.AbstractButton as VanillaButton
 import net.minecraft.client.gui.components.AbstractWidget as VanillaWidget
 import net.minecraft.client.gui.components.ContainerObjectSelectionList as VanillaList
-
-/** Hover text of a widget; [HoverTexts] draws it. */
-class Tooltip private constructor(val text: Component) {
-    companion object {
-        fun create(text: Component): Tooltip = Tooltip(text)
-    }
-}
-
-fun VanillaWidget.setTooltip(tooltip: Tooltip?) = HoverTexts.setTooltip(this, tooltip?.text)
-
-fun Button.Builder.tooltip(tooltip: Tooltip): Button.Builder =
-    tooltip(dev.hopline.compat.legacy.Tooltip.create(tooltip.text))
 
 /** Grey text shown while the box is empty and not being typed in. */
 fun EditBox.setHint(text: Component) = HoverTexts.setHint(this, text)
@@ -33,39 +20,41 @@ abstract class DrawnWidget(x: Int, y: Int, width: Int, height: Int, message: Com
 
     abstract fun renderWidget(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float)
 
-    abstract fun updateWidgetNarration(narrationElementOutput: NarrationElementOutput)
+    //? if <1.19.4
+    /*abstract fun updateWidgetNarration(narrationElementOutput: NarrationElementOutput)*/
 
-    final override fun renderButton(poseStack: PoseStack, mouseX: Int, mouseY: Int, partialTick: Float) =
+    final override fun /*? if >=1.19.4 {*/renderWidget/*?} else {*//*renderButton*//*?}*/(poseStack: PoseStack, mouseX: Int, mouseY: Int, partialTick: Float) =
         renderWidget(GuiGraphics(poseStack), mouseX, mouseY, partialTick)
 
-    //? if >=1.17 {
-    final override fun updateNarration(narrationElementOutput: NarrationElementOutput) =
+    //? if >=1.17 && <1.19.4 {
+    /*final override fun updateNarration(narrationElementOutput: NarrationElementOutput) =
         updateWidgetNarration(narrationElementOutput)
-    //?}
+    *///?}
 }
 
 /** The same for a button. */
 abstract class AbstractButton(x: Int, y: Int, width: Int, height: Int, message: Component) :
     VanillaButton(x, y, width, height, message) {
 
-    //? if >=1.17 {
-    fun isHovered(): Boolean = isHovered
-    //?} else {
+    //? if >=1.18 && <1.19.4 {
+    /*fun isHovered(): Boolean = isHovered
+    *///?} else if <1.17 {
     /*/^* The message is what is read aloud here, and it is enough. ^/
     protected fun defaultButtonNarrationText(@Suppress("UNUSED_PARAMETER") output: NarrationElementOutput) = Unit
     *///?}
 
     abstract fun renderWidget(g: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float)
 
-    abstract fun updateWidgetNarration(output: NarrationElementOutput)
+    //? if <1.19.4
+    /*abstract fun updateWidgetNarration(output: NarrationElementOutput)*/
 
-    final override fun renderButton(poseStack: PoseStack, mouseX: Int, mouseY: Int, partialTick: Float) =
+    final override fun /*? if >=1.19.4 {*/renderWidget/*?} else {*//*renderButton*//*?}*/(poseStack: PoseStack, mouseX: Int, mouseY: Int, partialTick: Float) =
         renderWidget(GuiGraphics(poseStack), mouseX, mouseY, partialTick)
 
-    //? if >=1.17 {
-    final override fun updateNarration(narrationElementOutput: NarrationElementOutput) =
+    //? if >=1.17 && <1.19.4 {
+    /*final override fun updateNarration(narrationElementOutput: NarrationElementOutput) =
         updateWidgetNarration(narrationElementOutput)
-    //?}
+    *///?}
 }
 
 /** Only the rows: the lists themselves extend Hopline's RowList. */

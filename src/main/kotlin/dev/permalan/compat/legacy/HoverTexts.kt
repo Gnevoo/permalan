@@ -47,7 +47,7 @@ object HoverTexts {
         val mouseY = (mc.mouseHandler.ypos() * mc.window.guiScaledHeight / mc.window.screenHeight.coerceAtLeast(1)).toInt()
         fun underMouse(w: AbstractWidget) =
             mouseX >= w.x && mouseX < w.x + w.width && mouseY >= w.y + shiftY && mouseY < w.y + shiftY + w.height
-        //? if >=1.17 {
+        //? if >=1.18 {
         val shown = widgets.filter { it in tooltips && it.isHoveredOrFocused }
         //?} else
         /*val shown = widgets.filter { it in tooltips && it.isHovered() } // the same under its older name*/

@@ -12,9 +12,12 @@ base.archivesName = "${sc.properties["mod.id"]}-fabric-${sc.current.version}"
 val requiredJava: JavaVersion = when {
     sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
     sc.current.parsed >= "1.20.5" -> JavaVersion.VERSION_21
-    sc.current.parsed >= "1.17" -> JavaVersion.VERSION_17
+    sc.current.parsed >= "1.18" -> JavaVersion.VERSION_17
+    sc.current.parsed >= "1.17" -> JavaVersion.VERSION_16
     else -> JavaVersion.VERSION_1_8
 }
+// Java 16 is no longer maintained: JDK 17 compiles for it.
+val toolchainJava: Int = if (requiredJava == JavaVersion.VERSION_16) 17 else requiredJava.majorVersion.toInt()
 
 // The other loader's entrypoints don't compile here.
 sourceSets.main {
@@ -24,6 +27,7 @@ sourceSets.main {
 
 // Stand-ins for what Minecraft has from 1.20 on.
 if (sc.current.parsed >= "1.20") kotlin.sourceSets.main { kotlin.exclude("dev/permalan/compat/legacy/**") }
+if (sc.current.parsed >= "1.19.4") kotlin.sourceSets.main { kotlin.exclude("dev/permalan/compat/legacy/Tooltip.kt") }
 
 // Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
 // repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
@@ -77,12 +81,13 @@ java {
     targetCompatibility = requiredJava
     sourceCompatibility = requiredJava
     toolchain {
-        languageVersion = JavaLanguageVersion.of(requiredJava.majorVersion)
+        languageVersion = JavaLanguageVersion.of(toolchainJava)
     }
 }
 
 kotlin {
-    jvmToolchain(requiredJava.majorVersion.toInt())
+    jvmToolchain(toolchainJava)
+    compilerOptions.jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.fromTarget(requiredJava.toString())
 }
 
 tasks {

@@ -213,6 +213,15 @@ and our jar is relocated to use that copy.
 Forge up to 1.20.1 draws the HUD with a class of its own that never calls `Gui.render`, so the cloud icon is drawn from
 its HUD event there (it was missing on Forge 1.20.1 before 1.3.9).
 
+## Versions in between: 1.17.1, 1.19.4, 1.20.4, 1.20.6, 1.21.4, 1.21.5, 1.21.8 and 1.21.10
+
+Same sources, new thresholds. They need Hopline 1.3.0, the first one with these versions. 1.20.4 is Fabric only and 1.17.1
+is compiled for Java 16; the reasons, and why 1.13.2 to 1.15.2 are left out, are in Hopline's DECISIONS.md.
+
+- **Leaving a world from the pause menu** goes through the static `PauseScreen.disconnectFromWorld` on 1.21.6-1.21.8, so
+  `PauseScreenDisconnectMixin` has a static handler for those versions.
+- **Forge 1.17 has no client commands**: `/permalan` is read from the chat, as on 1.16.5.
+
 ## Minecraft 1.16.5 (1.3.10)
 
 The same sources again, on Java 8 this time. Mods can be built on the Hopline jars of 1.16.5 since 1.2.3.
