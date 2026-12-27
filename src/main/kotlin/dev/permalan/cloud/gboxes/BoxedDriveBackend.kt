@@ -2,7 +2,6 @@ package dev.permalan.cloud.gboxes
 
 import com.google.gson.Gson
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.Quota
 import dev.permalan.cloud.RemoteFile
@@ -12,6 +11,7 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.SecureRandom
+import dev.permalan.util.parseJson
 
 /**
  * A path filesystem emulated on a FIXED pool of Drive files ("boxes") that the world's creator made.
@@ -64,7 +64,7 @@ class BoxedDriveBackend(
 
     private fun parseDir(version: String, bytes: ByteArray): Dir {
         if (bytes.isEmpty()) return Dir(version, emptyMap(), null)
-        val root = JsonParser.parseString(String(bytes, Charsets.UTF_8)).asJsonObject
+        val root = parseJson(String(bytes, Charsets.UTF_8)).asJsonObject
         val out = LinkedHashMap<String, Entry>()
         root.getAsJsonObject("files")?.entrySet()?.forEach { (p, v) ->
             val o = v.asJsonObject

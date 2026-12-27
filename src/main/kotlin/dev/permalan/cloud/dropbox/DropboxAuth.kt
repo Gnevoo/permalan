@@ -1,8 +1,8 @@
 package dev.permalan.cloud.dropbox
 
-import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpServer
 import dev.permalan.util.longLenient
+import dev.permalan.util.parseJson
 import dev.permalan.util.strLenient
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -35,7 +35,7 @@ data class Tokens(val accessToken: String, val refreshToken: String?, val expire
 }
 
 private fun urlEncode(value: String): String =
-    URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20")
+    URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
 /** Generates a PKCE verifier (64 URL-safe chars) and its S256 challenge (base64url, no padding). */
 fun newPkce(): Pkce {
@@ -118,7 +118,7 @@ private fun requestTokens(http: HttpClient, oauthBase: String, form: Map<String,
         throw IOException("Dropbox token request failed: HTTP ${response.statusCode()}")
     }
     val json = try {
-        JsonParser.parseString(response.body()).asJsonObject
+        parseJson(response.body()).asJsonObject
     } catch (e: Exception) {
         throw IOException("Dropbox token response was not a JSON object", e)
     }
@@ -194,8 +194,8 @@ class LoopbackReceiver(port: Int = 53682) : AutoCloseable {
             val idx = part.indexOf('=')
             val rawKey = if (idx >= 0) part.substring(0, idx) else part
             val rawValue = if (idx >= 0) part.substring(idx + 1) else ""
-            result[URLDecoder.decode(rawKey, StandardCharsets.UTF_8)] =
-                URLDecoder.decode(rawValue, StandardCharsets.UTF_8)
+            result[URLDecoder.decode(rawKey, "UTF-8")] =
+                URLDecoder.decode(rawValue, "UTF-8")
         }
         return result
     }

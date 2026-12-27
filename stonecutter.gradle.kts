@@ -5,6 +5,8 @@ plugins {
     // Legacy Forge (MC 1.17-1.20.1): same ModDevGradle line, adds SRG reobfuscation + mixin refmaps
     alias(libs.plugins.moddev.legacyforge) apply false
     alias(libs.plugins.mod.publish) apply false
+    // Only its ShadowJar task class is used, by the Forge variants that share the Kotlin inside Hopline
+    alias(libs.plugins.shadow) apply false
 }
 
 stonecutter active "1.21.1-fabric"
@@ -70,6 +72,41 @@ stonecutter parameters {
             replace("override fun renderWidget(", "override fun extractWidgetRenderState(")
             replace("override fun renderContents(", "override fun extractContents(")
             replace("override fun renderContent(", "override fun extractContent(")
+        }
+        // Stand-ins for GUI and text classes older versions do not have (dev.hopline.compat.legacy, dev.permalan.compat.legacy)
+        // An `if`, not a condition: even when inactive this one would hide the import from the 26.1 rename above
+        if (current.parsed < "1.20") string(true) {
+            replace("import net.minecraft.client.gui.GuiGraphics\n", "import dev.hopline.compat.legacy.GuiGraphics\nimport dev.permalan.compat.legacy.*\n")
+            replace("import net.minecraft.client.gui.components.EditBox\n", "import net.minecraft.client.gui.components.EditBox\nimport dev.permalan.compat.legacy.setHint\n")
+            replace("import net.minecraft.client.gui.components.AbstractButton\n", "import dev.permalan.compat.legacy.AbstractButton\n")
+            replace("import net.minecraft.client.gui.components.ContainerObjectSelectionList\n", "import dev.permalan.compat.legacy.ContainerObjectSelectionList\n")
+            replace("import net.minecraft.client.gui.components.MultiLineTextWidget\n", "import dev.permalan.compat.legacy.MultiLineTextWidget\n")
+            replace("import net.minecraft.client.gui.components.tabs.", "import dev.permalan.compat.legacy.")
+            replace("import net.minecraft.client.gui.navigation.ScreenRectangle\n", "import dev.permalan.compat.legacy.ScreenRectangle\n")
+            replace("import net.minecraft.client.gui.screens.FaviconTexture\n", "import dev.permalan.compat.legacy.FaviconTexture\n")
+            replace("import dev.hopline.compat.buildTabBar\n", "import dev.permalan.compat.legacy.buildTabBar\n")
+        }
+        string(current.parsed < "1.19.4") {
+            replace("import net.minecraft.client.gui.components.Button\n", "import dev.hopline.compat.legacy.Button\n")
+            replace("import net.minecraft.client.gui.components.Tooltip\n", "import dev.permalan.compat.legacy.Tooltip\n")
+        }
+        string(current.parsed < "1.19") {
+            replace("mc.user.profileId", "dev.permalan.compat.profileId(mc)")
+            replace("Component.literal(", "dev.hopline.compat.legacy.Texts.literal(")
+            replace("Component.translatable(", "dev.hopline.compat.legacy.Texts.translatable(")
+            replace("Component.empty(", "dev.hopline.compat.legacy.Texts.empty(")
+        }
+        // Minecraft 1.16 runs on Java 8: no java.net.http there
+        // An `if` here too: when inactive, the imports above of 1.17 to 1.19 would be renamed the other way
+        if (current.parsed < "1.17") string(true) {
+            replace("import java.net.http.", "import dev.hopline.compat.java8.")
+            replace("import net.minecraft.client.multiplayer.resolver.ServerAddress", "import net.minecraft.client.multiplayer.ServerAddress")
+            replace("import dev.hopline.compat.cycleBuilder\n", "import dev.permalan.compat.legacy.cycleBuilder\n")
+            replace("import net.minecraft.client.gui.components.CycleButton\n", "import dev.permalan.compat.legacy.CycleButton\n")
+            replace("import net.minecraft.client.gui.narration.", "import dev.permalan.compat.legacy.")
+            replace("net.minecraftforge.network.", "net.minecraftforge.fml.network.")
+            // Java mixins only; Kotlin screens get addRenderableWidget from HoplineScreen and PlainScreen
+            replace("addRenderableWidget(\n            Button", "addButton(\n            Button")
         }
         string(current.parsed >= "1.21.9") {
             replace("import net.minecraft.client.gui.screens.EditServerScreen;", "import net.minecraft.client.gui.screens.ManageServerScreen;")

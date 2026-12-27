@@ -4,7 +4,8 @@
   "package": "dev.permalan.mixin",
   "compatibilityLevel": "${mixin_java}",
   "mixins": [
-    "MinecraftServerStatusIconAccessor"
+    "MinecraftServerStatusIconAccessor",
+    "ServerConnectionsAccessor"
   ],
   "client": [
     "ChatPublishLineMixin",

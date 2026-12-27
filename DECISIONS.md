@@ -133,3 +133,60 @@ can tell them apart. `ModContent` marks what touches the world; anything it cann
 marked as well, because ignoring a content mod can delete its blocks for good.
 
 Hopline is a separate required mod again: it was bundled in 1.3.3 and 1.3.4 only while CurseForge had not approved it.
+
+## A world is only opened with its Minecraft version (1.3.9)
+
+A cloud world is never opened with another Minecraft version, newer or older, and there is no "continue anyway": a newer
+one converts it for good and leaves the friends on the old version out, an older one damages it. `JoinFlow` compares the
+`level.dat` in the cloud with the running game (`WorldVersion`) before the local copy is touched. Releases that play
+together and write the same worlds count as the same (1.20 and 1.20.1, 1.21 and 1.21.1).
+
+## Minecraft 1.18.2 and 1.19.2 (1.3.9)
+
+The same sources as the other versions. What the old game lacks has a stand-in with the same name and methods in
+`dev.permalan.compat.legacy` (or Hopline's `dev.hopline.compat.legacy`), and the replacements in `stonecutter.gradle.kts`
+swap the imports, so the screens are written once. The legacy package is left out of the jars for 1.20 and newer.
+
+On Forge there is no Kotlin for Forge to depend on: Hopline carries Kotlin relocated to `dev.hopline.shadow.kotlin`
+and our jar is relocated to use that copy.
+
+Forge up to 1.20.1 draws the HUD with a class of its own that never calls `Gui.render`, so the cloud icon is drawn from
+its HUD event there (it was missing on Forge 1.20.1 before 1.3.9).
+
+## Minecraft 1.16.5 (1.3.10)
+
+The same sources again, on Java 8 this time. Mods can be built on the Hopline jars of 1.16.5 since 1.2.3.
+
+- **HTTP** comes from `dev.hopline.compat.java8`, Hopline's stand-in for `java.net.http`: the storage backends only change
+  their imports. It also trusts the root certificates old Java 8 runtimes lack.
+- **Forge 1.16.5 is a nested build** (`forge-1.16/`), for the same reasons as Hopline's: ModDevGradle starts at 1.17 and
+  Architectury Loom cannot share a build with Fabric Loom. `:1.16.5-forge` generates the sources and runs it. The jar uses
+  the Kotlin inside Hopline, as on 1.18.2.
+- **Saves**: 1.16.5 has no `saveEverything`; vanilla saves the players and then calls `saveAllChunks`, so the hook that
+  follows its saves is there, except for the one of `stopServer`. The region files are the same, with the chunk's
+  position inside `Level` and its entities in the same file.
+- **Game mode**: opening to LAN sets one for every player in the player list instead of asking the world, so
+  `PlayerListMixin` clears it for permanent worlds.
+- **Forge 1.16 has no client commands**: `/permalan` is read from what the player sends.
+
+On every Forge version up to 1.20.1 the password is asked inside the world, so a wrong one looked like a lost connection:
+the guest was sent back in and asked again without a word. The disconnect screen now stays, with its reason.
+
+## Minecraft 1.12.2 (1.3.11)
+
+Forge only, with the same cloud format and the same invites. MixinBooter is required, as for Hopline.
+
+- **Nested build** (`forge-1.12/`) with RetroFuturaGradle, like Hopline's: `:1.12.2-forge` generates the sources,
+  `mapNames` puts the old names in them (`names.txt`) and they compile next to `forge-1.12/src`. What the game lacks comes
+  from `dev.hopline.mc` (Hopline's 1.12.2 names, now part of its public API) and from `dev.permalan.mc`, which has the
+  widgets, lists and tooltips the screens are written with. The language files become `.lang` files, with the few game
+  texts 1.12.2 does not have.
+- **Chunks are written late**: the game hands them to its file thread, which rests between one and the next. Reading the
+  region files right after a save would miss some, so an upload waits for that thread (`finishChunkWrites`). The last save
+  of a closing world also queues the chunks the game had left for later.
+- **Chunks over 1 MB** stay in the region file, with 255 in the size byte and the real length in the chunk (a Forge
+  extension). `RegionCodec` reads and writes them that way; newer versions move them to `.mcc` files.
+- **Players**: `level.dat` holds a copy of the host's player and the game prefers it over `playerdata`. It is ignored in
+  permanent worlds, or the next host would become the previous one.
+- **Closing a world blocks the screen** until it is saved, so the notice about a slow save cannot be drawn there.
+- **No file dialog library**: the world icon is chosen with Java's own dialog.

@@ -1,6 +1,6 @@
 package dev.permalan.cloud.gdrive
 
-import com.google.gson.JsonParser
+import dev.permalan.util.parseJson
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -42,7 +42,7 @@ class DrivePickerSignInTest {
             val idx = part.indexOf('=')
             if (idx < 0) continue
             if (part.substring(0, idx) == name) {
-                return URLDecoder.decode(part.substring(idx + 1), StandardCharsets.UTF_8)
+                return URLDecoder.decode(part.substring(idx + 1), "UTF-8")
             }
         }
         return null
@@ -75,7 +75,7 @@ class DrivePickerSignInTest {
                     )
                 }
                 req.method == "POST" && req.path == "/drive/claim" -> {
-                    val json = JsonParser.parseString(req.body).asJsonObject
+                    val json = parseJson(req.body).asJsonObject
                     val verifier = json.get("verifier")?.asString
                     val handoff = json.get("handoff")?.asString
                     val challenge = challengeSeen.get()
@@ -122,7 +122,7 @@ class DrivePickerSignInTest {
     fun emptyPickerFileIdsStillOpenBrokerStartUrl() {
         val openedUrl = AtomicReference<String>()
         fake.handler = { req ->
-            if (req.method == "POST" && req.path == "/drive/claim" && JsonParser.parseString(req.body).asJsonObject.get("handoff")?.asString == "abc") {
+            if (req.method == "POST" && req.path == "/drive/claim" && parseJson(req.body).asJsonObject.get("handoff")?.asString == "abc") {
                 FakeResponse(200, """{"access_token":"at-plain","refresh_token":"rt-plain","expires_in":60}""")
             } else {
                 FakeResponse(200, "")

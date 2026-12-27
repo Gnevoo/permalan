@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "package": "dev.permalan.mixin",
+  "compatibilityLevel": "JAVA_8",
+  "refmap": "permalan.refmap.json",
+  "minVersion": "0.8.7",
+  "client": [
+    "ChatPublishLineMixin",
+    "IntegratedServerMixin",
+    "MinecraftMixin",
+    "MinecraftServerMixin",
+    "NetworkSystemAccessor",
+    "PauseScreenDisconnectMixin",
+    "PauseScreenMixin",
+    "PlayerListMixin",
+    "PlayerTabOverlayMixin",
+    "SelectWorldScreenMixin",
+    "WorldInfoAccessor",
+    "WorldListMixin",
+    "WorldServerMixin"
+  ],
+  "injectors": { "defaultRequire": 1 }
+}

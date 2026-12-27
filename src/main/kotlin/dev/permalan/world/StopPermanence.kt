@@ -7,6 +7,7 @@ import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.readText
 
 /** B49: decisions behind "Stop being permanent" / "Remove this world from my list". Pure, testable. */
 object StopPermanence {
@@ -58,7 +59,7 @@ object StopPermanence {
         val stateFile = cacheDir.resolve("state.json")
         if (!Files.isRegularFile(stateFile)) return null
         return try {
-            gson.fromJson(Files.readString(stateFile, Charsets.UTF_8), CachedState::class.java)?.lastHead
+            gson.fromJson(stateFile.readText(), CachedState::class.java)?.lastHead
         } catch (_: Exception) {
             null
         }

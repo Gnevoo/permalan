@@ -1,5 +1,6 @@
 package dev.permalan.sync
 
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -74,7 +75,7 @@ class PackCacheTest {
         Files.write(dir.resolve("2-0.pack"), ByteArray(50))
         Files.write(dir.resolve("0-0.pack"), ByteArray(30))
         Files.write(dir.resolve("9-9.pack"), ByteArray(70))
-        Files.writeString(dir.resolve("notes.txt"), "keep me")
+        dir.resolve("notes.txt").writeText("keep me")
         Files.write(dir.resolve(".tmp-1-0.pack-abc"), ByteArray(20))
         Files.write(dir.resolve(".hidden.pack"), ByteArray(10))
 

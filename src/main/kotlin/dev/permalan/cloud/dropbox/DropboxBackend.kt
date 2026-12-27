@@ -2,7 +2,6 @@ package dev.permalan.cloud.dropbox
 
 import dev.permalan.cloud.HttpRetry
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import dev.permalan.cloud.CasResult
 import dev.permalan.cloud.Quota
 import dev.permalan.cloud.RemoteFile
@@ -12,6 +11,8 @@ import dev.permalan.cloud.copyReporting
 import dev.permalan.util.boolLenient
 import dev.permalan.util.longLenient
 import dev.hopline.util.obj
+import dev.permalan.util.parseJson
+import dev.permalan.util.readUpTo
 import dev.permalan.util.strLenient
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -183,7 +184,7 @@ class DropboxBackend(
     private fun parseJson(bytes: ByteArray): JsonObject {
         val text = String(bytes, StandardCharsets.UTF_8)
         return try {
-            val element = JsonParser.parseString(text)
+            val element = parseJson(text)
             if (element.isJsonObject) element.asJsonObject else throw IOException("Dropbox returned non-object JSON")
         } catch (e: IOException) {
             throw e
@@ -225,7 +226,7 @@ class DropboxBackend(
             200 -> {
                 val resultHeader = response.headers().firstValue("Dropbox-API-Result").orElse(null)
                     ?: throw IOException("Dropbox readSmall: missing Dropbox-API-Result header")
-                val rev = JsonParser.parseString(resultHeader).asJsonObject.get("rev")?.asString
+                val rev = parseJson(resultHeader).asJsonObject.get("rev")?.asString
                     ?: throw IOException("Dropbox readSmall: Dropbox-API-Result missing rev")
                 Versioned(response.body(), rev)
             }
@@ -448,7 +449,7 @@ class DropboxBackend(
         }
         if (response.statusCode() != 200) {
             val status = response.statusCode()
-            val body = response.body().use { stream -> stream.readNBytes(512) }
+            val body = response.body().use { stream -> stream.readUpTo(512) }
             if (status == 409 && isNotFoundBody(body)) throw IOException("Dropbox file not found: $path")
             throw IOException(errorMessage("download", status, body))
         }

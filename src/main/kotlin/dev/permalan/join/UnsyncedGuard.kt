@@ -2,6 +2,7 @@ package dev.permalan.join
 
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.stream.Collectors
 
 object UnsyncedGuard {
     /** True when some file in worldDir (recursive, ignoring "session.lock") was modified more than toleranceMs after stateFile. False if worldDir or stateFile doesn't exist. */
@@ -30,7 +31,7 @@ object UnsyncedGuard {
             stream.filter { p ->
                 val name = p.fileName.toString()
                 Files.isRegularFile(p) && name.startsWith(prefix) && name.endsWith(".zip")
-            }.toList()
+            }.collect(Collectors.toList())
         }.sortedByDescending { Files.getLastModifiedTime(it).toMillis() }
         for (old in matching.drop(keep)) {
             Files.deleteIfExists(old)

@@ -9,6 +9,10 @@ import dev.hopline.compat.copyClick
 import dev.hopline.compat.showTextHover
 import dev.hopline.compat.show
 import dev.hopline.compat.mcVersionName
+import dev.permalan.compat.broadcast
+import dev.permalan.compat.openConnections
+import dev.permalan.compat.remote
+import dev.permalan.compat.savePlayersAndChunks
 import dev.permalan.PermaLan
 import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.client.ui.DriveBrokerDownScreen
@@ -348,6 +352,8 @@ object HostController {
                     PermaLan.LOG.warn("Failed to load world settings, using the cached copy: {}", e.message)
                     dev.permalan.world.WorldSettingsStore.readCache(mc.gameDirectory.toPath(), cloudId)
                 }
+                // The whitelist needs each player's UUID in this world, which the registry knows.
+                dev.hopline.players.HoplineIdentity.activeRegistry()?.awaitLoaded(5_000L)
                 try {
                     server.submit { dev.permalan.world.WorldSettingsApplier.apply(server, settings) }.join()
                 } catch (e: Exception) {
@@ -525,9 +531,12 @@ object HostController {
         // world: automatic uploads raced the slow shutdown save in the Xtroz98 log.
         synchronized(lock) { currentSession }?.pausePeriodicUploads()
         val playerList = server.playerListOrNull ?: return
-        val hasGuests = playerList.players.any { !isOwner(server, it) }
+        // Not only the player list: when the host leaves through the menu, Minecraft takes the guests off it
+        // before this runs, while they are still connected.
+        val hasGuests = playerList.players.any { !isOwner(server, it) } ||
+            server.openConnections()?.toTypedArray().orEmpty().any { it.isConnected && !it.isMemoryConnection }
         if (hasGuests) {
-            playerList.broadcastSystemMessage(Component.translatable("permalan.handoff.host_leaving"), false)
+            playerList.broadcast(Component.translatable("permalan.handoff.host_leaving"))
             // B46: publish "closing" before the players are kicked, so their first lease read already
             // says the host is saving. Bounded wait: the server is stopping anyway.
             val session = synchronized(lock) { currentSession }
@@ -720,7 +729,7 @@ object HostController {
             saveWorld = {
                 ignoringOwnSave.set(true)
                 try {
-                    server.saveEverything(true, false, false)
+                    server.savePlayersAndChunks()
                 } finally {
                     ignoringOwnSave.set(false)
                 }
@@ -737,6 +746,8 @@ object HostController {
                 resume
             },
             settle = {
+                //? if <1.13
+                //dev.permalan.compat.finishChunkWrites(server)
                 WorldSettle(
                     lastWrite = { WorldSettle.scan(worldDir) },
                     // Stop waiting once the server stops: its own save keeps the files busy, and the
@@ -994,7 +1005,7 @@ object HostController {
                 val via = if (isOwner(server, player) || player.uuid == hostId) {
                     "local"
                 } else {
-                    classifyVia(player.connection.remoteAddress)
+                    classifyVia(player.remote)
                 }
                 val peer = if (via == P2P_VIA) p2pByName[player.gameProfile.name] else null
                 val shownVia = when {
@@ -1099,10 +1110,7 @@ object HostController {
             try {
                 srv.execute {
                     val playerList = srv.playerListOrNull
-                    playerList?.broadcastSystemMessage(
-                        Component.translatable("permalan.host.lease_lost_kick"),
-                        false,
-                    )
+                    playerList?.broadcast(Component.translatable("permalan.host.lease_lost_kick"))
                 }
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to broadcast lease-lost message: {}", e.message)

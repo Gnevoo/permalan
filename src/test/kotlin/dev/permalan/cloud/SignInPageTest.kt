@@ -1,5 +1,6 @@
 package dev.permalan.cloud
 
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -19,8 +20,8 @@ class SignInPageTest {
         // Preview for manual review.
         val out = Paths.get("build", "signin-preview")
         Files.createDirectories(out)
-        Files.writeString(out.resolve("success-es.html"), es)
-        Files.writeString(out.resolve("failure-en.html"), SignInPage.failure("access_denied<x>", spanish = false))
+        out.resolve("success-es.html").writeText(es)
+        out.resolve("failure-en.html").writeText(SignInPage.failure("access_denied<x>", spanish = false))
     }
 
     @Test

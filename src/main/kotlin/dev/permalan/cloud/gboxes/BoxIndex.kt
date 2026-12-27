@@ -57,7 +57,7 @@ data class BoxIndex(val v: Int, val folder: String, val dir: String, val boxes: 
             http: HttpClient = defaultHttp,
             baseUrl: String = "https://drive.usercontent.google.com",
         ): BoxIndex {
-            val id = URLEncoder.encode(indexId, StandardCharsets.UTF_8)
+            val id = URLEncoder.encode(indexId, "UTF-8")
             val url = "$baseUrl/download?id=$id&export=download"
             val request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofSeconds(20))

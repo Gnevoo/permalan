@@ -24,10 +24,12 @@ import dev.permalan.client.ui.RemoveModsConfirmScreen
 import dev.permalan.join.WorldBackup
 import dev.permalan.join.UnsyncedGuard
 import dev.hopline.util.Json
+import kotlin.io.path.readText
 import net.minecraft.network.chat.ClickEvent
 import dev.hopline.p2p.P2pClient
 import dev.permalan.sync.UnsupportedWorldFormatException
 import net.minecraft.SharedConstants
+import dev.permalan.world.WorldVersion
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ConnectScreen
 import net.minecraft.client.gui.screens.Screen
@@ -277,7 +279,11 @@ object JoinFlow {
             Files.isDirectory(targetDir) &&
             cachedHead(cacheDir) == head
         var unsyncedBackup: Path? = null
-        if (!skipDownload) {
+        if (skipDownload) {
+            if (!versionFits(WorldVersion.of(targetDir.resolve("level.dat")), onFailure)) {
+                return HostResult.Failed
+            }
+        } else {
             if (existingBinding != null && Files.isDirectory(targetDir) &&
                 UnsyncedGuard.hasUnsyncedChanges(targetDir, cacheDir.resolve("state.json"))) {
                 unsyncedBackup = backupUnsyncedWorld(mc, worldName, targetDir, onStatus, onFailure)
@@ -359,9 +365,15 @@ object JoinFlow {
         var rateStartBytes = -1L
         val phaseReporter = StartPhaseReporter(leaseManager)
         try {
-            WorldDownloader(backend, cloudId, cacheDir) { replaced ->
-                Backups.store(mc).adoptReplaced(replaced, worldName)
-            }.download(head, targetDir) { doneBytes, totalBytes ->
+            WorldDownloader(
+                backend,
+                cloudId,
+                cacheDir,
+                onLevelDat = { bytes ->
+                    if (!versionFits(WorldVersion.of(bytes, cacheDir), onFailure)) throw VersionRefusedException()
+                },
+                onReplaced = { replaced -> Backups.store(mc).adoptReplaced(replaced, worldName) },
+            ).download(head, targetDir) { doneBytes, totalBytes ->
                 if (isCancelled()) {
                     throw InterruptedException("Cancelled")
                 }
@@ -390,6 +402,8 @@ object JoinFlow {
                     onStatus(status)
                 }
             }
+        } catch (_: VersionRefusedException) {
+            return false
         } catch (e: UnsupportedWorldFormatException) {
             if (isCancelled()) return false
             PermaLan.LOG.info(
@@ -653,6 +667,21 @@ object JoinFlow {
         }
     }
 
+    /** The world was saved with another Minecraft version and must not be opened; the player already knows. */
+    private class VersionRefusedException : RuntimeException()
+
+    /**
+     * A world is only opened with the Minecraft it was saved with: an older one loses what it does not know, and
+     * a newer one converts the world for good, which would leave everyone else out.
+     */
+    private fun versionFits(world: WorldVersion?, onFailure: (Component) -> Unit): Boolean {
+        val running = WorldVersion.running()
+        if (world == null || world.sameWorldsAs(running)) return true
+        PermaLan.LOG.info("World saved with Minecraft {}: not opened with {}", world.name, running.name)
+        onFailure(Component.translatable("permalan.join.other_version", world.name, running.name))
+        return false
+    }
+
     private fun publishClaimPhase(leaseManager: LeaseManager, phase: String?, progress: Int?) {
         try {
             if (!leaseManager.setStartPhase(phase, progress)) {
@@ -703,7 +732,7 @@ object JoinFlow {
         val stateFile = cacheDir.resolve("state.json")
         if (!Files.isRegularFile(stateFile)) return null
         return try {
-            gson.fromJson(Files.readString(stateFile, Charsets.UTF_8), CachedState::class.java)?.lastHead
+            gson.fromJson(stateFile.readText(), CachedState::class.java)?.lastHead
         } catch (_: Exception) {
             null
         }

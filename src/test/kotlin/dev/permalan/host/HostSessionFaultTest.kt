@@ -9,6 +9,8 @@ import dev.permalan.sync.StagingMirror
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
 import dev.permalan.testutil.FlakyBackend
+import kotlin.io.path.readText
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
@@ -16,6 +18,7 @@ import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.stream.Collectors
 import kotlin.random.Random
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -36,7 +39,7 @@ class HostSessionFaultTest {
         val rng = Random(seed)
         Files.write(dir.resolve("level.dat"), rng.nextBytes(1024))
         if (extraFile != null) {
-            Files.writeString(dir.resolve(extraFile), "extra-$seed", Charsets.UTF_8)
+            dir.resolve(extraFile).writeText("extra-$seed")
         }
         val chunks = listOf(
             ChunkEntry(0, 12345 + seed, 2, false, rng.nextBytes(256)),
@@ -92,7 +95,7 @@ class HostSessionFaultTest {
             s.filter { Files.isRegularFile(it) }
                 .map { dir.relativize(it).toString().replace('\\', '/') }
                 .sorted()
-                .toList()
+                .collect(Collectors.toList())
         }
         val expectedFiles = filesOf(expected)
         assertEquals(expectedFiles, filesOf(actual))
@@ -233,7 +236,7 @@ class HostSessionFaultTest {
             mutateLevel(worldDir, 97)
             assertIs<HostEvent.Error>(session.syncNow())
             assertEquals(head1, leaseHead(local))
-            val state1 = Files.readString(cacheDir.resolve("state.json"))
+            val state1 = cacheDir.resolve("state.json").readText()
             assertTrue(state1.contains(head1))
 
             failLease = false
@@ -241,7 +244,7 @@ class HostSessionFaultTest {
             assertEquals(3L, uploaded.generation)
             val head3 = "worlds/$cloudId/manifests/3.json"
             assertEquals(head3, leaseHead(local))
-            assertTrue(Files.readString(cacheDir.resolve("state.json")).contains(head3))
+            assertTrue(cacheDir.resolve("state.json").readText().contains(head3))
         } finally {
             session.stop(finalSync = false)
         }

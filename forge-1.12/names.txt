@@ -1,0 +1,66 @@
+# Modern (Mojang) names in the shared sources -> what they are on 1.12.2.
+# dev.hopline.mc is Hopline's layer of modern names for this version, dev.permalan.mc has what PermaLAN adds.
+net.minecraft.network.chat.TranslatableComponent	net.minecraft.util.text.TextComponentTranslation
+net.minecraft.network.chat.TextComponent	net.minecraft.util.text.TextComponentString
+net.minecraft.network.chat.TextColor	dev.permalan.mc.TextColor
+net.minecraft.network.chat.Component	dev.hopline.mc.Component
+net.minecraft.network.chat.ClickEvent	net.minecraft.util.text.event.ClickEvent
+net.minecraft.network.chat.HoverEvent	net.minecraft.util.text.event.HoverEvent
+net.minecraft.network.chat.Style	dev.hopline.mc.Style
+net.minecraft.network.FriendlyByteBuf	dev.hopline.mc.FriendlyByteBuf
+net.minecraft.ChatFormatting	dev.hopline.mc.ChatFormatting
+net.minecraft.SharedConstants	dev.permalan.mc.SharedConstants
+net.minecraft.util.FormattedCharSequence	dev.hopline.mc.FormattedCharSequence
+net.minecraft.resources.ResourceLocation	net.minecraft.util.ResourceLocation
+net.minecraft.client.server.IntegratedServer	net.minecraft.server.integrated.IntegratedServer
+net.minecraft.client.gui.components.toasts.SystemToast	dev.hopline.mc.SystemToast
+net.minecraft.client.gui.components.MultiLineLabel	dev.hopline.mc.MultiLineLabel
+net.minecraft.client.gui.components.AbstractWidget	dev.permalan.mc.gui.AbstractWidget
+net.minecraft.client.gui.components.AbstractButton	dev.permalan.mc.gui.AbstractButton
+net.minecraft.client.gui.components.EditBox	dev.permalan.mc.gui.EditBox
+net.minecraft.client.gui.components.events.GuiEventListener	dev.permalan.mc.gui.GuiEventListener
+net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen	dev.permalan.mc.JoinMultiplayerScreen
+net.minecraft.client.gui.screens.DisconnectedScreen	dev.permalan.mc.DisconnectedScreen
+net.minecraft.client.gui.screens.ConnectScreen	dev.permalan.mc.ConnectScreen
+net.minecraft.client.gui.screens.TitleScreen	dev.hopline.mc.TitleScreen
+net.minecraft.client.gui.screens.Screen	dev.hopline.mc.Screen
+net.minecraft.client.gui.Font	dev.hopline.mc.Font
+net.minecraft.client.renderer.texture.DynamicTexture	dev.hopline.mc.DynamicTexture
+com.mojang.blaze3d.platform.NativeImage	dev.hopline.mc.NativeImage
+net.minecraft.server.players.PlayerList	net.minecraft.server.management.PlayerList
+net.minecraft.server.level.ServerPlayer	dev.hopline.mc.ServerPlayer
+net.minecraft.server.level.ServerLevel	dev.permalan.mc.ServerLevel
+net.minecraft.world.level.storage.LevelResource	dev.hopline.mc.LevelResource
+net.minecraft.world.level.GameType	dev.permalan.mc.GameType
+net.minecraft.world.Difficulty	dev.permalan.mc.Difficulty
+net.minecraft.nbt.CompoundTag	dev.hopline.mc.CompoundTag
+net.minecraft.nbt.NbtIo	dev.permalan.mc.NbtIo
+net.minecraft.nbt.NbtAccounter	net.minecraft.nbt.NBTSizeTracker
+net.minecraft.core.Registry	dev.permalan.mc.Registry
+net.minecraft.client.resources.sounds.SimpleSoundInstance	dev.permalan.mc.SimpleSoundInstance
+net.minecraft.sounds.SoundEvents	net.minecraft.init.SoundEvents
+import net.minecraft.client.gui.screens.ConfirmScreen	import dev.permalan.mc.HoplineConfirmScreen as ConfirmScreen
+net.minecraft.world.level.storage.PrimaryLevelData	net.minecraft.world.storage.WorldInfo
+dev.permalan.mixin.PrimaryLevelDataAccessor	dev.permalan.mixin.WorldInfoAccessor
+dev.permalan.mixin.MinecraftServerAccessor	dev.permalan.mc.MinecraftServerAccessor
+# Hopline's own screens and widgets of this version have no lists, tabs or drags: PermaLAN's do
+dev.hopline.client.ui.HoplineScreen	dev.permalan.mc.gui.HoplineScreen
+dev.hopline.client.ui.HoplineConfirmScreen	dev.permalan.mc.HoplineConfirmScreen
+dev.hopline.client.ui.RowList	dev.permalan.mc.gui.RowList
+dev.hopline.compat.legacy.Button	dev.permalan.mc.gui.Button
+dev.hopline.compat.legacy.Tooltip	dev.permalan.mc.gui.Tooltip
+dev.hopline.compat.textFormatter	dev.permalan.mc.textFormatter
+dev.hopline.compat.scrollY	dev.permalan.mc.scrollY
+dev.hopline.compat.openLocalWorld	dev.permalan.mc.openLocalWorld
+dev.permalan.compat.legacy.ContainerObjectSelectionList	dev.permalan.mc.gui.ContainerObjectSelectionList
+org.lwjgl.glfw.GLFW	dev.permalan.mc.gui.GLFW
+Screen.hasShiftDown()	Screen.isShiftKeyDown()
+Screen.hasControlDown()	Screen.isCtrlKeyDown()
+ChatFormatting.getByCode	dev.permalan.mc.formattingOf
+ServerAddress.parseString	ServerAddress.fromString
+net.minecraft.network.chat.Style.EMPTY	dev.permalan.mc.NO_STYLE
+Style.EMPTY	dev.permalan.mc.NO_STYLE
+.getString()	.string
+# A list entry has plain text and numbers there on 1.12.2
+data.version =	data.versionText =
+data.playerList =	data.playerLines =

@@ -4,6 +4,8 @@ import dev.hopline.compat.show
 import dev.hopline.compat.mcVersionName
 import dev.hopline.compat.mcProtocolVersion
 import dev.hopline.compat.toastSink
+import dev.permalan.compat.addVisible
+import dev.permalan.compat.icon
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
@@ -196,15 +198,11 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                 }
                 if (settings != null) {
                     if (settings.iconHash == null) {
-                        if (data.iconBytes != null) {
-                            // null is how vanilla clears a server icon; 1.21.1's mappings just mark the parameter non-null.
-                            @Suppress("TYPE_MISMATCH_BASED_ON_JAVA_ANNOTATIONS")
-                            data.setIconBytes(null)
-                        }
+                        if (data.icon != null) data.icon = null
                     } else {
                         val valid = finalIconBytes?.let { dev.hopline.compat.validServerIcon(it) }
-                        if (valid != null && !valid.contentEquals(data.iconBytes)) {
-                            data.setIconBytes(valid)
+                        if (valid != null && !valid.contentEquals(data.icon)) {
+                            data.icon = valid
                         }
                     }
                 }
@@ -250,7 +248,7 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
             if (cloudId in present) continue
             val name = dev.permalan.client.setup.prettyWorldName(levelId)
             val invite = store.inviteFor(levelId, name) ?: continue
-            list.add(dev.hopline.compat.otherServerData(name, InviteCodec.encode(invite)), false)
+            list.addVisible(dev.hopline.compat.otherServerData(name, InviteCodec.encode(invite)))
             present.add(cloudId)
             added++
         }

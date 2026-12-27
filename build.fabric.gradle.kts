@@ -12,7 +12,8 @@ base.archivesName = "${sc.properties["mod.id"]}-fabric-${sc.current.version}"
 val requiredJava: JavaVersion = when {
     sc.current.parsed >= "26.1" -> JavaVersion.VERSION_25
     sc.current.parsed >= "1.20.5" -> JavaVersion.VERSION_21
-    else -> JavaVersion.VERSION_17
+    sc.current.parsed >= "1.17" -> JavaVersion.VERSION_17
+    else -> JavaVersion.VERSION_1_8
 }
 
 // The other loader's entrypoints don't compile here.
@@ -20,6 +21,9 @@ sourceSets.main {
     java.exclude("dev/permalan/neoforge/**")
     java.exclude("dev/permalan/forge/**")
 }
+
+// Stand-ins for what Minecraft has from 1.20 on.
+if (sc.current.parsed >= "1.20") kotlin.sourceSets.main { kotlin.exclude("dev/permalan/compat/legacy/**") }
 
 // Hopline comes from Maven: `./gradlew publishToMavenLocal` in the hopline repo, or a Maven
 // repository given with -Phopline.repo=<url or path> (e.g. ../hopline/build/repo).
@@ -34,7 +38,8 @@ repositories {
         filter { includeGroup("dev.hopline") }
     }
 }
-val hoplineArtifact = "dev.hopline:hopline-fabric-${sc.current.version}:${libs.versions.hopline.get()}"
+val hoplineVersion: String = libs.versions.hopline.get()
+val hoplineArtifact = "dev.hopline:hopline-fabric-${sc.current.version}:$hoplineVersion"
 
 dependencies {
     minecraft("com.mojang:minecraft:${sc.current.version}")
@@ -47,6 +52,7 @@ dependencies {
     modImplementation("net.fabricmc:fabric-language-kotlin:${sc.properties["deps.flk"]}")
     // Compile and dev runtime only: Hopline is a separate required mod, not bundled.
     modImplementation(hoplineArtifact)
+    if (sc.current.parsed < "1.17") testRuntimeOnly(libs.bouncycastle)
 
 
     testImplementation(platform(libs.junit.bom))
@@ -115,6 +121,9 @@ tasks {
             "license" to sc.properties["mod.license"],
             "minecraft_version" to sc.properties["mod.mc_compat"],
             "java_version" to requiredJava.majorVersion,
+            // Its id was "fabric" until 2022; the newer ones still answer to that name
+            "fabric_api_id" to if (sc.current.parsed < "1.20") "fabric" else "fabric-api",
+            "hopline_version" to hoplineVersion,
             "mixin_java" to "JAVA_${requiredJava.majorVersion}",
             "pack_fields" to packFields,
         )

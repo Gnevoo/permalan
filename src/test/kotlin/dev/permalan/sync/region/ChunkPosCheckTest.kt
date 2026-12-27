@@ -1,5 +1,6 @@
 package dev.permalan.sync.region
 
+import java.nio.file.Paths
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.io.ByteArrayOutputStream
@@ -70,6 +71,30 @@ class ChunkPosCheckTest {
 
     private fun entry(index: Int, payload: ByteArray, compressionType: Int = 2): ChunkEntry =
         ChunkEntry(index, 0, compressionType, false, payload)
+
+    /** A chunk as Minecraft wrote it before 1.18: everything inside "Level", next to the data version. */
+    private fun oldChunkNbt(x: Int, z: Int): ByteArray = nbt {
+        writeByte(10)
+        writeUTF("Level")
+        writeByte(10) // a compound with a decoy position
+        writeUTF("Structures")
+        namedInt("xPos", 999)
+        writeByte(0)
+        namedInt("xPos", x)
+        namedInt("zPos", z)
+        writeByte(0) // end of Level
+        namedInt("DataVersion", 2586)
+    }
+
+    @Test
+    fun `chunks from before 1_18 are checked too`() {
+        val (x, z) = RegionCodec.chunkCoords(-1, 0, 33)
+        val right = RegionCodec.write(listOf(entry(33, zlib(oldChunkNbt(x, z)))))
+        assertEquals(emptyList(), ChunkPosCheck.problems(right, -1, 0, "region"))
+
+        val wrong = RegionCodec.write(listOf(entry(33, zlib(oldChunkNbt(x + 1, z)))))
+        assertEquals(listOf("slot 33: holds chunk ${x + 1},$z, expected $x,$z"), ChunkPosCheck.problems(wrong, -1, 0, "region"))
+    }
 
     @Test
     fun `correct region r -1 0 with slots 0 and 33 has no problems`() {
@@ -164,9 +189,9 @@ class ChunkPosCheckTest {
 
     @Test
     fun `kindOf classifies region and entities dirs only`() {
-        assertEquals("region", ChunkPosCheck.kindOf(Path.of("region", "r.0.0.mca")))
-        assertEquals("entities", ChunkPosCheck.kindOf(Path.of("entities", "r.0.0.mca")))
-        assertNull(ChunkPosCheck.kindOf(Path.of("poi", "r.0.0.mca")))
-        assertNull(ChunkPosCheck.kindOf(Path.of("region", "level.dat")))
+        assertEquals("region", ChunkPosCheck.kindOf(Paths.get("region", "r.0.0.mca")))
+        assertEquals("entities", ChunkPosCheck.kindOf(Paths.get("entities", "r.0.0.mca")))
+        assertNull(ChunkPosCheck.kindOf(Paths.get("poi", "r.0.0.mca")))
+        assertNull(ChunkPosCheck.kindOf(Paths.get("region", "level.dat")))
     }
 }

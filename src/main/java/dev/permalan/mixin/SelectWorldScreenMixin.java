@@ -2,7 +2,10 @@ package dev.permalan.mixin;
 
 import dev.permalan.client.Backups;
 import dev.permalan.client.BackupsButtonLayout;
+//? if >=1.19.4 {
 import net.minecraft.client.gui.components.Button;
+//?} else
+/*import dev.hopline.compat.legacy.Button;*/
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
@@ -32,8 +35,10 @@ public abstract class SelectWorldScreenMixin extends Screen {
         permalan$backups = null;
         if (!Backups.any()) return;
         BackupsButtonLayout.Box box = permalan$place();
-        permalan$backups = addRenderableWidget(Button.builder(Component.translatable("permalan.backups.open"), b -> Backups.open(this))
-            .bounds(box.getX(), box.getY(), box.getWidth(), box.getHeight()).build());
+        permalan$backups = addRenderableWidget(
+            Button.builder(Component.translatable("permalan.backups.open"), b -> Backups.open(this))
+                .bounds(box.getX(), box.getY(), box.getWidth(), box.getHeight()).build()
+        );
     }
 
     //? if >=1.21.9 {
@@ -49,6 +54,9 @@ public abstract class SelectWorldScreenMixin extends Screen {
     /** The free space at the top right, between the title, the search box and the edge. */
     @Unique
     private BackupsButtonLayout.Box permalan$place() {
+        //? if >=1.19.4 {
         return BackupsButtonLayout.place(this.width, this.font.width(this.title), searchBox.getX() + searchBox.getWidth(), searchBox.getY());
+        //?} else
+        /*return BackupsButtonLayout.place(this.width, this.font.width(this.title), searchBox.x + searchBox.getWidth(), searchBox.y);*/
     }
 }

@@ -2,7 +2,6 @@ package dev.permalan.cloud.gdrive
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
@@ -16,6 +15,7 @@ import java.time.format.DateTimeFormatter
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
+import dev.permalan.util.parseJson
 
 /**
  * In-memory fake of the subset of the Google Drive v3 REST and upload APIs used by [DriveBackend].
@@ -228,7 +228,7 @@ class FakeDriveServer : AutoCloseable {
             val method = exchange.requestMethod
             val path = exchange.requestURI.path ?: "/"
             val params = parseQuery(exchange.requestURI.rawQuery)
-            val rawBody = exchange.requestBody.use { it.readAllBytes() }
+            val rawBody = exchange.requestBody.use { it.readBytes() }
             requestLog.add("$method $path")
 
             val auth = exchange.requestHeaders.getFirst("Authorization")
@@ -789,7 +789,7 @@ class FakeDriveServer : AutoCloseable {
             if (nextBoundary < 0) throw IllegalArgumentException("missing closing boundary")
             val partBytes = body.copyOfRange(dataStart, nextBoundary)
             if (headers.contains("application/json", ignoreCase = true)) {
-                val element = JsonParser.parseString(String(partBytes, StandardCharsets.UTF_8))
+                val element = parseJson(String(partBytes, StandardCharsets.UTF_8))
                 metadata = if (element.isJsonObject) element.asJsonObject else JsonObject()
             } else {
                 media = partBytes
@@ -823,7 +823,7 @@ class FakeDriveServer : AutoCloseable {
             val idx = part.indexOf('=')
             val key = if (idx >= 0) part.substring(0, idx) else part
             val value = if (idx >= 0) part.substring(idx + 1) else ""
-            out[URLDecoder.decode(key, StandardCharsets.UTF_8)] = URLDecoder.decode(value, StandardCharsets.UTF_8)
+            out[URLDecoder.decode(key, "UTF-8")] = URLDecoder.decode(value, "UTF-8")
         }
         return out
     }
@@ -831,7 +831,7 @@ class FakeDriveServer : AutoCloseable {
     private fun parseJsonObject(raw: ByteArray): JsonObject {
         val text = String(raw, StandardCharsets.UTF_8).trim()
         if (text.isEmpty() || text == "null") return JsonObject()
-        val element = JsonParser.parseString(text)
+        val element = parseJson(text)
         return if (element.isJsonObject) element.asJsonObject else JsonObject()
     }
 

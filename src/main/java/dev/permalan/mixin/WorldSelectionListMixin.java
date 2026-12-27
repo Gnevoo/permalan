@@ -14,6 +14,8 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 /** Permanent (PermaLAN) worlds leave the Singleplayer list: they are joined from the server list. */
 @Mixin(WorldSelectionList.class)
 public abstract class WorldSelectionListMixin {
+    // Before 1.19 the list reads its worlds straight from LevelStorageSource (LevelStorageSourceMixin).
+    //? if >=1.19 {
     /**
      * Drop permanent worlds from the levels before the list is filled. Mods that rebuild the list
      * themselves from this argument (Cherished Worlds puts favourites first with its own filter,
@@ -35,4 +37,5 @@ public abstract class WorldSelectionListMixin {
             cir.setReturnValue(false);
         }
     }
+    //?}
 }

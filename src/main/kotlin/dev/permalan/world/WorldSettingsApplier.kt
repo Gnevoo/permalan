@@ -2,6 +2,7 @@ package dev.permalan.world
 
 import dev.hopline.compat.nameOrNull
 import dev.hopline.compat.setCommandsForEveryone
+import dev.permalan.compat.setServerIcon
 import dev.permalan.PermaLan
 import dev.hopline.compat.PlayerKey
 import dev.hopline.compat.isOwner
@@ -17,11 +18,9 @@ import dev.permalan.client.PermaLanClient
 import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.mixin.MinecraftServerAccessor
-import dev.permalan.mixin.MinecraftServerStatusIconAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
-import net.minecraft.network.protocol.status.ServerStatus
 import net.minecraft.world.Difficulty
 import net.minecraft.world.level.GameType
 import java.lang.ref.WeakReference
@@ -66,13 +65,17 @@ object WorldSettingsApplier {
             whiteList.remove(entry)
         }
 
+        //? if >=1.19 {
         val hostProfile = server.singleplayerProfile
+        //?} else
+        /*val hostProfile = dev.permalan.compat.hostProfileOf(server)*/
         if (hostProfile != null) {
             whiteList.add(whitelistEntry(keyOf(hostProfile)))
             val hostName = hostProfile.nameOrNull
             if (!settings.onlineMode && hostName != null) {
                 whiteList.add(whitelistEntry(offlineKey(hostName)))
             }
+            hostName?.let { recordedKey(it) }?.let { whiteList.add(whitelistEntry(it)) }
         }
 
         val unresolved = ArrayList<String>()
@@ -87,9 +90,10 @@ object WorldSettingsApplier {
                     else -> lookupKey(server, name)
                 }
             }
-            if (key != null) {
-                whiteList.add(whitelistEntry(key))
-            } else {
+            val recorded = recordedKey(name)
+            if (key != null) whiteList.add(whitelistEntry(key))
+            if (recorded != null) whiteList.add(whitelistEntry(recorded))
+            if (key == null && recorded == null) {
                 unresolved.add(name)
             }
         }
@@ -112,6 +116,13 @@ object WorldSettingsApplier {
         applyAppearance(server, settings)
 
         return unresolved
+    }
+
+    /** The UUID [name] logs in with in this world, which may be neither their Mojang nor their offline one. */
+    private fun recordedKey(name: String): PlayerKey? {
+        val players = dev.hopline.players.HoplineIdentity.activeRegistry()?.snapshot()?.players ?: return null
+        val entry = players.values.firstOrNull { it.name.equals(name, ignoreCase = true) } ?: return null
+        return keyOf(com.mojang.authlib.GameProfile(entry.uuid, entry.name))
     }
 
     /** Custom MOTD and server-list icon; any failure is logged and never stops settings from applying. */
@@ -148,7 +159,7 @@ object WorldSettingsApplier {
                 }
                 server.execute {
                     if (latestIconHash == hash) {
-                        (server as MinecraftServerStatusIconAccessor).setStatusIcon(ServerStatus.Favicon(bytes))
+                        setServerIcon(server, bytes)
                     }
                 }
             } catch (e: Exception) {

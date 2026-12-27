@@ -2,6 +2,7 @@ package dev.permalan.sync
 
 import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
+import kotlin.io.path.writeText
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -10,6 +11,7 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.FileTime
 import java.util.zip.DeflaterOutputStream
 import kotlin.test.assertEquals
@@ -122,6 +124,43 @@ class StagingMirrorTest {
         assertTrue(Files.exists(staging.resolve("level.dat")))
     }
 
+    @Test
+    fun `temp file renamed during the copy reaches staging`() {
+        val world = tmp.resolve("world")
+        val staging = tmp.resolve("staging")
+        Files.createDirectories(world.resolve("data"))
+        val chest = world.resolve("data/chest.dat")
+        val temp = world.resolve("data/tmp_1.dat")
+        Files.write(chest, byteArrayOf(1))
+        Files.write(temp, byteArrayOf(2, 2))
+
+        // The rename lands right after the old file was copied.
+        StagingMirror.afterCopyHook = { path, _ ->
+            if (path == chest && Files.exists(temp)) Files.move(temp, chest, StandardCopyOption.REPLACE_EXISTING)
+        }
+        StagingMirror.mirror(world, staging)
+
+        assertTrue(Files.readAllBytes(staging.resolve("data/chest.dat")).contentEquals(byteArrayOf(2, 2)))
+        assertTrue(Files.notExists(staging.resolve("data/tmp_1.dat")))
+    }
+
+    @Test
+    fun `new file renamed into place during the copy reaches staging`() {
+        val world = tmp.resolve("world")
+        val staging = tmp.resolve("staging")
+        Files.createDirectories(world.resolve("data"))
+        Files.write(world.resolve("data/a.dat"), byteArrayOf(1))
+        val temp = world.resolve("data/tmp_2.dat")
+        Files.write(temp, byteArrayOf(3))
+
+        StagingMirror.afterCopyHook = { _, _ ->
+            if (Files.exists(temp)) Files.move(temp, world.resolve("data/new.dat"))
+        }
+        StagingMirror.mirror(world, staging)
+
+        assertTrue(Files.readAllBytes(staging.resolve("data/new.dat")).contentEquals(byteArrayOf(3)))
+    }
+
     // ---- B53 helpers ----
 
     private fun nbt(build: DataOutputStream.() -> Unit): ByteArray {
@@ -164,6 +203,18 @@ class StagingMirrorTest {
         chunkEntry(0, 0, 0),
         chunkEntry(1, 1, 0),
     )
+
+    @Test
+    fun `a file that has just been written is copied once its time is sure to change`() {
+        val world = tmp.resolve("world").also(Files::createDirectories)
+        val file = world.resolve("level.dat").apply { writeText("a") }
+        val written = System.currentTimeMillis()
+        Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.from(java.time.Instant.ofEpochMilli(written).plusNanos(1_000)))
+        var copied = 0L
+        StagingMirror.afterCopyHook = { _, _ -> copied = System.currentTimeMillis() }
+        StagingMirror.mirror(world, tmp.resolve("staging"))
+        assertTrue(copied - written >= 45, "copied after ${copied - written} ms")
+    }
 
     @Test
     fun `source region rewritten during copy is recopied until stable`() {
