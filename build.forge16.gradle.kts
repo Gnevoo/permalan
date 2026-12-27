@@ -16,6 +16,8 @@ fun nested(name: String, vararg nestedTasks: String) = tasks.register<GradleBuil
     setDir(rootProject.file("forge-1.16"))
     buildName = "forge-$minecraft-$name" // two builds of one folder need different names
     setTasks(nestedTasks.toList())
+    // The versions share the folder: with one build history, each would delete the classes of the previous one
+    startParameter.projectCacheDir = layout.buildDirectory.dir("forge-gradle").get().asFile
     startParameter.projectProperties = mapOf(
         "permalan.sources" to layout.buildDirectory.dir("generated/stonecutter").get().asFile.path,
         "permalan.build" to layout.buildDirectory.dir("forge").get().asFile.path,

@@ -37,7 +37,10 @@ repositories {
     }
     exclusiveContent {
         forRepository { maven("https://libraries.minecraft.net") { name = "Mojang" } }
-        filter { includeModule("com.mojang", "brigadier") }
+        filter {
+            includeModule("com.mojang", "brigadier")
+            includeModule("lzma", "lzma")
+        }
     }
     // Hopline: see build.forge.gradle.kts
     fromMain("repo").takeIf { it.isNotEmpty() }?.let { maven(uri(it)) { name = "hopline" } }
