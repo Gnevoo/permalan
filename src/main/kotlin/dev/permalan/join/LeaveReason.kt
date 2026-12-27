@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.join
 
 /** Tells a guest the host sent away from one whose connection was lost: only the second goes back or takes over. */
