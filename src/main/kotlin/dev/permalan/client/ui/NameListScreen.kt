@@ -11,6 +11,7 @@ import dev.hopline.compat.scrollY
 import dev.hopline.compat.colored
 import dev.hopline.compat.drawCentered
 import dev.permalan.cloud.StorageBackend
+import dev.permalan.compat.InputCodes
 import dev.permalan.world.WorldSettings
 import dev.permalan.world.WorldSettingsStore
 import net.minecraft.client.Minecraft
@@ -187,7 +188,7 @@ class NameListScreen(
 
     @Suppress("UNUSED_PARAMETER")
     private fun onKey(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
-        if (editable && !loading && !saving && (keyCode == KEY_ENTER || keyCode == KEY_KP_ENTER)) {
+        if (editable && !loading && !saving && InputCodes.isEnter(keyCode)) {
             if (nameBox?.isFocused == true && inputText.isNotBlank()) {
                 addTypedName()
                 return true
@@ -526,7 +527,5 @@ class NameListScreen(
         private const val COLOR_INFO = HoplineScreen.TEXT
         private const val COLOR_WARN = HoplineUi.WARN
         private const val COLOR_ERROR = HoplineScreen.ERROR
-        private const val KEY_ENTER = 257
-        private const val KEY_KP_ENTER = 335
     }
 }
