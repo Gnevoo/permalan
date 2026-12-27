@@ -9,6 +9,7 @@ import dev.hopline.compat.drawCentered
 import dev.hopline.compat.drawLeft
 import dev.hopline.compat.tooltip
 import dev.hopline.compat.blitTexture
+import dev.permalan.compat.InputCodes
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -486,7 +487,7 @@ abstract class StepWizardScreen(
     //?}
 
     private fun onClick(mouseX: Double, mouseY: Double, button: Int): Boolean {
-        if (button == 0 && imagesDrawn && imageW > 0 && imageH > 0 &&
+        if (button == InputCodes.LEFT_BUTTON && imagesDrawn && imageW > 0 && imageH > 0 &&
             mouseX >= imageX && mouseX < imageX + imageW &&
             mouseY >= imageY && mouseY < imageY + imageH
         ) {

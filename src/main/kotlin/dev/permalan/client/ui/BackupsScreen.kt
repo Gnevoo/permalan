@@ -13,6 +13,7 @@ import dev.permalan.PermaLan
 import dev.permalan.backup.BackupEntry
 import dev.permalan.backup.BackupKind
 import dev.permalan.backup.BackupStore
+import dev.permalan.compat.InputCodes
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.GuiGraphics
 import net.minecraft.client.gui.components.Button
@@ -505,7 +506,7 @@ class BackupsScreen(
         override fun mouseClicked(mouseX: Double, mouseY: Double, button: Int): Boolean = onRowClick(button)
 
         private fun onRowClick(button: Int): Boolean {
-            if (button == 0) {
+            if (button == InputCodes.LEFT_BUTTON) {
                 listWidget?.setSelected(this)
                 return true
             }

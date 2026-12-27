@@ -15,6 +15,7 @@ import dev.permalan.cloud.Backends
 import dev.permalan.cloud.gboxes.BoxWorld
 import dev.permalan.cloud.gdrive.DriveFailure
 import dev.permalan.cloud.gdrive.DriveProblems
+import dev.permalan.compat.InputCodes
 import dev.permalan.compat.PlainScreen
 import dev.permalan.compat.isServerAddress
 import dev.permalan.invite.Invite
@@ -256,7 +257,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
 
     @Suppress("UNUSED_PARAMETER")
     private fun onKey(keyCode: Int, scanCode: Int, modifiers: Int): Boolean {
-        if ((keyCode == KEY_ENTER || keyCode == KEY_KP_ENTER) && !busy && addressText.isNotBlank()) {
+        if (InputCodes.isEnter(keyCode) && !busy && addressText.isNotBlank()) {
             startConnect()
             return true
         }
@@ -1059,8 +1060,6 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         private const val COLOR_NORMAL = HoplineScreen.TEXT
         private const val COLOR_SUCCESS = HoplineUi.SUCCESS
         private const val COLOR_ERROR = HoplineScreen.ERROR
-        private const val KEY_ENTER = 257
-        private const val KEY_KP_ENTER = 335
 
         @JvmStatic
         fun closeActiveP2pIfDisconnected() {

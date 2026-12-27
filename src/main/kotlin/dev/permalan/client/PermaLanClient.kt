@@ -66,7 +66,7 @@ object PermaLanClient {
     private fun currentLevelId(): String? =
         Minecraft.getInstance().singleplayerServer?.let { it.worldId }
 
-    /** Called from the mixin on the SERVER thread after a successful publishServer. */
+    /** Called from the mixin after a successful publishServer, on the thread that called it (server or render). */
     @JvmStatic
     fun onLanOpened(server: IntegratedServer, port: Int) {
         val forHoplineInvite = dev.hopline.HoplineHooks.openingLanForInvite
@@ -76,6 +76,7 @@ object PermaLanClient {
         // PermaLAN takes this world over (already permanent, or about to ask): hide vanilla's
         // "Local game hosted on port N" line that the Open to LAN screen adds right after (B50).
         if (!forHoplineInvite && (store.binding(id) != null || id !in declined)) {
+            droppedPublishLine = null
             dropPublishLineUntil = System.currentTimeMillis() + DROP_PUBLISH_LINE_MS
         }
         val mc = Minecraft.getInstance()
@@ -86,6 +87,18 @@ object PermaLanClient {
             }
             if (forHoplineInvite) return@execute
             if (id in declined) return@execute
+            askToMakePermanent(server, id)
+        }
+    }
+
+    /**
+     * Asks on a later tick: from 26.3 on, vanilla's screen opens the world on the render thread and then goes back
+     * to the pause menu, which would replace a question shown right away.
+     */
+    private fun askToMakePermanent(server: IntegratedServer, id: String) {
+        val mc = Minecraft.getInstance()
+        dev.hopline.client.HoplineClient.openNextTick {
+            if (mc.singleplayerServer !== server || store.binding(id) != null) return@openNextTick
             mc.show(HoplineConfirmScreen(
                 { accepted: Boolean ->
                     if (accepted) {
@@ -98,8 +111,10 @@ object PermaLanClient {
                     } else {
                         mc.show(null)
                         declined.add(id)
-                        // Plain LAN world after all: give back the port line we hid.
-                        mc.chatMessage(Component.translatable("commands.publish.started", port))
+                        // Plain LAN world after all: give back the port line we hid, in this version's own words.
+                        dropPublishLineUntil = 0L
+                        droppedPublishLine?.let { mc.chatMessage(it) }
+                        droppedPublishLine = null
                         mc.chatMessage(Component.translatable("permalan.prompt.declined"))
                     }
                 },
@@ -115,12 +130,24 @@ object PermaLanClient {
     private var dropPublishLineUntil = 0L
     private const val DROP_PUBLISH_LINE_MS = 5_000L
 
+    /** The line that was hidden, to show it if the player does not want a permanent world. */
+    @Volatile
+    private var droppedPublishLine: Component? = null
+
+    /** Vanilla's line with the port: up to 26.1, and from 26.2 on by the menu and by /publish. */
+    private val PUBLISH_LINES = setOf(
+        "commands.publish.started",
+        "menu.multiplayerOptions.publish.started.lan",
+        "commands.publish.started.lan",
+    )
+
     /** True once for vanilla's publish line right after PermaLAN took the world over (ChatPublishLineMixin). */
     @JvmStatic
     fun shouldDropPublishLine(message: Component): Boolean {
         if (System.currentTimeMillis() > dropPublishLineUntil) return false
-        if (dev.permalan.compat.translationKey(message) != "commands.publish.started") return false
+        if (dev.permalan.compat.translationKey(message) !in PUBLISH_LINES) return false
         dropPublishLineUntil = 0L
+        droppedPublishLine = message
         return true
     }
 

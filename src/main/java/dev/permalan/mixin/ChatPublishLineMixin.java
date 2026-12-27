@@ -16,8 +16,9 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
  */
 @Mixin(ChatComponent.class)
 public abstract class ChatPublishLineMixin {
+    // The menu's line comes from the client, the one of /publish from the server
     //? if >=26.1 {
-    /*@Inject(method = "addClientSystemMessage(Lnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true, require = 0)
+    /*@Inject(method = {"addClientSystemMessage(Lnet/minecraft/network/chat/Component;)V", "addServerSystemMessage(Lnet/minecraft/network/chat/Component;)V"}, at = @At("HEAD"), cancellable = true, require = 0)
     *///?} else
     @Inject(method = "addMessage(Lnet/minecraft/network/chat/Component;)V", at = @At("HEAD"), cancellable = true, require = 0)
     private void permalan$dropPublishLine(Component message, CallbackInfo ci) {
