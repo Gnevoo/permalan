@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 @file:JvmName("Compat")
 
 package dev.permalan.compat
