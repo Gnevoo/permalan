@@ -5,6 +5,8 @@ plugins {
     id("me.modmuss50.mod-publish-plugin")
 }
 
+apply(from = rootProject.file("gradle/spanish.gradle.kts"))
+
 // DO NOT set group = ...!
 version = sc.properties["mod.version"]
 base.archivesName = "${sc.properties["mod.id"]}-fabric-${sc.current.version}"

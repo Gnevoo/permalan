@@ -10,6 +10,8 @@ plugins {
     alias(libs.plugins.shadow) apply false
 }
 
+apply(from = "../gradle/spanish.gradle.kts")
+
 // Everything version-specific comes from the main build (build.forge16.gradle.kts).
 fun fromMain(name: String): String = providers.gradleProperty("permalan.$name").get()
 val generated = file(fromMain("sources"))
