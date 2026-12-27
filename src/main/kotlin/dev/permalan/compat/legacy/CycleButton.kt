@@ -28,7 +28,8 @@ class CycleButton<T : Any> private constructor(
     }
 
     private fun show() {
-        val text = Component.translatable("options.generic_value", name, label(value))
+        // Vanilla's text for this, options.generic_value, is from 1.16 on.
+        val text = Component.empty().append(name).append(": ").append(label(value))
         //? if >=1.16 {
         message = text
         //?} else
