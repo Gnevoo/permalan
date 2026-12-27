@@ -25,6 +25,7 @@ class StopPermanenceTest {
     lateinit var tmp: Path
 
     private val selfId = "self-id"
+    private val self = Holder(selfId, "Self")
     private val alice = Holder("alice-id", "Alice")
     private val leaseHead = "worlds/w/manifests/1.json"
 
@@ -48,11 +49,11 @@ class StopPermanenceTest {
     fun `hosting here is always HostingHere`() {
         assertEquals(
             StopPermanence.Availability.HostingHere,
-            StopPermanence.availability(LeaseStatus.Absent, selfId, hostingHere = true),
+            StopPermanence.availability(LeaseStatus.Absent, self, hostingHere = true),
         )
         assertEquals(
             StopPermanence.Availability.HostingHere,
-            StopPermanence.availability(LeaseStatus.Alive(sampleLease(holder = alice)), selfId, hostingHere = true),
+            StopPermanence.availability(LeaseStatus.Alive(sampleLease(holder = alice)), self, hostingHere = true),
         )
     }
 
@@ -60,19 +61,19 @@ class StopPermanenceTest {
     fun `alive lease held by another player is HostedBy their name`() {
         assertEquals(
             StopPermanence.Availability.HostedBy("Alice"),
-            StopPermanence.availability(LeaseStatus.Alive(sampleLease(holder = alice)), selfId, false),
+            StopPermanence.availability(LeaseStatus.Alive(sampleLease(holder = alice)), self, false),
         )
         assertEquals(
             StopPermanence.Availability.HostedBy("Alice"),
             StopPermanence.availability(
                 LeaseStatus.Alive(sampleLease(holder = alice, state = LeaseState.STARTING)),
-                selfId,
+                self,
                 false,
             ),
         )
         assertEquals(
             StopPermanence.Availability.HostedBy("?"),
-            StopPermanence.availability(LeaseStatus.Alive(sampleLease(holder = null)), selfId, false),
+            StopPermanence.availability(LeaseStatus.Alive(sampleLease(holder = null)), self, false),
         )
     }
 
@@ -82,7 +83,7 @@ class StopPermanenceTest {
             StopPermanence.Availability.HostingHere,
             StopPermanence.availability(
                 LeaseStatus.Alive(sampleLease(holder = Holder(selfId, "Self"))),
-                selfId,
+                self,
                 false,
             ),
         )
@@ -94,7 +95,7 @@ class StopPermanenceTest {
             StopPermanence.Availability.HandoffInProgress,
             StopPermanence.availability(
                 LeaseStatus.Alive(sampleLease(state = LeaseState.HANDOFF)),
-                selfId,
+                self,
                 false,
             ),
         )
@@ -102,7 +103,7 @@ class StopPermanenceTest {
             StopPermanence.Availability.HandoffInProgress,
             StopPermanence.availability(
                 LeaseStatus.Handoff(sampleLease(state = LeaseState.HANDOFF)),
-                selfId,
+                self,
                 false,
             ),
         )
@@ -112,17 +113,17 @@ class StopPermanenceTest {
     fun `expired absent and idle leases allow stopping with the cloud head`() {
         assertEquals(
             StopPermanence.Availability.Ok(leaseHead),
-            StopPermanence.availability(LeaseStatus.Expired(sampleLease()), selfId, false),
+            StopPermanence.availability(LeaseStatus.Expired(sampleLease()), self, false),
         )
         assertEquals(
             StopPermanence.Availability.Ok(null),
-            StopPermanence.availability(LeaseStatus.Absent, selfId, false),
+            StopPermanence.availability(LeaseStatus.Absent, self, false),
         )
         assertEquals(
             StopPermanence.Availability.Ok(leaseHead),
             StopPermanence.availability(
                 LeaseStatus.Idle(sampleLease(state = LeaseState.IDLE)),
-                selfId,
+                self,
                 false,
             ),
         )

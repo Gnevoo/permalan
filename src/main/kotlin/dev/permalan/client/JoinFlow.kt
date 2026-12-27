@@ -14,7 +14,6 @@ import dev.permalan.join.HandoffElection
 import dev.permalan.join.JoinDecision
 import dev.permalan.join.WorldDownloader
 import dev.permalan.lease.AcquireResult
-import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseStatus
 import dev.hopline.mods.ModSync
@@ -177,7 +176,7 @@ object JoinFlow {
             return HostResult.Failed
         }
 
-        val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        val self = SelfHolder.of(mc)
         val leaseManager = LeaseManager(backend, "worlds/$cloudId/lease.json", self)
         val modsHash = PermaLan.modsHash()
         val mcVersion = mcVersionName()

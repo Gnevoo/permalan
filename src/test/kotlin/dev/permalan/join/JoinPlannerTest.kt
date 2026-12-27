@@ -14,6 +14,7 @@ import kotlin.test.assertNull
 class JoinPlannerTest {
 
     private val selfId = "self-id"
+    private val self = Holder(selfId, "Self")
     private val alice = Holder("alice-id", "Alice")
     private val bob = Holder("bob-id", "Bob")
 
@@ -42,14 +43,14 @@ class JoinPlannerTest {
 
     @Test
     fun `absent idle and expired produce Host`() {
-        assertEquals(JoinDecision.Host, JoinPlanner.decide(LeaseStatus.Absent, selfId))
+        assertEquals(JoinDecision.Host, JoinPlanner.decide(LeaseStatus.Absent, self))
         assertEquals(
             JoinDecision.Host,
-            JoinPlanner.decide(LeaseStatus.Idle(sampleLease(state = LeaseState.IDLE)), selfId),
+            JoinPlanner.decide(LeaseStatus.Idle(sampleLease(state = LeaseState.IDLE)), self),
         )
         assertEquals(
             JoinDecision.Host,
-            JoinPlanner.decide(LeaseStatus.Expired(sampleLease()), selfId),
+            JoinPlanner.decide(LeaseStatus.Expired(sampleLease()), self),
         )
     }
 
@@ -57,14 +58,14 @@ class JoinPlannerTest {
     fun `handoff produces WaitHandoff with target name`() {
         val withTarget = JoinPlanner.decide(
             LeaseStatus.Handoff(sampleLease(state = LeaseState.HANDOFF, handoffTo = bob)),
-            selfId,
+            self,
         )
         val decision = assertIs<JoinDecision.WaitHandoff>(withTarget)
         assertEquals("Bob", decision.toName)
 
         val withoutTarget = JoinPlanner.decide(
             LeaseStatus.Handoff(sampleLease(state = LeaseState.HANDOFF, handoffTo = null)),
-            selfId,
+            self,
         )
         val nullDecision = assertIs<JoinDecision.WaitHandoff>(withoutTarget)
         assertNull(nullDecision.toName)
@@ -73,7 +74,7 @@ class JoinPlannerTest {
     @Test
     fun `alive hosted by self produces HostedBySelf`() {
         val lease = sampleLease(holder = Holder(selfId, "Self"))
-        val decision = JoinPlanner.decide(LeaseStatus.Alive(lease), selfId)
+        val decision = JoinPlanner.decide(LeaseStatus.Alive(lease), self)
         val hostedBySelf = assertIs<JoinDecision.HostedBySelf>(decision)
         assertEquals(lease, hostedBySelf.lease)
     }
@@ -86,7 +87,7 @@ class JoinPlannerTest {
             startPhase = "closing",
             startProgress = 30,
         )
-        val wait = assertIs<JoinDecision.WaitHost>(JoinPlanner.decide(LeaseStatus.Alive(lease), selfId))
+        val wait = assertIs<JoinDecision.WaitHost>(JoinPlanner.decide(LeaseStatus.Alive(lease), self))
         assertEquals("Alice", wait.holderName)
         assertEquals("closing", wait.startPhase)
         assertEquals(30, wait.startProgress)
@@ -102,7 +103,7 @@ class JoinPlannerTest {
             Transport("upnp", "1.2.3.4:25565"),
         )
         val lease = sampleLease(holder = alice, transports = transports)
-        val decision = JoinPlanner.decide(LeaseStatus.Alive(lease), selfId)
+        val decision = JoinPlanner.decide(LeaseStatus.Alive(lease), self)
         val connect = assertIs<JoinDecision.Connect>(decision)
         assertEquals("Alice", connect.holderName)
         assertEquals(
@@ -126,7 +127,7 @@ class JoinPlannerTest {
                 Transport("lan", "192.168.1.5:25565"),
             ),
         )
-        val connect = assertIs<JoinDecision.Connect>(JoinPlanner.decide(LeaseStatus.Alive(lease), selfId))
+        val connect = assertIs<JoinDecision.Connect>(JoinPlanner.decide(LeaseStatus.Alive(lease), self))
         assertEquals(
             listOf(Transport("p2p", "p2p-peer-1"), Transport("lan", "192.168.1.5:25565")),
             connect.transports,
@@ -136,7 +137,7 @@ class JoinPlannerTest {
     @Test
     fun `lease with only a unknown transport type is treated as having no routes`() {
         val lease = sampleLease(holder = alice, transports = listOf(Transport("oldtunnel", "abc.example.net")))
-        assertIs<JoinDecision.WaitHost>(JoinPlanner.decide(LeaseStatus.Alive(lease), selfId))
+        assertIs<JoinDecision.WaitHost>(JoinPlanner.decide(LeaseStatus.Alive(lease), self))
     }
 
     @Test
@@ -172,7 +173,7 @@ class JoinPlannerTest {
                     transports = listOf(Transport("upnp", "1.2.3.4:25565")),
                 ),
             ),
-            selfId,
+            self,
         )
         val decision = assertIs<JoinDecision.WaitHost>(withTransports)
         assertEquals("Alice", decision.holderName)
@@ -180,13 +181,13 @@ class JoinPlannerTest {
         val withoutTransports = assertIs<JoinDecision.WaitHost>(
             JoinPlanner.decide(
                 LeaseStatus.Alive(sampleLease(holder = alice, state = LeaseState.STARTING)),
-                selfId,
+                self,
             ),
         )
         assertEquals("Alice", withoutTransports.holderName)
 
         val ownLease = sampleLease(holder = Holder(selfId, "Self"), state = LeaseState.STARTING)
-        assertIs<JoinDecision.HostedBySelf>(JoinPlanner.decide(LeaseStatus.Alive(ownLease), selfId))
+        assertIs<JoinDecision.HostedBySelf>(JoinPlanner.decide(LeaseStatus.Alive(ownLease), self))
     }
 
     @Test
@@ -194,7 +195,7 @@ class JoinPlannerTest {
         val decision = assertIs<JoinDecision.WaitHost>(
             JoinPlanner.decide(
                 LeaseStatus.Alive(sampleLease(holder = bob, state = LeaseState.HOSTING)),
-                selfId,
+                self,
             ),
         )
         assertEquals("Bob", decision.holderName)
@@ -213,7 +214,7 @@ class JoinPlannerTest {
                             hostingSinceMillis = since,
                         ),
                     ),
-                    selfId,
+                    self,
                     nowMillis = since + 1_000L,
                 ),
                 "expected Connect for direct transport $direct",
@@ -235,7 +236,7 @@ class JoinPlannerTest {
                         hostingSinceMillis = since,
                     ),
                 ),
-                selfId,
+                self,
                 nowMillis = since + 5_000L,
             ),
         )
@@ -254,7 +255,7 @@ class JoinPlannerTest {
                         startProgress = 42,
                     ),
                 ),
-                selfId,
+                self,
             ),
         )
         assertEquals("Bob", decision.holderName)
@@ -266,7 +267,7 @@ class JoinPlannerTest {
                 LeaseStatus.Alive(
                     sampleLease(holder = bob, state = LeaseState.STARTING, startPhase = "confirming"),
                 ),
-                selfId,
+                self,
             ),
         )
         assertEquals("confirming", confirming.startPhase)
@@ -285,7 +286,7 @@ class JoinPlannerTest {
                         hostingSinceMillis = since,
                     ),
                 ),
-                selfId,
+                self,
                 nowMillis = since + 60_000L,
             ),
         )
@@ -304,7 +305,7 @@ class JoinPlannerTest {
                         hostingSinceMillis = since,
                     ),
                 ),
-                selfId,
+                self,
                 nowMillis = since + 1_000L,
             ),
         )
@@ -321,7 +322,7 @@ class JoinPlannerTest {
                         transports = listOf(Transport("lan", "192.168.1.5:25565")),
                     ),
                 ),
-                selfId,
+                self,
                 nowMillis = 10_000_000L,
             ),
         )
@@ -334,9 +335,32 @@ class JoinPlannerTest {
             JoinDecision.Host,
             JoinPlanner.decide(
                 LeaseStatus.Expired(sampleLease(holder = alice, state = LeaseState.STARTING)),
-                selfId,
+                self,
             ),
         )
     }
 
+    @Test
+    fun `a host with our id on another PC is not taken over`() {
+        val here = Holder(selfId, "Alex", pc = "pc-friend")
+        val host = Holder(selfId, "Alex", pc = "pc-host")
+        val routes = listOf(Transport("p2p", "p2p-peer-1"))
+        for (state in listOf(LeaseState.HOSTING, LeaseState.STARTING)) {
+            val status = LeaseStatus.Alive(sampleLease(holder = host, state = state, transports = routes))
+            assertEquals(JoinDecision.SameIdentity("Alex"), JoinPlanner.decide(status, here))
+            assertIs<JoinDecision.HostedBySelf>(JoinPlanner.decide(status, host))
+        }
+        // A host with an older PermaLAN publishes no PC id
+        val old = LeaseStatus.Alive(sampleLease(holder = Holder(selfId, "Alex"), transports = routes))
+        assertIs<JoinDecision.SameIdentity>(JoinPlanner.decide(old, here))
+    }
+
+    @Test
+    fun `moving to another PC waits for the upload and then hosts`() {
+        val here = Holder(selfId, "Alex", pc = "laptop")
+        val desktop = sampleLease(holder = Holder(selfId, "Alex", pc = "desktop"), startPhase = "closing")
+        assertIs<JoinDecision.WaitHost>(JoinPlanner.decide(LeaseStatus.Alive(desktop), here))
+        assertEquals(JoinDecision.Host, JoinPlanner.decide(LeaseStatus.Idle(desktop), here))
+        assertEquals(JoinDecision.Host, JoinPlanner.decide(LeaseStatus.Expired(desktop), here))
+    }
 }

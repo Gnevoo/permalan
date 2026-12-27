@@ -518,4 +518,31 @@ class LeaseManagerTest {
             pool.shutdownNow()
         }
     }
+
+    @Test
+    fun `another PC with the same player id cannot take a live lease`() {
+        val host = manager(Holder("same-id", "Alex", pc = "pc-1"))
+        val friend = manager(Holder("same-id", "Alex", pc = "pc-2"))
+        assertIs<AcquireResult.Acquired>(acquire(host))
+
+        assertEquals("pc-1", assertIs<AcquireResult.HeldBy>(claimForStart(friend)).lease.holder?.pc)
+        assertIs<AcquireResult.HeldBy>(acquire(friend))
+        assertTrue(host.heartbeat())
+
+        // The same PC gets its own lease back at once after a crash
+        assertIs<AcquireResult.Acquired>(acquire(manager(Holder("same-id", "Alex", pc = "pc-1"))))
+
+        // Any other one, only when it expires
+        now += ttl + 1
+        assertIs<AcquireResult.Acquired>(acquire(friend))
+    }
+
+    @Test
+    fun `a holder without a PC id reads and writes the old lease JSON`() {
+        val m = manager(a)
+        assertIs<AcquireResult.Acquired>(acquire(m))
+        assertFalse(String(backend().readSmall(leasePath)!!.bytes).contains("\"pc\""))
+        assertNull(storedLease().holder?.pc)
+        assertTrue(m.heartbeat())
+    }
 }

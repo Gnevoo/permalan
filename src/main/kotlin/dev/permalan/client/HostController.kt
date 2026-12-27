@@ -35,7 +35,6 @@ import dev.permalan.host.LiveWorldCopy
 import dev.permalan.host.ServerStallWatch
 import dev.permalan.host.SyncSkippedException
 import dev.permalan.invite.InviteCodec
-import dev.permalan.lease.Holder
 import dev.permalan.lease.Transport
 import dev.hopline.p2p.P2pHost
 import dev.hopline.p2p.P2pSessionStats
@@ -193,7 +192,7 @@ object HostController {
         val backend = Backends.forWorld(account, cloudId)
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
         val worldDir = server.worldFolder
-        val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        val self = SelfHolder.of(mc)
         val mcVersion = mcVersionName()
         val modsHash = PermaLan.modsHash()
         val worldName = server.worldData.levelName.ifBlank { levelId }
@@ -491,7 +490,7 @@ object HostController {
         }
         val old = striped.mainBackend()
         val newMain = Backends.create(target)
-        val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        val self = SelfHolder.of(mc)
         val lease = dev.permalan.lease.LeaseManager(old, "worlds/$cloudId/lease.json", self)
         when (val r = lease.claimForStart(PermaLan.modsHash(), mcVersionName())) {
             is dev.permalan.lease.AcquireResult.Acquired -> Unit
@@ -973,7 +972,8 @@ object HostController {
             }
             is HostEvent.HeldByOther -> {
                 PermaLan.LOG.warn("World is currently hosted by {}", event.holderName)
-                showChat(Component.translatable("permalan.host.held_by", event.holderName))
+                val key = if (event.sameIdentity) "permalan.host.same_identity" else "permalan.host.held_by"
+                showChat(Component.translatable(key, event.holderName))
             }
             is HostEvent.RemoteIsNewer -> {
                 PermaLan.LOG.warn("Cloud has a newer version of this world; skipping host uploads")

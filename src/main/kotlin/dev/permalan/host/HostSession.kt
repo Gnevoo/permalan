@@ -55,7 +55,7 @@ sealed class HostEvent {
     data class Progress(val doneBytes: Long, val totalBytes: Long) : HostEvent()
     data class Uploaded(val generation: Long, val chunksChanged: Int, val bytes: Long, val millis: Long) : HostEvent()
     object NothingChanged : HostEvent()
-    data class HeldByOther(val holderName: String) : HostEvent()
+    data class HeldByOther(val holderName: String, val sameIdentity: Boolean = false) : HostEvent()
     object RemoteIsNewer : HostEvent()          // cloud head differs from the last head this machine uploaded
     data class ModsMismatch(val diff: ModDiff) : HostEvent()
     /** Hosting stopped: this player may not add mods to the world, and has these ones besides. */
@@ -193,7 +193,7 @@ class HostSession(
         return when (acq) {
             is AcquireResult.Acquired -> acq.lease
             is AcquireResult.HeldBy -> {
-                events(HostEvent.HeldByOther(acq.lease.holder?.name ?: "?"))
+                events(HostEvent.HeldByOther(acq.lease.holder?.name ?: "?", self.sharesIdWith(acq.lease.holder)))
                 null
             }
             is AcquireResult.LostRace -> {
