@@ -10,19 +10,23 @@ import java.nio.file.Path
 
 private data class ClientSettingsData(
     val debugMode: Boolean = false,
+    val updateWhilePlaying: Boolean = true,
 )
 
 object ClientSettings {
     private val gson = GsonBuilder().setPrettyPrinting().create()
     private val lock = Any()
 
-    // Both are written under [lock]; reads after the first load are lock-free and never touch disk.
-    // [_debugMode] is always written before [loaded] is set, so a reader that sees loaded=true sees the loaded value.
+    // All are written under [lock]; reads after the first load are lock-free and never touch disk.
+    // The settings are always written before [loaded] is set, so a reader that sees loaded=true sees the loaded value.
     @Volatile
     private var loaded = false
 
     @Volatile
     private var _debugMode = false
+
+    @Volatile
+    private var _updateWhilePlaying = true
 
     private fun configFile(): Path =
         Minecraft.getInstance().gameDirectory.toPath().resolve("config").resolve("permalan-client.json")
@@ -45,6 +49,25 @@ object ClientSettings {
             }
         }
 
+    /** Whether this PC keeps its copy of a permanent world up to date while playing in it as a guest. */
+    var updateWhilePlaying: Boolean
+        get() {
+            if (loaded) return _updateWhilePlaying
+            return synchronized(lock) {
+                ensureLoaded()
+                _updateWhilePlaying
+            }
+        }
+        set(value) {
+            synchronized(lock) {
+                ensureLoaded()
+                if (_updateWhilePlaying != value) {
+                    _updateWhilePlaying = value
+                    saveLocked()
+                }
+            }
+        }
+
     private fun ensureLoaded() {
         if (loaded) return
         try {
@@ -62,6 +85,7 @@ object ClientSettings {
                 val parsed = gson.fromJson(reader, ClientSettingsData::class.java)
                 if (parsed != null) {
                     _debugMode = parsed.debugMode
+                    _updateWhilePlaying = parsed.updateWhilePlaying
                 }
             }
         } catch (e: Exception) {
@@ -72,7 +96,7 @@ object ClientSettings {
     private fun saveLocked() {
         val file = configFile()
         try {
-            AtomicFiles.writeAtomic(file, gson.toJson(ClientSettingsData(debugMode = _debugMode)))
+            AtomicFiles.writeAtomic(file, gson.toJson(ClientSettingsData(_debugMode, _updateWhilePlaying)))
         } catch (e: Exception) {
             PermaLan.LOG.warn("Failed to save client settings to {}", file, e)
         }

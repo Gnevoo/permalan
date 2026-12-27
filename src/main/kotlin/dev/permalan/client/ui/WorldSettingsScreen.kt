@@ -516,6 +516,20 @@ class WorldSettingsScreen(
         commandsBtn.active = canEdit
         rows.add(listOf(Cell(commandsBtn, 1)))
 
+        val guestCopiesBtn = yesNoBuilder(draft.guestCopies)
+            .create(
+                0,
+                0,
+                columnWidth,
+                BUTTON_HEIGHT,
+                Component.translatable("permalan.settings.guest_copies"),
+            ) { _, enabled ->
+                draft = draft.copy(guestCopies = enabled)
+            }
+        guestCopiesBtn.setTooltip(Tooltip.create(Component.translatable("permalan.settings.tooltip.guest_copies")))
+        guestCopiesBtn.active = canEdit && LocalAccess.mayActAsCreator()
+        rows.add(listOf(Cell(guestCopiesBtn, 1)))
+
         return SettingsTab("permalan.settings.tab.permissions", 1, rows, topOffset)
     }
 

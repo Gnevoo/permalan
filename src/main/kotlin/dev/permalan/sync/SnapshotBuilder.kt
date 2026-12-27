@@ -1,7 +1,9 @@
 package dev.permalan.sync
 
 import dev.permalan.DevFlags
+import dev.permalan.sync.region.ChunkEntry
 import dev.permalan.sync.region.RegionCodec
+import dev.permalan.sync.region.SameChunk
 import dev.hopline.util.Hashing
 import java.nio.file.Files
 import java.nio.file.Path
@@ -17,7 +19,8 @@ data class SnapshotStats(
 
 data class SnapshotResult(val manifest: Manifest, val packs: List<Path>, val stats: SnapshotStats)
 
-class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
+/** [oldPacks] has the packs of earlier copies, as far as this computer has them: see [SameChunk]. */
+class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20, private val oldPacks: Path? = null) {
 
     fun build(
         worldDir: Path,
@@ -72,9 +75,9 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
                 val hash = entry.contentHash()
                 val old = prevChunks?.get(entry.index)
                 if (old != null &&
-                    old.ref.hash == hash &&
                     old.compressionType == entry.compressionType &&
-                    old.external == entry.external
+                    old.external == entry.external &&
+                    (old.ref.hash == hash || onlyStoredAgain(rel, old, entry))
                 ) {
                     chunks[entry.index] = ChunkRef(entry.timestamp, entry.compressionType, entry.external, old.ref)
                 } else {
@@ -113,6 +116,18 @@ class SnapshotBuilder(private val maxPackBytes: Long = 64L shl 20) {
             warnings = warnings,
         )
         return SnapshotResult(manifest, packs, stats)
+    }
+
+    /** Whether nothing but the time of the chunk is different from the copy in the cloud. */
+    private fun onlyStoredAgain(rel: String, old: ChunkRef, entry: ChunkEntry): Boolean {
+        if (oldPacks == null || entry.external || rel.substringBeforeLast('/', "").substringAfterLast('/') != "region") return false
+        if (!Files.isRegularFile(oldPacks.resolve(old.ref.pack))) return false
+        val stored = try {
+            LocalPackStore(oldPacks).read(old.ref)
+        } catch (_: Exception) {
+            return false
+        }
+        return stored.size > 2 && SameChunk.same(stored.copyOfRange(2, stored.size), entry.payload, entry.compressionType)
     }
 
     private fun isCompressibleLoose(rel: String, bytes: ByteArray): Boolean {

@@ -49,6 +49,16 @@ class PermaLanSettingsScreen(private val parent: Screen?) :
         y += BUTTON_HEIGHT + GAP
 
         addRenderableWidget(
+            Button.builder(updateWhilePlayingLabel()) { pressed ->
+                ClientSettings.updateWhilePlaying = !ClientSettings.updateWhilePlaying
+                pressed.message = updateWhilePlayingLabel()
+            }.bounds(left, y, BUTTON_WIDTH, BUTTON_HEIGHT)
+                .tooltip(Tooltip.create(Component.translatable("permalan.settings.update_playing.tooltip")))
+                .build(),
+        )
+        y += BUTTON_HEIGHT + GAP
+
+        addRenderableWidget(
             Button.builder(PermaLanStatus.debugButtonLabel()) { pressed ->
                 ClientSettings.debugMode = !ClientSettings.debugMode
                 pressed.message = PermaLanStatus.debugButtonLabel()
@@ -71,6 +81,10 @@ class PermaLanSettingsScreen(private val parent: Screen?) :
         super.render(guiGraphics, mouseX, mouseY, partialTick)
         guiGraphics.drawCenteredString(font, title, width / 2, TITLE_Y, HoplineScreen.TEXT)
     }
+
+    private fun updateWhilePlayingLabel(): Component = Component.translatable(
+        if (ClientSettings.updateWhilePlaying) "permalan.settings.update_playing.on" else "permalan.settings.update_playing.off",
+    )
 
     override fun onClose() {
         Minecraft.getInstance().show(parent)

@@ -550,7 +550,7 @@ class HostSession(
     private fun buildSnapshot(prev: Manifest?, generation: Long): SnapshotResult {
         clearDirectory(outgoingDir)
 
-        return SnapshotBuilder(maxPackBytes = backend.maxBlobBytes)
+        return SnapshotBuilder(maxPackBytes = backend.maxBlobBytes, oldPacks = packsDir)
             .build(stagingDir, prev, generation, outgoingDir)
     }
 

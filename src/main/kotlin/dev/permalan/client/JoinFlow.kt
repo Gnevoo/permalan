@@ -358,6 +358,7 @@ object JoinFlow {
         onProgress: (Long, Long) -> Unit,
     ): Boolean {
         publishClaimPhase(leaseManager, "downloading", 0)
+        GuestWorldUpdates.stop()
         onStatus(Component.translatable("permalan.join.downloading_world", "0.0", "0.0"))
         var lastProgressUpdateMs = 0L
         // Speed and time left, measured from the first progress report (bytes already in the pack cache don't count).

@@ -30,6 +30,8 @@ data class WorldSettings(
     val iconHash: String? = null,
     /** Mod ids the players chose not to compare in this world. */
     val ignoredMods: List<String> = emptyList(),
+    /** Guests with the invite keep their copy of the world up to date while they play. */
+    val guestCopies: Boolean = true,
 )
 
 object WorldSettingsStore {
@@ -62,6 +64,7 @@ object WorldSettingsStore {
         var motdLine2: String? = ""
         var iconHash: String? = null
         var ignoredMods: List<String?>? = emptyList()
+        var guestCopies: Boolean? = true
     }
 
     fun path(cloudId: String): String = "worlds/$cloudId/settings.json"
@@ -130,6 +133,7 @@ object WorldSettingsStore {
                 motdLine2 = raw.motdLine2 ?: "",
                 iconHash = raw.iconHash,
                 ignoredMods = raw.ignoredMods?.filterNotNull().orEmpty(),
+                guestCopies = raw.guestCopies ?: true,
             )
         )
     }
@@ -163,6 +167,7 @@ object WorldSettingsStore {
             motdLine2 = ServerAppearance.normalizeMotdLine(s.motdLine2),
             iconHash = ServerAppearance.normalizeIconHash(s.iconHash),
             ignoredMods = normalizeModIds(s.ignoredMods),
+            guestCopies = s.guestCopies,
         )
     }
 

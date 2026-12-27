@@ -31,6 +31,7 @@ class WorldSettingsStoreTest {
             commandsForPlayers = true,
             priorityHosts = listOf("Alice", "Charlie"),
             uploadIntervalMinutes = 10,
+            guestCopies = false,
         )
 
         val bytes = WorldSettingsStore.toJson(original)
