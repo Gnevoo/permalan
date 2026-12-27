@@ -618,6 +618,7 @@
   "permalan.settings.appearance.images_filter": "Imágenes",
   "permalan.settings.appearance.choosing": "Elige una imagen…",
   "permalan.settings.appearance.drop_hint": "Arrastra una imagen PNG o JPEG a esta ventana para usarla como icono.",
+  "permalan.settings.appearance.no_images": "Aquí no hay imágenes ni carpetas.",
   "permalan.settings.appearance.icon_ok": "Icono listo; se subirá al guardar.",
   "permalan.settings.appearance.icon_failed": "No se pudo usar esa imagen: %s",
   "permalan.settings.appearance.world_icon_loading": "Leyendo el icono del mundo…",

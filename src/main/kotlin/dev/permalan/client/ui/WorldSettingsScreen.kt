@@ -977,7 +977,8 @@ class WorldSettingsScreen(
         openSdlIconDialog()
         *///?} else if >=1.13 && <1.15 {
         /*// Minecraft 1.14 ships no library for the system's dialogs.
-        updateStatus(Component.translatable("permalan.settings.appearance.drop_hint"), COLOR_INFO)
+        val dialogTitle = Component.translatable("permalan.settings.appearance.choose_icon_title")
+        Minecraft.getInstance().show(dev.permalan.compat.legacy.ImageFileScreen(this, dialogTitle) { path -> runIconJob { path } })
         *///?} else {
         val dialogTitle = Component.translatable("permalan.settings.appearance.choose_icon_title").getString()
         val filterDesc = Component.translatable("permalan.settings.appearance.images_filter").getString()

@@ -238,8 +238,9 @@ Only Forge exists for it. The names, and the Mixin Hopline carries, are explaine
 The same screens, on the stand-ins Hopline has for what Minecraft 1.16 brought (its DECISIONS.md explains them).
 
 - **`/permalan` is read from the chat box** and added to its completions, because the Fabric API has no client commands there.
-- **Dropping an image for the icon** uses the window's own callback; vanilla screens hear of it from 1.16 on. 1.14.4 has no
-  library for the "open file" dialog, so its button says to drop the image.
+  Forge below 1.18 gets the completions too.
+- **Dropping an image for the icon** uses the window's own callback; vanilla screens hear of it from 1.16 on. 1.13.2 and
+  1.14.4 have no library for the "open file" dialog, so their button opens `ImageFileScreen`, which goes through the folders.
 - **Forge uses the nested build of 1.16.5**, and 1.14.4 needs MixinBootstrap, which Hopline asks for at startup. The rule
   about mixins that extend `Screen` on 1.14.4 is in Hopline's DECISIONS.md; `MenuButtons` exists because of it.
 - **`>=1.13` belongs in every condition for these two**: 1.12.2 shares the sources and is also "before 1.16".
