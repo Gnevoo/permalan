@@ -74,11 +74,11 @@ jobs:
       - name: Publish Hopline to Maven Local
         if: steps.hopline.outputs.cache-hit != 'true'
         working-directory: hopline
-        run: bash .github/gradle/run.sh $(printf ':%s:publishToMavenLocal ' $HOPLINE_VARIANTS) "-Phopline.variants=${HOPLINE_VARIANTS// /,}" --stacktrace
+        run: bash ../.github/gradle/build.sh hopline publishToMavenLocal $HOPLINE_VARIANTS
 
-      # run.sh tries again after a failed download, never after a failed test. --continue: one broken variant does not hide the others.
+      # Tries again after a failed download, never after a failed test.
       - name: Build and test
-        run: bash .github/gradle/run.sh $(printf ':%s:build ' $VARIANTS) "-Ppermalan.variants=${VARIANTS// /,}" --continue --stacktrace
+        run: bash .github/gradle/build.sh permalan build $VARIANTS
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
