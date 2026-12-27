@@ -201,7 +201,8 @@ object JoinFlow {
 
         // Keep the claim alive from now on: the mod confirmation below can take the host player minutes.
         val claimStop = AtomicBoolean(false)
-        startClaimKeeper(leaseManager, cloudId, claimStop)
+        val preparation = HostController.prepareP2pHost(mc, cloudId)
+        startClaimKeeper(leaseManager, cloudId, claimStop, preparation)
 
         // Before opening the world without its mods would delete their blocks. The claim is already held,
         // so waiting guests see that the host has to confirm something on their screen.
@@ -520,12 +521,14 @@ object JoinFlow {
         }
     }
 
-    private fun startClaimKeeper(leaseManager: LeaseManager, cloudId: String, stop: AtomicBoolean) {
+    /** Keeps the claim until the world is hosted. When it is not, releases it and drops [preparation]. */
+    private fun startClaimKeeper(leaseManager: LeaseManager, cloudId: String, stop: AtomicBoolean, preparation: HostPreparation) {
         val thread = Thread({
             var released = false
             fun releaseOnce() {
                 if (!released) {
                     released = true
+                    preparation.discard()
                     leaseManager.release()
                 }
             }
@@ -560,7 +563,10 @@ object JoinFlow {
                         if (now >= heartbeatAt) break
                         Thread.sleep(minOf(CLAIM_POLL_MS, heartbeatAt - now))
                     }
-                    if (!leaseManager.heartbeat()) return@Thread
+                    if (!leaseManager.heartbeat()) {
+                        preparation.discard()
+                        return@Thread
+                    }
                 }
             } catch (_: InterruptedException) {
                 releaseOnce()
