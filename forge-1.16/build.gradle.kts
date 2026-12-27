@@ -102,6 +102,9 @@ tasks {
 
     withType<Jar> {
         from("../LICENSE") { rename { "${it}_PermaLAN" } }
+        from("../NOTICE.md") { rename { "NOTICE_PermaLAN.md" } }
+        from("../licenses/GPL-3.0.txt") { rename { "GPL-3.0_PermaLAN.txt" } }
+        from("../THIRD_PARTY_NOTICES.md") { rename { "THIRD_PARTY_NOTICES_PermaLAN.md" } }
     }
 
     val relocatedJar = register<ShadowJar>("relocatedJar") {

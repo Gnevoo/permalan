@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.client
 
 /** Where the "PermaLAN backups" button goes on the world list: top right, never over the search box or the title. */

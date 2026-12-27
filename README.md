@@ -18,7 +18,7 @@ Running a Minecraft server for a few friends usually means renting a host, forwa
 
 ## PermaLAN and Hopline
 
-Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (MIT © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. PermaLAN needs Hopline installed next to it, like Fabric Language Kotlin / Kotlin for Forge: install PermaLAN + Hopline (+ the Kotlin mod for your loader). Without Hopline the loader shows its missing-dependency screen.
+Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (LGPL-3.0 © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. PermaLAN needs Hopline installed next to it, like Fabric Language Kotlin / Kotlin for Forge: install PermaLAN + Hopline (+ the Kotlin mod for your loader). Without Hopline the loader shows its missing-dependency screen.
 
 **Upgrading:** install Hopline next to PermaLAN — Hopline is required (only 1.3.3 and 1.3.4 had it inside the jar). Everything 1.2.x saved is kept and read in place: accounts, worlds and their bindings, backups, cloud data, and `permalan1:` invites already in the server list. Guest passwords are copied to `hopline/keys` on first launch, so keep the old `permalan/` folder. Everyone in the group should update to 1.3.0 or newer: older versions can't use the new US relay.
 
@@ -194,5 +194,5 @@ See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for the full licenses.
 
 ## License
 
-PermaLAN is released under the [MIT License](LICENSE) © 2026 **Gnevoo**. You may use, modify and redistribute it (also in modpacks), as long as you keep the copyright notice and credit Gnevoo as the original author.
+PermaLAN is released under the [GNU LGPL, version 3](LICENSE) © 2026 **Gnevoo**. You may use, modify and redistribute it (also in modpacks). If you publish a modified version, credit Gnevoo as [NOTICE.md](NOTICE.md) says, state your changes and share its source code under the same license. Please also link the [Discord server](https://discord.gg/bYCJXYBxtj). Versions up to 1.3.11 were released under the MIT License.
 
