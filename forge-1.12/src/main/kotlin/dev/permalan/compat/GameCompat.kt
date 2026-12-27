@@ -28,6 +28,18 @@ fun PlayerList.broadcast(text: Component) = sendMessage(text)
 
 val ServerPlayer.remote: java.net.SocketAddress? get() = connection.netManager.remoteAddress
 
+val ServerPlayer.isOnThisComputer: Boolean get() = connection.netManager.isLocalChannel
+
+fun ServerPlayer.tell(text: Component) = sendMessage(text)
+
+fun ownUuid(mc: Minecraft): java.util.UUID? = mc.player?.uniqueID
+
+fun runServerCommand(mc: Minecraft, command: String) {
+    mc.player?.sendChatMessage("/$command")
+}
+
+fun onlineProfiles(mc: Minecraft): List<GameProfile> = mc.connection?.playerInfoMap.orEmpty().map { it.gameProfile }
+
 /** The icon of a server-list entry, as PNG bytes. */
 var ServerData.icon: ByteArray?
     get() = base64EncodedIconData?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }

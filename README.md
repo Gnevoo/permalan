@@ -56,7 +56,8 @@ Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](htt
 - 🎨 **Skins and player heads.** Skins are synced between players, and the Tab list shows player heads.
 - 🧩 **Mod check.** Before joining or opening the world, your mods are compared with the world's; libraries and client-side mods don't count, and you can choose others to ignore.
 - 🖼️ **Server appearance.** Give your world a custom two-line MOTD with colors and its own server-list icon.
-- ⚙️ **World settings.** Stored with the world in the cloud and managed by the current host: online/offline mode, whitelist, difficulty, default game mode, PvP, commands for players, upload interval and preferred hosts.
+- 🔑 **Permissions.** The world's creator is in charge even while a friend hosts, and decides who else gets the menu, commands, `/skin` or the mods.
+- ⚙️ **World settings.** Stored with the world in the cloud and managed by its creator and whoever they allow: online/offline mode, whitelist, difficulty, default game mode, PvP, commands for players, upload interval and preferred hosts.
 - ⚠️ **Mod warnings on the title screen.** See [Compatibility notes](#compatibility-notes).
 - 🗂️ **Local backups, managed.** When a download replaces your local copy (or PermaLAN saves unsynced progress or removes mods), the old copy goes to **PermaLAN backups** (Singleplayer, or the in-game PermaLAN menu): recover it as a Singleplayer world, keep it, delete it, or let it auto-delete after 15 days (7–90 or never).
 

@@ -188,7 +188,26 @@ In the game, press **Esc** and open the **PermaLAN** button (or use `/permalan s
 - **Preferred hosts**: the order in which a new host is chosen when the current one leaves.
 - **Player passwords**, **PermaLAN skins**, **Premium account skins** and **/skin for everyone**.
 
-Only the current host can change the settings; everyone else sees them read-only. Settings are saved in the cloud and applied by whoever hosts the world.
+Settings are saved in the cloud and applied by whoever hosts the world.
+
+### Permissions
+
+The menu, its settings and `/permalan` belong to the **world's creator** (whoever made it permanent), hosting or not: when a friend hosts, the creator still has the **PermaLAN** button on the pause screen, and that friend does not. The creator always has the game's commands too.
+
+In **World settings → Permissions → Player permissions** the creator ticks what each player can do:
+
+- **Menu**: PermaLAN's menu and commands.
+- **Commands**: the game's commands, as an operator.
+- **Skin**: change their own skin with `/skin`, even if it is not allowed for everyone.
+- **Mods**: change which mods the world has.
+
+Also in chat: `/permalan perms list`, `/permalan perms grant <player> <menu|commands|skin|mods|all>` and `/permalan perms revoke <player> <…>`.
+
+- Everybody needs this version: whoever hosts with an older one is still in charge of everything while hosting.
+- In worlds that already existed, the creator is recorded the first time they enter with this version from the PC where they made the world permanent. Until then, everything stays as it was.
+- The creator is recognised by their PC. If you change computers, copy the file `config/permalan/signing-key` and never give it to anybody.
+- If you lose that file but still have the PC where you made the world permanent, use `/permalan perms claim`; then each friend types `/permalan perms retrust` once.
+- Permissions keep order among friends, they are not a safe: whoever has the invite can reach the world's files in the cloud. Do not publish it.
 
 ## 9. The save indicator
 

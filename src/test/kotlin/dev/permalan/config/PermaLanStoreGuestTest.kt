@@ -120,4 +120,18 @@ class PermaLanStoreGuestTest {
         assertEquals("gdrive", now.provider)
         assertEquals(true, now.isOwn)
     }
+
+    @Test
+    fun `a friend's invite says who the creator is`() {
+        val cloudId = "0b8f7c1e-5a54-4d6e-9a55-3f1f6e0f1c11"
+        val store = PermaLanStore(dir)
+        store.rememberGuestWorld(cloudId, store.addInviteAccount("dropbox", "key", "token", "Dropbox").id)
+        assertEquals(null, store.inviteForCloud(cloudId, "World")!!.creatorKey)
+
+        store.authority.learnCreatorKey(cloudId, "KEY")
+
+        val invite = store.inviteForCloud(cloudId, "World")!!
+        assertEquals("KEY", invite.creatorKey)
+        assertEquals(invite, dev.permalan.invite.InviteCodec.decode(dev.permalan.invite.InviteCodec.encode(invite)))
+    }
 }

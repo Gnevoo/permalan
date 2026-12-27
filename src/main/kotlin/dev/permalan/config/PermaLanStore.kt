@@ -2,6 +2,7 @@ package dev.permalan.config
 
 import com.google.gson.GsonBuilder
 import dev.permalan.PermaLan
+import dev.permalan.access.WorldAuthority
 import dev.permalan.cloud.gboxes.BoxWorld
 import dev.permalan.invite.Invite
 import dev.permalan.util.AtomicFiles
@@ -49,6 +50,9 @@ class PermaLanStore(private val baseDir: Path) {
     private val gson = GsonBuilder().setPrettyPrinting().create()
     private val accountsFile: Path = baseDir.resolve("accounts.json")
     private val worldsDir: Path = baseDir.resolve("worlds")
+
+    /** Who may do what in the worlds of this PC. */
+    val authority = WorldAuthority(baseDir)
 
     @Synchronized
     fun accounts(): List<CloudAccount> {
@@ -162,7 +166,8 @@ class PermaLanStore(private val baseDir: Path) {
      */
     @Synchronized
     fun followMovedWorld(cloudId: String, provider: String, appKey: String, refreshToken: String, label: String) {
-        val own = accountForCloud(cloudId)?.let { account(it) }?.isOwn == true
+        val creatorIsAnother = authority.current(cloudId) != null && !authority.isCreator(cloudId)
+        val own = !creatorIsAnother && accountForCloud(cloudId)?.let { account(it) }?.isOwn == true
         val account = if (own) addAccount(provider, appKey, refreshToken, label)
         else addInviteAccount(provider, appKey, refreshToken, label)
         rememberGuestWorld(cloudId, account.id)
@@ -345,25 +350,25 @@ class PermaLanStore(private val baseDir: Path) {
     fun inviteFor(levelId: String, worldName: String): Invite? {
         val binding = binding(levelId) ?: return null
         val cloudId = binding.cloudId?.takeIf { it.isNotBlank() } ?: return null
-        val account = account(binding.accountId) ?: return null
-        return if (account.provider == "gboxes") {
-            // The invite carries only the member key and no token: each friend signs in with its own Google account.
-            Invite(
-                provider = "gboxes",
-                appKey = dev.permalan.cloud.gboxes.BoxWorld.memberKey(dev.permalan.cloud.gboxes.BoxWorld.indexIdOf(account.appKey)),
-                refreshToken = "",
-                cloudId = cloudId,
-                name = worldName,
-            )
-        } else {
-            Invite(
-                provider = account.provider,
-                appKey = account.appKey,
-                refreshToken = account.refreshToken,
-                cloudId = cloudId,
-                name = worldName,
-            )
-        }
+        return invite(account(binding.accountId) ?: return null, cloudId, worldName)
+    }
+
+    /** The invite to [cloudId], also for a guest that never hosted it. */
+    @Synchronized
+    fun inviteForCloud(cloudId: String, worldName: String): Invite? =
+        accountForCloud(cloudId)?.let { account(it) }?.let { invite(it, cloudId, worldName) }
+
+    private fun invite(account: CloudAccount, cloudId: String, worldName: String): Invite {
+        // A gboxes invite carries only the member key and no token: each friend signs in with its own Google account.
+        val boxes = account.provider == BoxWorld.PROVIDER
+        return Invite(
+            provider = account.provider,
+            appKey = if (boxes) BoxWorld.memberKey(BoxWorld.indexIdOf(account.appKey)) else account.appKey,
+            refreshToken = if (boxes) "" else account.refreshToken,
+            cloudId = cloudId,
+            name = worldName,
+            creatorKey = authority.creatorKey(cloudId),
+        )
     }
 
     @Synchronized

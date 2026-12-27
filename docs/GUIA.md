@@ -187,7 +187,26 @@ En el juego, pulsa **Esc** y entra en el botón **PermaLAN** (o usa `/permalan s
 - **Anfitriones preferidos**: el orden en que se elige nuevo maestro cuando el actual se va.
 - **Contraseña personal**, **Skins de PermaLAN**, **Skins de cuentas premium** y **/skin para todos**.
 
-Solo el maestro actual puede cambiar los ajustes; los demás los ven en solo lectura. Los ajustes se guardan en la nube y los aplica quien aloje el mundo.
+Los ajustes se guardan en la nube y los aplica quien aloje el mundo.
+
+### Permisos
+
+El menú, sus ajustes y `/permalan` son del **creador del mundo** (quien lo hizo permanente), aloje él o no: si aloja un amigo, el creador sigue teniendo el botón **PermaLAN** en la pausa, y ese amigo no lo tiene. El creador también tiene siempre los comandos del juego.
+
+En **Ajustes del mundo → Permisos → Permisos de los jugadores** el creador marca lo que puede hacer cada uno:
+
+- **Menú**: el menú y los comandos de PermaLAN.
+- **Comandos**: los comandos del juego, como un operador.
+- **Skin**: cambiar su propia skin con `/skin`, aunque no esté permitido para todos.
+- **Mods**: cambiar qué mods lleva el mundo.
+
+También por el chat: `/permalan perms list`, `/permalan perms grant <jugador> <menu|commands|skin|mods|all>` y `/permalan perms revoke <jugador> <…>`.
+
+- Todos necesitan esta versión: quien aloje con una anterior sigue mandando en todo mientras aloja.
+- En los mundos que ya existían, el creador queda registrado la primera vez que entra con esta versión desde el PC donde lo creó. Hasta entonces, todo sigue como antes.
+- El creador se reconoce por su PC. Si cambias de ordenador, copia el archivo `config/permalan/signing-key` y no se lo pases a nadie.
+- Si pierdes ese archivo pero sigues en el PC donde creaste el mundo, usa `/permalan perms claim`; después cada amigo escribe `/permalan perms retrust` una vez.
+- Los permisos ordenan la partida entre amigos, no son una caja fuerte: quien tiene la invitación puede llegar a los archivos del mundo en la nube. No la publiques.
 
 ## 9. El indicador de guardado
 
