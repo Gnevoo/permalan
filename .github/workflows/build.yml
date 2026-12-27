@@ -10,11 +10,17 @@ on:
   pull_request:
     paths-ignore: ["**.md", "docs/**", ".github/FUNDING.yml"]
   workflow_dispatch:
+  # From release.yml, when the commit of the tag has no build to take the jars from
+  workflow_call:
+    inputs:
+      ref:
+        required: true
+        type: string
 
 # A new push replaces the build of the previous one
 concurrency:
-  group: build-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: build-${{ inputs.ref || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' }}
 
 jobs:
   build:
@@ -30,6 +36,8 @@ jobs:
     name: Part ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
 
       - name: Choose the variants
         run: |
@@ -76,12 +84,22 @@ jobs:
         working-directory: hopline
         run: bash ../.github/gradle/build.sh hopline publishToMavenLocal $HOPLINE_VARIANTS
 
-      # Tries again after a failed download, never after a failed test.
+      # Tries again after a failed download, never after a failed test. releaseFiles builds and tests, and leaves
+      # in build/release what release.yml uploads.
       - name: Build and test
-        run: bash .github/gradle/build.sh permalan build $VARIANTS
+        run: bash .github/gradle/build.sh permalan releaseFiles $VARIANTS
+
+      # release.yml only takes these jars if this is the Hopline of the tag
+      - run: echo "$HOPLINE_COMMIT" > "build/release/$VARIANTS_NAME.hopline-commit"
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with:
           name: permalan-${{ env.VARIANTS_NAME }}
           path: versions/*/build/libs/*.jar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ env.VARIANTS_NAME }}
+          path: build/release/*
+          if-no-files-found: error

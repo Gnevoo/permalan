@@ -182,3 +182,5 @@ publishMods {
         requires("fabric-api", "fabric-language-kotlin", "hopline")
     }
 }
+
+apply(from = rootProject.file("gradle/release-files.gradle"))

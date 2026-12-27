@@ -1,0 +1,44 @@
+// Leaves in build/release what the release uploads of this variant: its jar and a JSON file with what publishMods
+// says about it. The Build workflow keeps them, and gradle/release uploads them later without compiling anything.
+// Groovy because a script applied with apply(from = ...) cannot name the plugin's classes in Kotlin.
+
+def mods = publishMods
+def folder = rootProject.layout.buildDirectory.dir('release')
+def variant = project.name
+
+def describe = { platform ->
+    def options = [
+        type             : platform.class.simpleName.startsWith('Modrinth') ? 'modrinth' : 'curseforge',
+        projectId        : platform.projectId.get(),
+        displayName      : platform.displayName.get(),
+        version          : platform.version.get(),
+        releaseType      : platform.type.get().name(),
+        modLoaders       : platform.modLoaders.get(),
+        minecraftVersions: platform.minecraftVersions.get(),
+        dependencies     : platform.dependencies.get().collect { [slug: it.slug.get(), type: it.type.get().name()] },
+    ]
+    if (options.type == 'curseforge') {
+        options.javaVersions = platform.javaVersions.get().collect { it.name() }
+        options.client = platform.client.get()
+        options.server = platform.server.get()
+    }
+    options
+}
+
+tasks.register('releaseFiles') {
+    group = 'build'
+    description = 'Copies the jar to build/release, with the data for Modrinth and CurseForge next to it'
+    dependsOn('build')
+    inputs.file(mods.file)
+    def info = provider { [variant: variant, file: mods.file.get().asFile.name, platforms: mods.platforms.collect(describe)] }
+    inputs.property('info', info.map { groovy.json.JsonOutput.toJson(it) })
+    outputs.files(info.map { [folder.get().file("${variant}.json"), folder.get().file(it.file)] })
+    def jar = mods.file
+    doLast {
+        def dir = folder.get().asFile
+        dir.mkdirs()
+        def source = jar.get().asFile
+        java.nio.file.Files.copy(source.toPath(), new File(dir, source.name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        new File(dir, "${variant}.json").text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info.get())) + '\n'
+    }
+}

@@ -179,3 +179,5 @@ publishMods {
         requires("kotlin-for-forge", "hopline")
     }
 }
+
+apply(from = rootProject.file("gradle/release-files.gradle"))

@@ -1,19 +1,25 @@
 # Manual release helper. It never runs on its own: creating a tag or a GitHub release does
-# NOT publish anything (on 2026-12-21 a tag-triggered run double-published to Modrinth).
+# NOT publish anything.
 #
 # Run it from Actions → Release → Run workflow, with:
-#   tag             an existing annotated tag, e.g. v1.3.1 (its message becomes the changelog)
-#   publish_stores  upload every jar to Modrinth and CurseForge (needs MODRINTH_TOKEN / CURSEFORGE_TOKEN)
-#   github_release  create the GitHub release with all jars
-# With both switches off it only builds the jars and keeps them as a workflow artifact.
+#   tag                 an existing tag, e.g. v1.3.0. Empty for a rehearsal: it uses the last commit of the
+#                       branch chosen, does a dry run of the uploads and publishes nothing, whatever the switches say
+#   publish_stores      upload every jar to Modrinth and CurseForge (secrets MODRINTH_TOKEN and CURSEFORGE_TOKEN)
+#   github_release      create the GitHub release with all jars
+#   rebuild             compile again instead of taking the jars of the commit's build
+#
+# Nothing is compiled here if the Build workflow already passed for that commit: its jars, the ones that were
+# tested, are uploaded. Otherwise that same workflow runs first. One last job uploads, only once there is a jar for
+# every version. The changelog is the text of the tag's GitHub release if there is one, or else the tag message.
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to release, e.g. v1.3.1 (must match mod.version)"
-        required: true
+        description: "Existing tag to release, e.g. v1.3.0 (must match mod.version). Empty: rehearsal"
+        required: false
+        default: ""
         type: string
       publish_stores:
         description: "Upload to Modrinth and CurseForge"
@@ -25,91 +31,182 @@ on:
         required: true
         default: false
         type: boolean
+      rebuild:
+        description: "Compile again, even if the commit has a build"
+        required: true
+        default: false
+        type: boolean
 
 permissions:
-  contents: write
+  contents: read
+  actions: read
+
+concurrency:
+  group: release
 
 jobs:
-  release:
+  find:
+    name: Find the jars
     runs-on: ubuntu-latest
-    env:
-      TAG: ${{ inputs.tag }}
+    outputs:
+      commit: ${{ steps.commit.outputs.commit }}
+      run: ${{ steps.build.outputs.run }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.tag }}
-          fetch-depth: 0
-
-      - uses: actions/setup-java@v5
-        with:
-          distribution: zulu
-          java-version: |
-            8
-            17
-            21
-            25
-
-      - uses: gradle/actions/setup-gradle@v5
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
 
       - name: Check the tag matches mod.version
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           expected="v$(sed -n 's/^mod.version = "\(.*\)"/\1/p' stonecutter.properties.toml)"
           if [ "$expected" != "$TAG" ]; then
             echo "::error::Tag $TAG does not match mod.version ($expected)"; exit 1
           fi
 
-      - name: Changelog from the tag message
+      - name: Commit
+        id: commit
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Look for its build
+        id: build
+        if: ${{ !inputs.rebuild }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
         run: |
-          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}" || true
-          {
-            echo 'CHANGELOG<<CHANGELOG_EOF'
-            git tag -l --format='%(contents)' "$TAG" | sed '/-----BEGIN/,$d'
-            echo 'CHANGELOG_EOF'
-          } >> "$GITHUB_ENV"
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$COMMIT&event=push&status=success" --jq '.workflow_runs[0].id // empty')
+          if [ -n "$run" ]; then
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '[.artifacts[] | select(.name | startswith("release-")) | select(.expired | not)] | length')
+            if [ "$count" -eq 0 ]; then run=; fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+          if [ -n "$run" ]; then echo "Jars of the build $run" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "No build of $COMMIT: compiling" | tee -a "$GITHUB_STEP_SUMMARY"; fi
 
-      # PermaLAN needs Hopline from Maven: build the matching Hopline release into Maven Local.
-      - name: Hopline version
-        run: echo "HOPLINE_VERSION=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_ENV"
+  build:
+    name: Build
+    needs: find
+    if: needs.find.outputs.run == ''
+    uses: ./.github/workflows/build.yml
+    with:
+      ref: ${{ needs.find.outputs.commit }}
 
+  publish:
+    name: Publish
+    needs: [find, build]
+    if: ${{ !cancelled() && needs.find.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
       - uses: actions/checkout@v5
         with:
-          repository: Gnevoo/hopline
-          ref: v${{ env.HOPLINE_VERSION }}
-          path: hopline
+          ref: ${{ needs.find.outputs.commit }}
 
-      # The plugin repositories sometimes fail for a moment, so retry before the real build.
-      - name: Download the Gradle plugins (Hopline)
-        working-directory: hopline
-        run: bash .github/gradle/run.sh help --quiet
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: build/release
+          run-id: ${{ needs.find.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
 
-      - name: Publish Hopline to Maven Local
-        working-directory: hopline
-        run: bash .github/gradle/run.sh publishToMavenLocal -Phopline.variants=1.12.2,1.13.2,1.14.4,1.15.2,1.16.5,1.17,1.18.2,1.19,1.20,1.21,26 --stacktrace
+      - name: Check there is a jar for every version
+        run: |
+          mkdir dist
+          for variant in $(bash .github/gradle/variants.sh 0 1); do
+            jar=$(jq -r .file "build/release/$variant.json") || { echo "::error::$variant is missing"; exit 1; }
+            cp "build/release/$jar" dist/ || { echo "::error::The jar of $variant is missing"; exit 1; }
+          done
+          expected=$(bash .github/gradle/variants.sh 0 1 | wc -w)
+          if [ "$(ls dist/*.jar | wc -l)" -ne "$expected" ] || [ "$(ls build/release/*.json | wc -l)" -ne "$expected" ]; then
+            echo "::error::Expected $expected jars, each with its data"; exit 1
+          fi
+          (cd dist && sha256sum *.jar | tee SHA256SUMS)
 
-      # The plugin repositories sometimes fail for a moment, so retry before the real build.
-      - name: Download the Gradle plugins
-        run: bash .github/gradle/run.sh help --quiet
+      - name: Check they were built with the Hopline of its tag
+        if: inputs.tag != ''
+        run: |
+          version=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)
+          expected=$(git ls-remote https://github.com/Gnevoo/hopline "refs/tags/v$version" "refs/tags/v$version^{}" | tail -1 | cut -f1)
+          if [ -z "$expected" ]; then echo "::error::Hopline $version has no tag: release it first"; exit 1; fi
+          for commit in $(cat build/release/*.hopline-commit | sort -u); do
+            if [ "$commit" != "$expected" ]; then
+              echo "::error::Built with Hopline $commit, and v$version is $expected. Run this again with \"rebuild\""; exit 1
+            fi
+          done
 
-      - name: Build all versions
-        run: bash .github/gradle/run.sh build buildAndCollect --stacktrace
-
-      - name: Publish to Modrinth and CurseForge
-        if: inputs.publish_stores
+      - name: Check the store tokens are set
+        if: inputs.tag != '' && (inputs.publish_stores || inputs.publish_stores)
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-        run: ./gradlew publishMods --stacktrace
+        run: |
+          for name in MODRINTH_TOKEN CURSEFORGE_TOKEN; do
+            if [ -z "${!name}" ]; then echo "::error::The secret $name is not set"; exit 1; fi
+          done
 
-      - name: GitHub release
-        if: inputs.github_release
+      # Modrinth accepts the same version number twice, so look first. A project still under review
+      # is not public and cannot be checked.
+      - name: Check the version is not on Modrinth yet
+        if: inputs.tag != '' && inputs.publish_stores
+        run: |
+          code=$(curl -sS -o versions.json -w '%{http_code}' -A "Gnevoo/permalan release workflow" \
+            "https://api.modrinth.com/v2/project/o4yAYpA9/version")
+          if [ "$code" != 200 ]; then
+            echo "::warning::Could not list the Modrinth versions (HTTP $code); duplicates were not checked"
+          elif jq -e --arg v "${TAG#v}+" 'any(.[]; .version_number | startswith($v))' versions.json > /dev/null; then
+            echo "::error::Modrinth already has files for ${TAG#v}"; exit 1
+          fi
+          rm -f versions.json
+
+      - name: Changelog
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          printf '%s\n' "$CHANGELOG" > notes.md
-          gh release create "$TAG" build/libs/*/*.jar --title "PermaLAN ${TAG#v}" --notes-file notes.md
+          notes="$RUNNER_TEMP/notes.md"
+          if [ -z "$TAG" ]; then
+            echo "Rehearsal" > "$notes"
+          else
+            git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+            if ! gh release view "$TAG" --json body --jq .body > "$notes" 2> /dev/null || ! grep -q '[^[:space:]]' "$notes"; then
+              git tag -l --format='%(contents)' "$TAG" | sed '/-----BEGIN/,$d' > "$notes"
+            fi
+          fi
+          delimiter="CHANGELOG_$(openssl rand -hex 8)"
+          { echo "CHANGELOG<<$delimiter"; cat "$notes"; echo; echo "$delimiter"; } >> "$GITHUB_ENV"
+
+      - run: echo "JAVA_HOME=$JAVA_HOME_25_X64" >> "$GITHUB_ENV"
+
+      # Always, also as a check of the data before the real uploads
+      - name: Dry run of the uploads
+        run: bash .github/gradle/run.sh -p gradle/release publishModrinth publishCurseforge -Pfiles=build/release
+
+      # The uploads are never tried again from here
+      - name: Upload to Modrinth
+        if: inputs.tag != '' && inputs.publish_stores
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+        run: bash gradlew -p gradle/release publishModrinth -Pfiles=build/release -Pupload --stacktrace
+
+      - name: Upload to CurseForge
+        if: inputs.tag != '' && inputs.publish_stores
+        env:
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: bash gradlew -p gradle/release publishCurseforge -Pfiles=build/release -Pupload --stacktrace
+
+      - name: GitHub release
+        if: inputs.tag != '' && inputs.github_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$TAG" dist/*.jar --verify-tag --title "PermaLAN ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
 
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
           name: jars
-          path: build/libs/*/*.jar
+          path: dist/*

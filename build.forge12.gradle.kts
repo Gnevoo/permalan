@@ -90,3 +90,5 @@ publishMods {
         requires("hopline")
     }
 }
+
+apply(from = rootProject.file("gradle/release-files.gradle"))
