@@ -270,7 +270,7 @@ object PermaLanClient {
         pendingAutoPublishLevelId = null
         if (!server.isPublished) {
             try {
-                publishLan(server, server.defaultGameType, false, dev.permalan.util.GamePort.free())
+                publishLan(server, server.defaultGameType, false, dev.hopline.util.GamePort.free())
             } catch (e: Exception) {
                 PermaLan.LOG.warn("Failed to auto-publish world '{}': {}", levelId, e.message)
             }

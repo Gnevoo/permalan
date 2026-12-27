@@ -184,6 +184,8 @@ object PermaLan {
             dev.permalan.client.GuestLink.onPlayerJoined(player)
         }
         // PermaLAN's host source and sections for Hopline's world status screen (kept, never closed).
+        // Everyone's skin is synced in a permanent world, whatever the route: heads in the Tab list.
+        dev.hopline.client.TabHeads.register { dev.permalan.client.ActiveJoin.current() != null }
         dev.permalan.client.ui.PermaLanStatus.register()
     }
 

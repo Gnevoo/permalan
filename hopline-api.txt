@@ -8,8 +8,10 @@ dev.hopline.client.HoplineClient
 dev.hopline.client.HoplineClient.lastDisconnectReasonKey
 dev.hopline.client.HoplineClient.openNextTick
 dev.hopline.client.InviteFields
+dev.hopline.client.TabHeads
 dev.hopline.client.settings.SettingsPages
 dev.hopline.client.settings.SettingsPage
+dev.hopline.client.settings.HoplineSettings
 dev.hopline.client.ui.HoplineScreen
 dev.hopline.client.ui.HoplineConfirmScreen
 dev.hopline.client.ui.HoplineUi
@@ -26,6 +28,7 @@ dev.hopline.client.status.StatusSectionProvider
 dev.hopline.client.status.StatusButton
 dev.hopline.client.status.StatusColumn
 dev.hopline.client.status.StatusPlayer
+dev.hopline.client.status.StatusPlayers
 dev.hopline.compat.WireCompat
 dev.hopline.compat.mcVersionName
 dev.hopline.compat.mcProtocolVersion
@@ -151,6 +154,7 @@ dev.hopline.update.UpdateChecker
 dev.hopline.update.UpdateChecker.Release
 dev.hopline.update.UpdateChecker.Update
 dev.hopline.util.Blake3
+dev.hopline.util.GamePort
 dev.hopline.util.Hashing
 dev.hopline.util.toHex
 dev.hopline.util.Json

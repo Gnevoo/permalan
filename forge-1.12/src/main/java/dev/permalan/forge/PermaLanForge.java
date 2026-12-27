@@ -30,7 +30,7 @@ import java.util.stream.Stream;
     clientSideOnly = true,
     acceptedMinecraftVersions = "[1.12.2]",
     acceptableRemoteVersions = "*",
-    dependencies = "required-after:mixinbooter;required-after:hopline@[1.2.3,)"
+    dependencies = "required-after:mixinbooter;required-after:hopline@[1.3.0,)"
 )
 public class PermaLanForge {
     /** Parts of the loader that 1.12.2 lists as mods. */

@@ -79,7 +79,7 @@ internal object PermaLanStatus {
         }
 
         override fun players(): List<StatusPlayer> =
-            HostController.statusSnapshot().players.map { StatusPlayer(it.name, it.via, it.rttMs) }
+            HostController.statusSnapshot().players
     }
 
     private val worldSection = object : StatusSectionProvider {
