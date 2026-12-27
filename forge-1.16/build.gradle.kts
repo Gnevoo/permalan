@@ -14,8 +14,10 @@ plugins {
 fun fromMain(name: String): String = providers.gradleProperty("permalan.$name").get()
 val generated = file(fromMain("sources"))
 
+val minecraft = fromMain("minecraft")
+
 version = fromMain("mod_version")
-base.archivesName = "permalan-forge-1.16.5"
+base.archivesName = "permalan-forge-$minecraft"
 layout.buildDirectory = file(fromMain("build"))
 
 repositories {
@@ -45,12 +47,15 @@ kotlin.sourceSets {
 }
 
 dependencies {
-    minecraft("com.mojang:minecraft:1.16.5")
+    minecraft("com.mojang:minecraft:$minecraft")
     mappings(loom.officialMojangMappings())
     "forge"("net.minecraftforge:forge:${fromMain("forge")}")
 
+    // Forge has carried Mixin since 1.15.2; on 1.14.4 it comes from the mod Hopline asks for
+    if (minecraft == "1.14.4") compileOnly("org.spongepowered:mixin:0.8.2")
+
     // Hopline is a separate required mod, with the Kotlin both use inside (see build.forge.gradle.kts).
-    val hopline = "dev.hopline:hopline-forge-1.16.5:${fromMain("res.hopline_version")}"
+    val hopline = "dev.hopline:hopline-forge-$minecraft:${fromMain("res.hopline_version")}"
     "modImplementation"(hopline)
     testImplementation(libs.bouncycastle)
 

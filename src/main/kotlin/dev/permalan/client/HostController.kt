@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.client
 
+import dev.permalan.compat.worldFolder
 import dev.hopline.client.status.StatusPlayer
 import dev.hopline.client.status.StatusPlayers
 import dev.hopline.compat.playerListOrNull
@@ -36,7 +37,6 @@ import dev.permalan.host.SyncSkippedException
 import dev.permalan.invite.InviteCodec
 import dev.permalan.lease.Holder
 import dev.permalan.lease.Transport
-import dev.permalan.mixin.MinecraftServerAccessor
 import dev.hopline.p2p.P2pHost
 import dev.hopline.p2p.P2pSessionStats
 import dev.hopline.skins.SkinService
@@ -53,7 +53,6 @@ import net.minecraft.network.chat.ClickEvent
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.HoverEvent
 import net.minecraft.server.level.ServerLevel
-import net.minecraft.world.level.storage.LevelResource
 import java.nio.file.Path
 import java.util.IdentityHashMap
 import java.util.Locale
@@ -193,7 +192,7 @@ object HostController {
         val mc = Minecraft.getInstance()
         val backend = Backends.forWorld(account, cloudId)
         val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
-        val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+        val worldDir = server.worldFolder
         val self = Holder(mc.user.profileId.toString(), mc.user.name)
         val mcVersion = mcVersionName()
         val modsHash = PermaLan.modsHash()

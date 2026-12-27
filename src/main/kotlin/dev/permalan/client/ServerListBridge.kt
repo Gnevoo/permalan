@@ -6,6 +6,7 @@ import dev.hopline.compat.mcVersionName
 import dev.hopline.compat.mcProtocolVersion
 import dev.hopline.compat.toastSink
 import dev.permalan.compat.addVisible
+import dev.permalan.compat.showStatus
 import dev.permalan.compat.icon
 import dev.permalan.PermaLan
 import dev.permalan.cloud.Backends
@@ -185,17 +186,15 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
             val finalIconBytes = iconBytes
             Minecraft.getInstance().execute {
                 val settings = finalAppearance
+                val version = Component.literal(mcVersionName())
                 if (settings != null && (settings.motdLine1.isNotBlank() || settings.motdLine2.isNotBlank())) {
-                    data.motd = Component.empty()
+                    val motd = Component.empty()
                         .append(ServerAppearance.formatMotd(settings.motdLine1))
                         .append("\n")
                         .append(ServerAppearance.formatMotd(settings.motdLine2))
-                    data.status = finalShortStatus
-                    data.playerList = listOf(finalLongStatus)
+                    data.showStatus(motd, finalShortStatus, listOf(finalLongStatus), version)
                 } else {
-                    data.motd = finalLongStatus
-                    data.status = Component.literal("PermaLAN")
-                    data.playerList = emptyList()
+                    data.showStatus(finalLongStatus, Component.literal("PermaLAN"), emptyList(), version)
                 }
                 if (settings != null) {
                     if (settings.iconHash == null) {
@@ -207,7 +206,6 @@ object ServerListBridge : dev.hopline.invite.InviteScheme {
                         }
                     }
                 }
-                data.version = Component.literal(mcVersionName())
                 data.protocol = mcProtocolVersion()
                 data.ping = 0L
                 dev.hopline.compat.markPinged(data)

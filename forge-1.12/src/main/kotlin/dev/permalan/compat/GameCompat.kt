@@ -3,7 +3,11 @@ package dev.permalan.compat
 
 import com.mojang.authlib.GameProfile
 import dev.hopline.mc.Component
+import dev.hopline.mc.LevelResource
 import dev.hopline.mc.ServerPlayer
+import dev.permalan.mc.MinecraftServerAccessor
+import dev.permalan.mc.playerLines
+import dev.permalan.mc.versionText
 import dev.permalan.mixin.NetworkSystemAccessor
 import net.minecraft.client.Minecraft
 import net.minecraft.client.multiplayer.ServerData
@@ -46,6 +50,14 @@ var ServerData.icon: ByteArray?
     get() = base64EncodedIconData?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
     set(value) = setBase64EncodedIconData(value?.let { Base64.getEncoder().encodeToString(it) })
 
+/** The texts of a server-list entry: the description, the player count and what hovering over the count shows. */
+fun ServerData.showStatus(motd: Component, players: Component, hover: List<Component>, version: Component) {
+    serverMOTD = motd.formattedText
+    populationInfo = players.formattedText
+    playerLines = hover
+    versionText = version
+}
+
 fun ServerList.addVisible(data: ServerData) = addServerData(data)
 
 fun setServerIcon(server: MinecraftServer, png: ByteArray) {
@@ -53,6 +65,10 @@ fun setServerIcon(server: MinecraftServer, png: ByteArray) {
 }
 
 fun MinecraftServer.openConnections(): List<NetworkManager>? = networkSystem?.let { (it as NetworkSystemAccessor).`permalan$connections`() }
+
+val MinecraftServer.worldFolder: Path get() = (this as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+
+val MinecraftServer.worldId: String get() = (this as MinecraftServerAccessor).storageSource.levelId
 
 fun MinecraftServer.savePlayersAndChunks() {
     playerList.saveAllPlayerData()

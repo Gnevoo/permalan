@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.compat.legacy
 
+//? if >=1.16
 import com.mojang.blaze3d.vertex.PoseStack
 import dev.hopline.compat.legacy.GuiGraphics
 import net.minecraft.client.gui.Font
@@ -16,15 +17,20 @@ fun EditBox.setHint(text: Component) = HoverTexts.setHint(this, text)
 
 /** A widget that draws all of itself, as the ones of newer versions do. */
 abstract class DrawnWidget(x: Int, y: Int, width: Int, height: Int, message: Component) :
-    VanillaWidget(x, y, width, height, message) {
+    VanillaWidget(x, y, width, height, /*? if >=1.16 {*/message/*?} else {*//*message.coloredString*//*?}*/) {
 
     abstract fun renderWidget(guiGraphics: GuiGraphics, mouseX: Int, mouseY: Int, partialTick: Float)
 
     //? if <1.19.4
     /*abstract fun updateWidgetNarration(narrationElementOutput: NarrationElementOutput)*/
 
+    //? if >=1.16 {
     final override fun /*? if >=1.19.4 {*/renderWidget/*?} else {*//*renderButton*//*?}*/(poseStack: PoseStack, mouseX: Int, mouseY: Int, partialTick: Float) =
         renderWidget(GuiGraphics(poseStack), mouseX, mouseY, partialTick)
+    //?} else {
+    /*final override fun renderButton(mouseX: Int, mouseY: Int, partialTick: Float) =
+        renderWidget(GuiGraphics(), mouseX, mouseY, partialTick)
+    *///?}
 
     //? if >=1.17 && <1.19.4 {
     /*final override fun updateNarration(narrationElementOutput: NarrationElementOutput) =
@@ -34,7 +40,7 @@ abstract class DrawnWidget(x: Int, y: Int, width: Int, height: Int, message: Com
 
 /** The same for a button. */
 abstract class AbstractButton(x: Int, y: Int, width: Int, height: Int, message: Component) :
-    VanillaButton(x, y, width, height, message) {
+    VanillaButton(x, y, width, height, /*? if >=1.16 {*/message/*?} else {*//*message.coloredString*//*?}*/) {
 
     //? if >=1.18 && <1.19.4 {
     /*fun isHovered(): Boolean = isHovered
@@ -48,8 +54,13 @@ abstract class AbstractButton(x: Int, y: Int, width: Int, height: Int, message: 
     //? if <1.19.4
     /*abstract fun updateWidgetNarration(output: NarrationElementOutput)*/
 
+    //? if >=1.16 {
     final override fun /*? if >=1.19.4 {*/renderWidget/*?} else {*//*renderButton*//*?}*/(poseStack: PoseStack, mouseX: Int, mouseY: Int, partialTick: Float) =
         renderWidget(GuiGraphics(poseStack), mouseX, mouseY, partialTick)
+    //?} else {
+    /*final override fun renderButton(mouseX: Int, mouseY: Int, partialTick: Float) =
+        renderWidget(GuiGraphics(), mouseX, mouseY, partialTick)
+    *///?}
 
     //? if >=1.17 && <1.19.4 {
     /*final override fun updateNarration(narrationElementOutput: NarrationElementOutput) =
@@ -77,6 +88,7 @@ abstract class ContainerObjectSelectionList private constructor() {
         )
 
         final override fun render(
+            //? if >=1.16
             poseStack: PoseStack,
             index: Int,
             top: Int,
@@ -87,7 +99,7 @@ abstract class ContainerObjectSelectionList private constructor() {
             mouseY: Int,
             hovering: Boolean,
             partialTick: Float,
-        ) = render(GuiGraphics(poseStack), index, top, left, width, height, mouseX, mouseY, hovering, partialTick)
+        ) = render(GuiGraphics(/*? if >=1.16 {*/poseStack/*?}*/), index, top, left, width, height, mouseX, mouseY, hovering, partialTick)
     }
 }
 

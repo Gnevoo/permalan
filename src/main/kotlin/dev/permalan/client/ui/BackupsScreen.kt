@@ -176,7 +176,7 @@ class BackupsScreen(
     private fun refresh() {
         reloadEntries()
         populateList()
-        retentionButton?.setMessage(retentionText())
+        retentionButton?.message = retentionText()
         updateActions()
     }
 
@@ -232,7 +232,7 @@ class BackupsScreen(
         deleteButton?.active = enabled && selected != null
         retentionButton?.active = enabled
         openFolderButton?.active = enabled
-        keepButton?.setMessage(keepLabel(selected))
+        keepButton?.message = keepLabel(selected)
     }
 
     private fun showError(what: String, t: Throwable) {

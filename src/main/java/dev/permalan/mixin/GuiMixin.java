@@ -31,17 +31,22 @@ public abstract class GuiMixin {
         method = "render(Lnet/minecraft/client/gui/GuiGraphics;Lnet/minecraft/client/DeltaTracker;)V",
         //?} else if >=1.20 {
         /*method = "render(Lnet/minecraft/client/gui/GuiGraphics;F)V",
+        *///?} else if >=1.16 {
+        /*method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;F)V",
         *///?} else
-        /*method = "render(Lcom/mojang/blaze3d/vertex/PoseStack;F)V",*/
+        /*method = "render(F)V",*/
         at = @At("TAIL")
     )
     //? if >=1.21 {
     private void permalan$onRender(GuiGraphics guiGraphics, DeltaTracker deltaTracker, CallbackInfo ci) {
     //?} else if >=1.20 {
     /*private void permalan$onRender(GuiGraphics guiGraphics, float partialTick, CallbackInfo ci) {
-    *///?} else {
+    *///?} else if >=1.16 {
     /*private void permalan$onRender(com.mojang.blaze3d.vertex.PoseStack poseStack, float partialTick, CallbackInfo ci) {
         GuiGraphics guiGraphics = new GuiGraphics(poseStack);
+    *///?} else {
+    /*private void permalan$onRender(float partialTick, CallbackInfo ci) {
+        GuiGraphics guiGraphics = new GuiGraphics();
     *///?}
     //?}
         CloudIndicator.draw(guiGraphics);

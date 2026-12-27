@@ -5,6 +5,7 @@ import dev.permalan.cloud.LocalFolderBackend
 import net.minecraft.ChatFormatting
 import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.Style
+//? if >=1.16
 import net.minecraft.network.chat.TextColor
 //? if >=1.20.2 {
 import net.minecraft.network.chat.contents.PlainTextContents
@@ -34,6 +35,12 @@ class ServerAppearanceTest {
 
     private data class StyledPart(val text: String, val style: Style)
 
+    private fun color(format: ChatFormatting) =
+        //? if >=1.16 {
+        TextColor.fromLegacyFormat(format)
+        //?} else
+        /*format*/
+
     private fun flatten(component: Component): List<StyledPart> {
         val out = ArrayList<StyledPart>()
         collect(component, Style.EMPTY, out)
@@ -41,7 +48,10 @@ class ServerAppearanceTest {
     }
 
     private fun collect(component: Component, parent: Style, out: MutableList<StyledPart>) {
+        //? if >=1.16 {
         val style = component.style.applyTo(parent)
+        //?} else
+        /*val style = component.style // it asks its parent's by itself*/
         //? if >=1.19 {
         val text = (component.contents as? PlainTextContents)?.text()
         //?} else
@@ -73,9 +83,9 @@ class ServerAppearanceTest {
         assertEquals("Hello World!", component.string)
         val parts = flatten(component)
         assertEquals(listOf("Hello ", "World", "!"), parts.map { it.text })
-        assertEquals(TextColor.fromLegacyFormat(ChatFormatting.GREEN), parts[0].style.color)
+        assertEquals(color(ChatFormatting.GREEN), parts[0].style.color)
         assertFalse(parts[0].style.isBold)
-        assertEquals(TextColor.fromLegacyFormat(ChatFormatting.GREEN), parts[1].style.color)
+        assertEquals(color(ChatFormatting.GREEN), parts[1].style.color)
         assertTrue(parts[1].style.isBold)
         assertNull(parts[2].style.color)
         assertFalse(parts[2].style.isBold)
@@ -86,8 +96,8 @@ class ServerAppearanceTest {
         val styled = ServerAppearance.formatMotd("&cRed &9Blue")
         val colors = flatten(styled)
         assertEquals(listOf("Red ", "Blue"), colors.map { it.text })
-        assertEquals(TextColor.fromLegacyFormat(ChatFormatting.RED), colors[0].style.color)
-        assertEquals(TextColor.fromLegacyFormat(ChatFormatting.BLUE), colors[1].style.color)
+        assertEquals(color(ChatFormatting.RED), colors[0].style.color)
+        assertEquals(color(ChatFormatting.BLUE), colors[1].style.color)
 
         val formatting = flatten(ServerAppearance.formatMotd("&lB&oI&nU&mS&kO&rN"))
         assertEquals(listOf("B", "I", "U", "S", "O", "N"), formatting.map { it.text })
@@ -101,7 +111,7 @@ class ServerAppearanceTest {
         // Legacy colours clear bold.
         val reset = flatten(ServerAppearance.formatMotd("&l&aX"))
         assertEquals("X", reset.single().text)
-        assertEquals(TextColor.fromLegacyFormat(ChatFormatting.GREEN), reset.single().style.color)
+        assertEquals(color(ChatFormatting.GREEN), reset.single().style.color)
         assertFalse(reset.single().style.isBold)
     }
 

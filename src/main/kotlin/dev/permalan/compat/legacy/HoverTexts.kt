@@ -1,14 +1,22 @@
 // SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.compat.legacy
 
-import com.mojang.blaze3d.vertex.PoseStack
+import dev.hopline.compat.legacy.GuiGraphics
 import dev.permalan.client.ui.WorldSettingsScreen
 import net.minecraft.client.Minecraft
+import net.minecraft.client.gui.Font
 import net.minecraft.client.gui.components.AbstractWidget
 import net.minecraft.client.gui.components.EditBox
 import net.minecraft.client.gui.screens.Screen
 import net.minecraft.network.chat.Component
 import java.util.WeakHashMap
+
+/** The start of [text] that fits in [width]. */
+internal fun Font.fitting(text: Component, width: Int): String =
+    //? if >=1.16 {
+    substrByWidth(text, width).string
+    //?} else
+    /*substrByWidth(text.string, width)*/
 
 /**
  * Tooltips and empty-box hints for vanilla widgets, which only have their own from Minecraft 1.19.4 on.
@@ -31,7 +39,7 @@ object HoverTexts {
     }
 
     @JvmStatic
-    fun draw(screen: Screen, poseStack: PoseStack) {
+    fun draw(screen: Screen, guiGraphics: GuiGraphics) {
         if (tooltips.isEmpty() && hints.isEmpty()) return
         val mc = Minecraft.getInstance()
         val font = mc.font
@@ -40,8 +48,8 @@ object HoverTexts {
         for (box in widgets) {
             if (box !is EditBox || box.isFocused || box.value.isNotEmpty()) continue
             val hint = hints[box] ?: continue
-            val text = font.substrByWidth(hint, box.width - 8).string
-            font.drawShadow(poseStack, text, box.x + 4f, box.y + shiftY + (box.height - 8) / 2f, HINT_COLOR)
+            val text = font.fitting(hint, box.width - 8)
+            guiGraphics.drawString(font, text, box.x + 4, box.y + shiftY + (box.height - 8) / 2, HINT_COLOR, true)
         }
         val mouseX = (mc.mouseHandler.xpos() * mc.window.guiScaledWidth / mc.window.screenWidth.coerceAtLeast(1)).toInt()
         val mouseY = (mc.mouseHandler.ypos() * mc.window.guiScaledHeight / mc.window.screenHeight.coerceAtLeast(1)).toInt()
@@ -54,10 +62,11 @@ object HoverTexts {
         // Reached with the keyboard: next to the widget. A box being typed in would be covered by its own.
         val widget = shown.firstOrNull(::underMouse) ?: shown.firstOrNull { it.isFocused && it !is EditBox } ?: return
         val lines = font.split(tooltips.getValue(widget), TOOLTIP_WIDTH)
-        if (underMouse(widget)) {
-            screen.renderTooltip(poseStack, lines, mouseX, mouseY)
-        } else {
-            screen.renderTooltip(poseStack, lines, widget.x, widget.y + shiftY + widget.height + 16)
-        }
+        val x = if (underMouse(widget)) mouseX else widget.x
+        val y = if (underMouse(widget)) mouseY else widget.y + shiftY + widget.height + 16
+        //? if >=1.16 {
+        screen.renderTooltip(guiGraphics.pose(), lines, x, y)
+        //?} else
+        /*screen.renderTooltip(lines, x, y)*/
     }
 }

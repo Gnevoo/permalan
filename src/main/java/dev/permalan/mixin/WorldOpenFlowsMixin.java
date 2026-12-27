@@ -25,6 +25,10 @@ public abstract class WorldOpenFlowsMixin {
     *///?} else if >=1.19 {
     /*@Inject(method = "loadLevel(Lnet/minecraft/client/gui/screens/Screen;Ljava/lang/String;)V", at = @At("HEAD"), cancellable = true)
     private void permalan$joinCheck(net.minecraft.client.gui.screens.Screen lastScreen, String levelId, CallbackInfo ci) {
+    *///?} else if <1.16 {
+    /*@Inject(method = "selectLevel(Ljava/lang/String;Ljava/lang/String;Lnet/minecraft/world/level/LevelSettings;)V", at = @At("HEAD"), cancellable = true)
+    private void permalan$joinCheck(String levelId, String name, net.minecraft.world.level.LevelSettings created, CallbackInfo ci) {
+        if (created != null) return; // a new world
     *///?} else {
     /*@Inject(method = "loadLevel(Ljava/lang/String;)V", at = @At("HEAD"), cancellable = true)
     private void permalan$joinCheck(String levelId, CallbackInfo ci) {

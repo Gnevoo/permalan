@@ -216,11 +216,22 @@ its HUD event there (it was missing on Forge 1.20.1 before 1.3.9).
 ## Versions in between: 1.17.1, 1.19.4, 1.20.4, 1.20.6, 1.21.4, 1.21.5, 1.21.8 and 1.21.10
 
 Same sources, new thresholds. They need Hopline 1.3.0, the first one with these versions. 1.20.4 is Fabric only and 1.17.1
-is compiled for Java 16; the reasons, and why 1.13.2 to 1.15.2 are left out, are in Hopline's DECISIONS.md.
+is compiled for Java 16; the reasons are in Hopline's DECISIONS.md.
 
 - **Leaving a world from the pause menu** goes through the static `PauseScreen.disconnectFromWorld` on 1.21.6-1.21.8, so
   `PauseScreenDisconnectMixin` has a static handler for those versions.
 - **Forge 1.17 has no client commands**: `/permalan` is read from the chat, as on 1.16.5.
+
+## Minecraft 1.14.4 and 1.15.2 (2026-12-27)
+
+The same screens, on the stand-ins Hopline has for what Minecraft 1.16 brought (its DECISIONS.md explains them).
+
+- **`/permalan` is read from the chat box** and added to its completions, because the Fabric API has no client commands there.
+- **Dropping an image for the icon** uses the window's own callback; vanilla screens hear of it from 1.16 on. 1.14.4 has no
+  library for the "open file" dialog, so its button says to drop the image.
+- **Forge uses the nested build of 1.16.5**, and 1.14.4 needs MixinBootstrap, which Hopline asks for at startup. The rule
+  about mixins that extend `Screen` on 1.14.4 is in Hopline's DECISIONS.md; `MenuButtons` exists because of it.
+- **`>=1.13` belongs in every condition for these two**: 1.12.2 shares the sources and is also "before 1.16".
 
 ## Minecraft 1.16.5 (1.3.10)
 

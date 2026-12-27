@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-only - additional attribution terms in NOTICE.md
 package dev.permalan.client
 
+import dev.permalan.compat.worldFolder
+import dev.permalan.compat.worldId
 import dev.hopline.client.ui.HoplineConfirmScreen
 import dev.hopline.compat.publishLan
 import dev.hopline.compat.chatMessage
@@ -11,7 +13,6 @@ import dev.permalan.PermaLan
 import dev.permalan.client.setup.SetupIntroScreen
 import dev.permalan.client.ui.CloudIndicator
 import dev.permalan.config.PermaLanStore
-import dev.permalan.mixin.MinecraftServerAccessor
 import dev.permalan.world.WorldSettingsStore
 import net.minecraft.client.Minecraft
 import net.minecraft.client.gui.screens.ConfirmScreen
@@ -22,7 +23,6 @@ import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen
 import net.minecraft.client.server.IntegratedServer
 import net.minecraft.network.chat.Component
 import net.minecraft.server.MinecraftServer
-import net.minecraft.world.level.storage.LevelResource
 import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 
@@ -64,13 +64,13 @@ object PermaLanClient {
     }
 
     private fun currentLevelId(): String? =
-        Minecraft.getInstance().singleplayerServer?.let { (it as MinecraftServerAccessor).storageSource.levelId }
+        Minecraft.getInstance().singleplayerServer?.let { it.worldId }
 
     /** Called from the mixin on the SERVER thread after a successful publishServer. */
     @JvmStatic
     fun onLanOpened(server: IntegratedServer, port: Int) {
         val forHoplineInvite = dev.hopline.HoplineHooks.openingLanForInvite
-        val id = (server as MinecraftServerAccessor).storageSource.levelId
+        val id = server.worldId
         lanPorts[id] = port
         PermaLan.LOG.info("LAN world '{}' opened on port {}", id, port)
         // PermaLAN takes this world over (already permanent, or about to ask): hide vanilla's
@@ -267,7 +267,7 @@ object PermaLanClient {
         }
         val server = mc.singleplayerServer ?: return
         if (!server.isRunning) return
-        val runningId = (server as MinecraftServerAccessor).storageSource.levelId
+        val runningId = server.worldId
         if (runningId != levelId) return
         if (mc.player == null) return
         pendingAutoPublishLevelId = null
@@ -365,7 +365,7 @@ object PermaLanClient {
     @JvmStatic
     fun isPermanentWorld(server: IntegratedServer): Boolean {
         return try {
-            val id = (server as MinecraftServerAccessor).storageSource.levelId
+            val id = server.worldId
             store.binding(id) != null
         } catch (_: Exception) {
             false
@@ -438,18 +438,23 @@ object PermaLanClient {
      */
     private fun dropLevelDatPlayer(server: IntegratedServer) {
         try {
+            //? if >=1.16 || <1.13
             val data = server.worldData
             //? if >=26.1 {
             /*if (data is net.minecraft.world.level.storage.PrimaryLevelData && data.singlePlayerUUID != null) {
                 (data as dev.permalan.mixin.PrimaryLevelDataAccessor).`permalan$setSinglePlayerUUID`(null)
                 PermaLan.LOG.info("Ignoring the last host remembered in level.dat of a permanent world")
             }
-            *///?} else {
+            *///?} else if >=1.16 || <1.13 {
             if (data is net.minecraft.world.level.storage.PrimaryLevelData && data.loadedPlayerTag != null) {
                 (data as dev.permalan.mixin.PrimaryLevelDataAccessor).`permalan$setLoadedPlayerTag`(null)
                 PermaLan.LOG.info("Ignoring the host player stored in level.dat of a permanent world")
             }
-            //?}
+            //?} else {
+            /*for (level in server.allLevels) {
+                (level.levelData as? dev.permalan.mixin.PrimaryLevelDataAccessor)?.`permalan$setLoadedPlayerTag`(null)
+            }
+            *///?}
         } catch (e: Throwable) {
             PermaLan.LOG.warn("Could not drop the level.dat player: {}", e.toString())
         }
@@ -501,7 +506,7 @@ object PermaLanClient {
         // Any world opened locally starts a new session.
         resetWorldSession()
         try {
-            val levelId = (server as MinecraftServerAccessor).storageSource.levelId
+            val levelId = server.worldId
             val binding = store.binding(levelId) ?: return
             //? if >=1.13
             dropLevelDatPlayer(server) // later on 1.12.2: see onWorldsLoaded
@@ -512,7 +517,7 @@ object PermaLanClient {
             val registry = dev.hopline.players.IdentityRegistry(players)
             dev.hopline.players.HoplineIdentity.activate(levelId, registry)
             identitiesOf = java.lang.ref.WeakReference(server)
-            val worldDir = (server as MinecraftServerAccessor).storageSource.getLevelPath(LevelResource.ROOT)
+            val worldDir = server.worldFolder
             Thread({
                 try {
                     dev.permalan.world.HoplineWorldFiles.toCloud(worldDir, players)

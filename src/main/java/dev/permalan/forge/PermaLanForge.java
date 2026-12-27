@@ -12,7 +12,10 @@ import net.minecraftforge.client.event.RegisterClientCommandsEvent;
 //?} else
 /*import net.minecraftforge.client.event.ClientChatEvent;*/
 import net.minecraftforge.common.MinecraftForge;
+//? if >=1.16 {
 import net.minecraftforge.event.RegisterCommandsEvent;
+//?} else
+/*import net.minecraftforge.fml.event.server.FMLServerStartingEvent;*/
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLEnvironment;
@@ -96,9 +99,15 @@ public class PermaLanForge {
     }
     *///?}
 
+    //? if >=1.16 {
     private void onRegisterCommands(RegisterCommandsEvent event) {
         LinkCommand.INSTANCE.register(event.getDispatcher());
     }
+    //?} else {
+    /*private void onRegisterCommands(FMLServerStartingEvent event) {
+        LinkCommand.INSTANCE.register(event.getCommandDispatcher());
+    }
+    *///?}
 
     //? if >=1.18 {
     private void onRegisterClientCommands(RegisterClientCommandsEvent event) {
@@ -119,7 +128,10 @@ public class PermaLanForge {
     *///?} else {
     /*private static void onHud(net.minecraftforge.client.event.RenderGameOverlayEvent.Post event) {
         if (event.getType() == net.minecraftforge.client.event.RenderGameOverlayEvent.ElementType.ALL) {
+            //? if >=1.16 {
             CloudIndicator.draw(new dev.hopline.compat.legacy.GuiGraphics(event.getMatrixStack()));
+            //?} else
+            /^CloudIndicator.draw(new dev.hopline.compat.legacy.GuiGraphics());^/
         }
     }
     *///?}

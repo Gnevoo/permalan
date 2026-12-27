@@ -8,12 +8,15 @@ mod="$1"
 task="$2"
 shift 2
 
-# 1.16.5-forge goes on its own, afterwards: its nested build has another Loom, and two Looms working at
+# Forge 1.14.4 to 1.16.5 go on their own, afterwards: their nested build has another Loom, and two Looms working at
 # once in one Gradle close each other's jars (ClosedFileSystemException in remapJar).
 together=()
 alone=()
 for variant in "$@"; do
-  if [ "$variant" = 1.16.5-forge ]; then alone+=("$variant"); else together+=("$variant"); fi
+  case "$variant" in
+    1.14.4-forge | 1.15.2-forge | 1.16.5-forge) alone+=("$variant") ;;
+    *) together+=("$variant") ;;
+  esac
 done
 
 # --continue, and the second group even if the first one failed: one broken variant does not hide the others.
