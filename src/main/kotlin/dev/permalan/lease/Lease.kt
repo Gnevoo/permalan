@@ -4,7 +4,14 @@ package dev.permalan.lease
 import com.google.gson.Gson
 import dev.hopline.util.Json
 
-data class Holder(val id: String, val name: String)
+/** [pc] tells apart two PCs that play with the same [id]; null in leases written by 1.3.11 and older. */
+data class Holder(val id: String, val name: String, val pc: String? = null) {
+    /** The same player on the same PC: only then is a lease "ours", for example one left behind by a crash. */
+    fun isSameAs(other: Holder?): Boolean = other != null && id == other.id && pc == other.pc
+
+    /** Somebody else playing with our id: the same name on an offline launcher, or a shared account. */
+    fun sharesIdWith(other: Holder?): Boolean = other != null && id == other.id && pc != other.pc
+}
 
 /** Hopline's transport entry; same JSON field names, so leases are unchanged. */
 typealias Transport = dev.hopline.transport.Transport

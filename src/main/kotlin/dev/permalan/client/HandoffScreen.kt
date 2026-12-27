@@ -13,7 +13,6 @@ import dev.permalan.cloud.Backends
 import dev.permalan.join.HandoffElection
 import dev.permalan.join.HandoffOutcome
 import dev.permalan.join.HandoffStatus
-import dev.permalan.lease.Holder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.lease.LeaseState
 import dev.permalan.lease.LeaseStatus
@@ -68,7 +67,7 @@ class HandoffScreen(
                     val mc = Minecraft.getInstance()
                     status = Component.translatable("permalan.handoff.checking_host")
                     heading = Component.translatable("permalan.handoff.title_lost")
-                    val self = Holder(mc.user.profileId.toString(), activeJoin.selfName)
+                    val self = SelfHolder.of(mc, activeJoin.selfName)
                     Thread({
                         try {
                             val account = PermaLanClient.store.account(activeJoin.accountId)
@@ -163,7 +162,7 @@ class HandoffScreen(
         statusColor = COLOR_NORMAL
         rebuildWidgets()
 
-        val self = Holder(mc.user.profileId.toString(), activeJoin.selfName)
+        val self = SelfHolder.of(mc, activeJoin.selfName)
 
         // Made here: Minecraft 1.12.2 can only create it on the client thread.
         val afterwards = TitleScreen()

@@ -16,7 +16,7 @@ import dev.permalan.cloud.Backends
 import dev.permalan.cloud.StorageBackend
 import dev.permalan.config.CloudAccount
 import dev.permalan.join.WorldDownloader
-import dev.permalan.lease.Holder
+import dev.permalan.client.SelfHolder
 import dev.permalan.lease.LeaseManager
 import dev.permalan.world.StopPermanence
 import net.minecraft.ChatFormatting
@@ -414,9 +414,9 @@ class StopPermanenceScreen(
                 val binding = store.binding(levelId) ?: error("no binding")
                 val account = store.account(binding.accountId) ?: error("no account")
                 val backend = Backends.forWorld(account, cloudId)
-                val self = Holder(mc.user.profileId.toString(), mc.user.name)
+                val self = SelfHolder.of(mc)
                 val status = LeaseManager(backend, "worlds/$cloudId/lease.json", self).status()
-                val avail = StopPermanence.availability(status, self.id, HostController.isHosting())
+                val avail = StopPermanence.availability(status, self, HostController.isHosting())
                 val cacheDir = mc.gameDirectory.toPath().resolve("permalan-cache").resolve(cloudId)
                 val localHead = StopPermanence.localHead(cacheDir)
                 val localDir = mc.levelSource.baseDir.resolve(levelId)

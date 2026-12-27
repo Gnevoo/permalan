@@ -83,7 +83,7 @@ class LeaseManager(
             is LeaseStatus.Expired -> true
             is LeaseStatus.Handoff -> current.handoffTo?.id == self.id
             else -> false
-        } || current.holder?.id == self.id
+        } || self.isSameAs(current.holder)
         if (!allowed) return AcquireResult.HeldBy(current)
 
         val next = current.copy(
@@ -175,7 +175,7 @@ class LeaseManager(
             return false
         }
         val current = LeaseJson.fromJson(v.bytes)
-        if (current.epoch != held.epoch || current.holder?.id != self.id) {
+        if (current.epoch != held.epoch || !self.isSameAs(current.holder)) {
             forget()
             return false
         }

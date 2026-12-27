@@ -582,7 +582,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         runCatching { backend.recheckRedirect() }
         // volumes.json is read while the lease and server time are fetched, not after.
         java.util.concurrent.CompletableFuture.runAsync { runCatching { backend.preload() } }
-        val self = Holder(mc.user.profileId.toString(), mc.user.name)
+        val self = SelfHolder.of(mc)
         val leaseManager = LeaseManager(backend, "worlds/${invite.cloudId}/lease.json", self)
 
         // Lease, server time and mods.json are independent: fetch them at the same time.
@@ -591,7 +591,7 @@ class JoinPermaLanScreen @JvmOverloads constructor(
         val leaseStatus = leaseManager.status()
         setStep(JoinStep.CLOUD, STEP_DONE)
         updateHostFromLease(leaseStatus)
-        val decision = JoinPlanner.decide(leaseStatus, self.id, serverTimeFuture.join())
+        val decision = JoinPlanner.decide(leaseStatus, self, serverTimeFuture.join())
         val handoffStartMs = System.currentTimeMillis()
         val state = JoinLoopState(
             mc, myAttempt, invite, store, account, backend, self, leaseManager,
@@ -605,13 +605,18 @@ class JoinPermaLanScreen @JvmOverloads constructor(
                 is JoinDecision.WaitHandoff -> handleWaitHandoff(state)
                 is JoinDecision.WaitHost -> handleWaitHost(state, current)
                 is JoinDecision.Connect -> handleConnect(state, current)
+                is JoinDecision.SameIdentity -> {
+                    PermaLan.LOG.warn("Not joining: {} hosts from another PC with our own player id", current.holderName)
+                    failWithComponent(mc, myAttempt, Component.translatable("permalan.join.same_identity", current.holderName))
+                    false
+                }
                 is JoinDecision.Host, is JoinDecision.HostedBySelf -> hostFromInvite(state)
             }
             if (!keepGoing) return
             if (isCancelled(myAttempt)) return
             state.leaseStatus = leaseManager.status()
             updateHostFromLease(state.leaseStatus)
-            state.decision = JoinPlanner.decide(state.leaseStatus, self.id, backend.serverTimeMillis())
+            state.decision = JoinPlanner.decide(state.leaseStatus, self, backend.serverTimeMillis())
         }
     }
 
@@ -763,9 +768,9 @@ class JoinPermaLanScreen @JvmOverloads constructor(
             if (!sleepCancellable(myAttempt, UNREACHABLE_WAIT_POLL_INTERVAL_MS)) return false
             state.leaseStatus = state.leaseManager.status()
             updateHostFromLease(state.leaseStatus)
-            val nextDecision = JoinPlanner.decide(state.leaseStatus, state.self.id, state.backend.serverTimeMillis())
+            val nextDecision = JoinPlanner.decide(state.leaseStatus, state.self, state.backend.serverTimeMillis())
             if (nextDecision !is JoinDecision.Connect) {
-                // Host / HostedBySelf / WaitHost / WaitHandoff: the main loop handles it.
+                // Host / HostedBySelf / SameIdentity / WaitHost / WaitHandoff: the main loop handles it.
                 state.decision = nextDecision
                 return true
             }
