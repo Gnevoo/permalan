@@ -65,7 +65,7 @@ dependencies {
     // Hopline's Forge jar is SRG-named: modImplementation remaps it to official mappings for the
     // dev classpath.
     modImplementation(hoplineArtifact)
-    // The same SRG jar travels inside PermaLAN's. If the player also has it on its own, Forge loads only the newest one.
+    // The same SRG jar travels inside PermaLAN's. If the player also has it on its own, Forge loads that one, even if older.
     if (carriesHopline) jarJar(hoplineArtifact) { isTransitive = false }
     add("modTestImplementation", hoplineArtifact)
 

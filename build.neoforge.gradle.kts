@@ -42,7 +42,7 @@ val hoplineArtifact = "dev.hopline:hopline-neoforge-${sc.current.version}:${libs
 dependencies {
     implementation("thedarkcolour:kotlinforforge-neoforge:${sc.properties["deps.kff"]}")
     implementation(hoplineArtifact)
-    // Hopline travels inside the jar. If the player also has it on its own, NeoForge loads only the newest one.
+    // Hopline travels inside the jar. If the player also has it on its own, NeoForge loads that one, even if older.
     jarJar(hoplineArtifact) { isTransitive = false }
 
     testImplementation(platform(libs.junit.bom))

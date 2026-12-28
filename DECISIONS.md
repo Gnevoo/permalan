@@ -202,7 +202,9 @@ play with it. Since 1.3.13 the jar carries Hopline (user decision), so players n
 
 - **How:** Loom's `include` on Fabric and `jarJar` on NeoForge and Forge 1.18.2 or newer. The nested jar is Hopline's own,
   unchanged. The stores get `embeds("hopline")` instead of `requires`; `releaseFiles` fails if the jar does not agree.
-- **Hopline also in `mods`:** these loaders keep only the newest copy of a mod, so nobody has to delete anything.
+- **Hopline also in `mods`:** Fabric loads the newest copy. Forge and NeoForge load the one in `mods` even if it is older
+  (seen with 1.2.3: "permalan requires hopline 1.3.0 or above"), so players are told to delete it.
+- **Forge 1.18.2** loads mods from inside others since 40.1.60 or a little before. An older one asks for Hopline.
 - **Forge 1.17.1 and older still needs it apart.** 1.13.2 to 1.17.1 cannot load a mod from inside another. 1.12.2 can
   unpack one, but then refuses to start for everybody who already has Hopline in `mods` ("duplicate mods").
 
