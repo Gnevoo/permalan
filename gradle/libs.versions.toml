@@ -1,7 +1,7 @@
 # Build tool and test library versions. Minecraft, loader and per-version dependency versions
 # live in stonecutter.properties.toml (they change per Minecraft version).
 [versions]
-# Hopline, the network mod PermaLAN builds on (a separate required mod, not bundled)
+# Hopline, the network mod PermaLAN builds on (inside the jar, except on Forge 1.17.1 and older)
 hopline = "1.3.0"
 # Cryptography Hopline carries inside on Java 8: the tests need it under its own name
 bouncycastle = "1.87"

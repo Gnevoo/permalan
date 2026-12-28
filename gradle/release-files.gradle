@@ -38,6 +38,12 @@ tasks.register('releaseFiles') {
         def dir = folder.get().asFile
         dir.mkdirs()
         def source = jar.get().asFile
+        // The stores say whether Hopline is inside: the jar has to agree
+        def embedded = info.get().platforms.every { it.dependencies.any { d -> d.slug == 'hopline' && d.type == 'EMBEDDED' } }
+        def inside = new java.util.zip.ZipFile(source).withCloseable { zip ->
+            zip.entries().findAll { it.name ==~ $/META-INF/(jars|jarjar)/(.*[.-])?hopline-.*\.jar/$ }.size()
+        }
+        if (inside != (embedded ? 1 : 0)) throw new GradleException("${source.name} has ${inside} copies of Hopline inside")
         java.nio.file.Files.copy(source.toPath(), new File(dir, source.name).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         new File(dir, "${variant}.json").text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(info.get())) + '\n'
     }

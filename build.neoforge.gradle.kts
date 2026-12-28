@@ -41,8 +41,9 @@ val hoplineArtifact = "dev.hopline:hopline-neoforge-${sc.current.version}:${libs
 
 dependencies {
     implementation("thedarkcolour:kotlinforforge-neoforge:${sc.properties["deps.kff"]}")
-    // Compile and dev runtime only: Hopline is a separate required mod, not bundled.
     implementation(hoplineArtifact)
+    // Hopline travels inside the jar. If the player also has it on its own, NeoForge loads only the newest one.
+    jarJar(hoplineArtifact) { isTransitive = false }
 
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
@@ -167,7 +168,8 @@ publishMods {
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
         projectId = sc.properties["publish.modrinth"]
         minecraftVersions.addAll(mcReleases)
-        requires("kotlin-for-forge", "hopline")
+        requires("kotlin-for-forge")
+        embeds("hopline")
     }
     curseforge {
         accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
@@ -176,7 +178,8 @@ publishMods {
         javaVersions.add(requiredJava)
         clientRequired = true
         serverRequired = false
-        requires("kotlin-for-forge", "hopline")
+        requires("kotlin-for-forge")
+        embeds("hopline")
     }
 }
 

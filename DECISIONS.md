@@ -4,7 +4,7 @@ Build conventions are shared with Hopline; see Hopline's DECISIONS.md.
 
 PermaLAN-specific points:
 
-- **Hopline is a separate repo and Maven artifact**, a separate required dependency, not bundled (user decision: installed like Fabric Language Kotlin / Kotlin for Forge): `hopline >=1.0.0` on Fabric, `[1.0.0,2)` on NeoForge. Locally: `./gradlew publishToMavenLocal` in a Hopline checkout (JDK 25), or pass `-Phopline.repo=<maven url or path>` to PermaLAN's build; the Hopline version is pinned in `gradle/libs.versions.toml`. CI checks out the matching Hopline tag and publishes it to Maven Local. A composite build was rejected: Loom remapping of included builds is fragile.
+- **Hopline is a separate repo and Maven artifact**, carried inside PermaLAN's jar since 1.3.13 (see "Hopline inside the jar"): `hopline >=1.0.0` on Fabric, `[1.0.0,2)` on NeoForge. Locally: `./gradlew publishToMavenLocal` in a Hopline checkout (JDK 25), or pass `-Phopline.repo=<maven url or path>` to PermaLAN's build; the Hopline version is pinned in `gradle/libs.versions.toml`. CI checks out the matching Hopline tag and publishes it to Maven Local. A composite build was rejected: Loom remapping of included builds is fragile.
 - **Stores:** the Hopline projects must exist on Modrinth and CurseForge (slug `hopline`) before PermaLAN 1.3.0 is published, because PermaLAN's release declares `requires("hopline")` next to the Kotlin dependency.
 - **No data format change:** lease JSON `Transport` is now a typealias of Hopline's class with the same field names; cloud signaling goes through `StorageSignalStore` with the same paths `worlds/<cloudId>/p2p/`, keys and ntfy topics (room id = cloud id).
 - **Invite schemes:** `permalan1:` is registered as a Hopline invite scheme; Hopline's "Invite friends" button is hidden on permanent worlds, and PermaLAN skips its "make permanent?" prompt when Hopline opened the world to LAN for an invite.
@@ -193,7 +193,18 @@ Hopline downloads, checks and swaps the files; PermaLAN decides which list to tr
   into as few files as possible (`modfiles/`), because Google Drive scripts hold 96 files per world. The cleanup of old
   copies does not know them, so publishing a list deletes the ones it no longer uses.
 
-Hopline is a separate required mod again: it was bundled in 1.3.3 and 1.3.4 only while CurseForge had not approved it.
+Hopline was bundled in 1.3.3 and 1.3.4 while CurseForge had not approved it, then a separate required mod up to 1.3.12.
+
+## Hopline inside the jar (1.3.13)
+
+PermaLAN 1.3.12 was public on CurseForge while the Hopline 1.3.0 it needs was still under review there, so nobody could
+play with it. Since 1.3.13 the jar carries Hopline (user decision), so players never wait for a store to approve it.
+
+- **How:** Loom's `include` on Fabric and `jarJar` on NeoForge and Forge 1.18.2 or newer. The nested jar is Hopline's own,
+  unchanged. The stores get `embeds("hopline")` instead of `requires`; `releaseFiles` fails if the jar does not agree.
+- **Hopline also in `mods`:** these loaders keep only the newest copy of a mod, so nobody has to delete anything.
+- **Forge 1.17.1 and older still needs it apart.** 1.13.2 to 1.17.1 cannot load a mod from inside another. 1.12.2 can
+  unpack one, but then refuses to start for everybody who already has Hopline in `mods` ("duplicate mods").
 
 ## A world is only opened with its Minecraft version (1.3.9)
 

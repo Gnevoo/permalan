@@ -56,8 +56,9 @@ dependencies {
     modImplementation("net.fabricmc:fabric-loader:${sc.properties["deps.fabric_loader"]}")
     modImplementation("net.fabricmc.fabric-api:fabric-api:${sc.properties["deps.fabric_api"]}")
     modImplementation("net.fabricmc:fabric-language-kotlin:${sc.properties["deps.flk"]}")
-    // Compile and dev runtime only: Hopline is a separate required mod, not bundled.
     modImplementation(hoplineArtifact)
+    // Hopline travels inside the jar. If the player also has it on its own, Fabric loads only the newest one.
+    include(hoplineArtifact) { isTransitive = false }
     if (sc.current.parsed < "1.17") testRuntimeOnly(libs.bouncycastle)
 
 
@@ -170,7 +171,8 @@ publishMods {
         accessToken = providers.environmentVariable("MODRINTH_TOKEN")
         projectId = sc.properties["publish.modrinth"]
         minecraftVersions.addAll(mcReleases)
-        requires("fabric-api", "fabric-language-kotlin", "hopline")
+        requires("fabric-api", "fabric-language-kotlin")
+        embeds("hopline")
     }
     curseforge {
         accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
@@ -179,7 +181,8 @@ publishMods {
         javaVersions.add(requiredJava)
         clientRequired = true
         serverRequired = false
-        requires("fabric-api", "fabric-language-kotlin", "hopline")
+        requires("fabric-api", "fabric-language-kotlin")
+        embeds("hopline")
     }
 }
 

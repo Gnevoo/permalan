@@ -22,6 +22,9 @@ val toolchainJava: Int = if (requiredJava == JavaVersion.VERSION_16) 17 else req
 // of the standard library there, and hands its types to PermaLAN: use that same copy.
 val usesHoplineKotlin: Boolean = sc.current.parsed < "1.20.1"
 
+// Forge can load a mod from inside another one's jar since 1.18.2; before, Hopline is a separate required mod.
+val carriesHopline: Boolean = sc.current.parsed >= "1.18.2"
+
 // The other loader's entrypoints don't compile here.
 sourceSets.main {
     java.exclude("dev/permalan/fabric/**")
@@ -60,8 +63,10 @@ dependencies {
         modImplementation("thedarkcolour:kotlinforforge:${sc.properties["deps.kff"]}")
     }
     // Hopline's Forge jar is SRG-named: modImplementation remaps it to official mappings for the
-    // dev classpath. Compile and dev runtime only: Hopline is a separate required mod, not bundled.
+    // dev classpath.
     modImplementation(hoplineArtifact)
+    // The same SRG jar travels inside PermaLAN's. If the player also has it on its own, Forge loads only the newest one.
+    if (carriesHopline) jarJar(hoplineArtifact) { isTransitive = false }
     add("modTestImplementation", hoplineArtifact)
 
     // Forge 1.20.1 runs mixins on SRG names: the annotation processor writes the refmap (mojmap -> SRG)
@@ -252,7 +257,7 @@ publishMods {
         projectId = sc.properties["publish.modrinth"]
         minecraftVersions.addAll(mcReleases)
         if (!usesHoplineKotlin) requires("kotlin-for-forge")
-        requires("hopline")
+        if (carriesHopline) embeds("hopline") else requires("hopline")
     }
     curseforge {
         accessToken = providers.environmentVariable("CURSEFORGE_TOKEN")
@@ -262,7 +267,7 @@ publishMods {
         clientRequired = true
         serverRequired = false
         if (!usesHoplineKotlin) requires("kotlin-for-forge")
-        requires("hopline")
+        if (carriesHopline) embeds("hopline") else requires("hopline")
     }
 }
 

@@ -18,9 +18,9 @@ Running a Minecraft server for a few friends usually means renting a host, forwa
 
 ## PermaLAN and Hopline
 
-Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (LGPL-3.0 © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. PermaLAN needs Hopline installed next to it, like Fabric Language Kotlin / Kotlin for Forge: install PermaLAN + Hopline (+ the Kotlin mod for your loader). Without Hopline the loader shows its missing-dependency screen.
+Since 1.3.0, the networking part of PermaLAN lives in its own mod: [Hopline](https://github.com/Gnevoo/hopline) (LGPL-3.0 © Gnevoo). Hopline is one-click play with friends while the host is online, with no accounts and no cloud: LAN, UPnP, P2P hole punching (KCP + encrypted SecureChannel), an iroh-compatible relay fallback, join requests via relay and ntfy, Simple Voice Chat over P2P, live `/ping`, conflicting-mod warnings, and `hop1:` invites handled in Direct Connection and the server list. Use **PermaLAN** when you want a world that stays online in your own cloud; use **Hopline** alone when you just want one-click play with friends. Hopline comes inside PermaLAN's jar, so you don't install it yourself. The exception is Forge 1.17.1 and older, which cannot load a mod from inside another one: there, install Hopline next to PermaLAN, or the loader shows its missing-dependency screen.
 
-**Upgrading:** install Hopline next to PermaLAN — Hopline is required (only 1.3.3 and 1.3.4 had it inside the jar). Everything 1.2.x saved is kept and read in place: accounts, worlds and their bindings, backups, cloud data, and `permalan1:` invites already in the server list. Guest passwords are copied to `hopline/keys` on first launch, so keep the old `permalan/` folder. Everyone in the group should update to 1.3.0 or newer: older versions can't use the new US relay.
+**Upgrading:** since 1.3.13 Hopline comes inside the jar (except on Forge 1.17.1 and older). If you already have Hopline in `mods`, you can leave it or delete it: the game loads only the newest one. Everything 1.2.x saved is kept and read in place: accounts, worlds and their bindings, backups, cloud data, and `permalan1:` invites already in the server list. Guest passwords are copied to `hopline/keys` on first launch, so keep the old `permalan/` folder. Everyone in the group should update to 1.3.0 or newer: older versions can't use the new US relay.
 
 ## Screenshots
 
@@ -97,15 +97,15 @@ The [wiki](https://github.com/Gnevoo/permalan/wiki) explains how PermaLAN works 
 ## Requirements
 
 - **Minecraft Java Edition** 1.12.2, 1.13.2 (Forge), 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4 or 1.20.1 (Fabric, Forge), 1.20.4 (Fabric), 1.20.6, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 or 26.4.1
-- **Fabric** (Fabric API, Fabric Language Kotlin and Hopline, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge and Hopline) or **Forge** (Hopline; on 1.20.1 also Kotlin for Forge 4.13 or newer; on 1.14.4 also [MixinBootstrap](https://modrinth.com/mod/mixinbootstrap); on 1.12.2 also [MixinBooter](https://modrinth.com/mod/mixinbooter) 10.7 or newer)
+- **Fabric** (Fabric API, Fabric Language Kotlin, Fabric Loader 0.16 or newer), **NeoForge** (with Kotlin for Forge) or **Forge** (on 1.20.1 with Kotlin for Forge 4.13 or newer; on 1.14.4 with [MixinBootstrap](https://modrinth.com/mod/mixinbootstrap); on 1.12.2 with [MixinBooter](https://modrinth.com/mod/mixinbooter) 10.7 or newer)
 - **Java 8** for 1.12.2 to 1.16.5, **Java 16** for 1.17.1, **Java 17** for 1.18.2 to 1.20.4, **Java 21** for 1.20.6 and 1.21.x, **Java 25** for 26.x (the launcher usually provides it)
-- Hopline 1.3.0 or newer
+- Hopline 1.3.0 or newer, only on Forge 1.17.1 and older: everywhere else it comes inside PermaLAN
 - Every player needs the mod and the same Minecraft version: a world is only opened with the version it was saved with
 - A Google Drive account (one click; an Apps Script bridge is also available), a Dropbox account or an S3-compatible bucket (Cloudflare R2, Backblaze B2, MinIO…)
 
 ## Getting started
 
-1. **Install PermaLAN and Hopline** on every player's game: download the jars for your loader from [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) or [Releases](https://github.com/Gnevoo/permalan/releases) (and [Hopline](https://github.com/Gnevoo/hopline)) and put them in the `mods` folder.
+1. **Install PermaLAN** on every player's game: download the jars for your loader from [Modrinth](https://modrinth.com/mod/permalan), [CurseForge](https://www.curseforge.com/minecraft/mc-mods/permalan) or [Releases](https://github.com/Gnevoo/permalan/releases) (on Forge 1.17.1 and older, also [Hopline](https://github.com/Gnevoo/hopline)) and put them in the `mods` folder.
 2. **Open a singleplayer world to LAN** (Singleplayer → Open to LAN).
 3. **Accept "Make permanent"** when asked.
 4. **Pick your cloud** — Dropbox, Google Drive or S3/R2 — and connect your account.
