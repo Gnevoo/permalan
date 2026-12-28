@@ -1,5 +1,7 @@
 import com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar
 import dev.kikugie.stonecutter.controller.task.StonecutterTaskMutexService
+import java.util.zip.ZipFile
+import java.util.zip.ZipInputStream
 
 plugins {
     // Legacy Forge (MC 1.17-1.20.1): develops against Mojang mappings and reobfuscates the jar to SRG
@@ -65,8 +67,10 @@ dependencies {
     // Hopline's Forge jar is SRG-named: modImplementation remaps it to official mappings for the
     // dev classpath.
     modImplementation(hoplineArtifact)
-    // The same SRG jar travels inside PermaLAN's. If the player also has it on its own, Forge loads that one, even if older.
-    if (carriesHopline) jarJar(hoplineArtifact) { isTransitive = false }
+    // Hopline also travels inside PermaLAN's. If the player also has it on its own, Forge loads that one, even if older.
+    // Where Hopline brings its own Kotlin, the Maven jar lacks it: carry the one players download, which
+    // .github/gradle/hopline.sh leaves next to it with the classifier "players".
+    if (carriesHopline) jarJar(if (usesHoplineKotlin) "$hoplineArtifact:players" else hoplineArtifact) { isTransitive = false }
     add("modTestImplementation", hoplineArtifact)
 
     // Forge 1.20.1 runs mixins on SRG names: the annotation processor writes the refmap (mojmap -> SRG)
@@ -225,6 +229,15 @@ tasks {
         manifest.attributes["MixinConfigs"] = "${sc.properties["mod.id"]}.mixins.json"
         relocate("kotlin", "dev.hopline.shadow.kotlin")
         exclude("META-INF/*.kotlin_module", "META-INF/MANIFEST.MF")
+        val carries = carriesHopline
+        doLast {
+            // Without Kotlin in the Hopline inside, neither mod starts
+            if (carries) ZipFile(archiveFile.get().asFile).use { jar ->
+                val hopline = jar.entries().asSequence().single { it.name.startsWith("META-INF/jarjar/hopline-") }
+                val names = ZipInputStream(jar.getInputStream(hopline)).use { zip -> generateSequence { zip.nextEntry?.name }.toSet() }
+                check("dev/hopline/shadow/kotlin/Unit.class" in names) { "The Hopline inside lacks its Kotlin" }
+            }
+        }
     }
     if (usesHoplineKotlin) {
         assemble { dependsOn(relocatedJar) }

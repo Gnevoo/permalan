@@ -201,7 +201,8 @@ PermaLAN 1.3.12 was public on CurseForge while the Hopline 1.3.0 it needs was st
 play with it. Since 1.3.13 the jar carries Hopline (user decision), so players never wait for a store to approve it.
 
 - **How:** Loom's `include` on Fabric and `jarJar` on NeoForge and Forge 1.18.2 or newer. The nested jar is Hopline's own,
-  unchanged. The stores get `embeds("hopline")` instead of `requires`; `releaseFiles` fails if the jar does not agree.
+  unchanged. On Forge 1.18.2 to 1.19.4 Hopline's Maven jar has no Kotlin and would not start, so the jar players
+  download goes to Maven Local too, with the classifier `players` (`.github/gradle/hopline.sh`). The stores get `embeds("hopline")` instead of `requires`; `releaseFiles` fails if the jar does not agree.
 - **Hopline also in `mods`:** Fabric loads the newest copy. Forge and NeoForge load the one in `mods` even if it is older
   (seen with 1.2.3: "permalan requires hopline 1.3.0 or above"), so players are told to delete it.
 - **Forge 1.18.2** loads mods from inside others since 40.1.60 or a little before. An older one asks for Hopline.

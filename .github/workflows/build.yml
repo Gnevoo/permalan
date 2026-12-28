@@ -70,7 +70,7 @@ jobs:
         id: hopline
         with:
           path: ~/.m2/repository/dev/hopline
-          key: hopline-maven-${{ env.HOPLINE_COMMIT }}-${{ env.VARIANTS_NAME }}
+          key: hopline-maven-players-${{ env.HOPLINE_COMMIT }}-${{ env.VARIANTS_NAME }}
 
       - uses: actions/checkout@v5
         if: steps.hopline.outputs.cache-hit != 'true'
@@ -82,7 +82,7 @@ jobs:
       - name: Publish Hopline to Maven Local
         if: steps.hopline.outputs.cache-hit != 'true'
         working-directory: hopline
-        run: bash ../.github/gradle/build.sh hopline publishToMavenLocal $HOPLINE_VARIANTS
+        run: bash ../.github/gradle/hopline.sh $HOPLINE_VARIANTS
 
       # Tries again after a failed download, never after a failed test. releaseFiles builds and tests, and leaves
       # in build/release what release.yml uploads.

@@ -165,6 +165,8 @@ cd permalan
 ./gradlew build
 ```
 
+For Forge 1.18.2, 1.19.2 and 1.19.4, publish Hopline with `bash ../permalan/.github/gradle/hopline.sh 1.18.2-forge 1.19.2-forge 1.19.4-forge` from its folder: PermaLAN also needs the jar players download there.
+
 Alternatively, pass `-Phopline.repo=<maven url or path>` to PermaLAN's build instead of publishing Hopline to Maven Local. The jars for every supported Minecraft version end up in `build/libs/<version>/`.
 
 ## Security notes
