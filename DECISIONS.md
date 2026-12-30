@@ -336,5 +336,7 @@ account) was taken for the host coming back after a crash: they got the lease an
 runs it. Guests never see it.
 
 - **The link runs `/permalan enable`**, so it opens what the command opens, with the same checks.
+- **Forge 1.19 to 1.20.1 and NeoForge up to 1.21.1** run the client commands the player types, but send the clicked ones to
+  the server, which does not know them. `TypedCommandsMixin` runs PermaLAN's own there.
 - **The chat is closed for the wizard**: clicking a message leaves the chat open, and Hopline's `openNextTick` waits for it
   to close. It is done on the next tick because newer versions put the chat back after running a clicked command.
