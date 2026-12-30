@@ -16,7 +16,7 @@ All friends must have PermaLAN and the same mods installed.
 
 ## 2. Create the world and connect the cloud
 
-1. Enter a Singleplayer world (new or existing) and run `/permalan enable`, or open the world to LAN.
+1. Enter a Singleplayer world (new or existing) and run `/permalan enable` (or click the link that PermaLAN leaves in the chat when you enter), or open the world to LAN.
 2. The PermaLAN wizard appears. Choose where to store the world:
    - **Google Drive**: the quickest, one minute. Follow [Google Drive step by step](#google-drive-step-by-step).
    - **Dropbox**: follow [Dropbox step by step](#dropbox-step-by-step).

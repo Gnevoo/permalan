@@ -78,6 +78,13 @@ fun runServerCommand(mc: Minecraft, command: String) {
     /*mc.player?.chat("/$command")*/
 }
 
+/** Runs [command] (with its slash) when clicked, also one of the client. */
+fun runCommandClick(command: String): net.minecraft.network.chat.ClickEvent =
+    //? if >=1.21.5 {
+    /*net.minecraft.network.chat.ClickEvent.RunCommand(command)
+    *///?} else
+    net.minecraft.network.chat.ClickEvent(net.minecraft.network.chat.ClickEvent.Action.RUN_COMMAND, command)
+
 /** Everyone who plays, as this client sees them. */
 fun onlineProfiles(mc: Minecraft): List<GameProfile> = mc.connection?.onlinePlayers.orEmpty().map { it.profile }
 

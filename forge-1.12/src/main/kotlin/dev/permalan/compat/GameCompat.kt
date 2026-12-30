@@ -43,6 +43,9 @@ fun runServerCommand(mc: Minecraft, command: String) {
     mc.player?.sendChatMessage("/$command")
 }
 
+fun runCommandClick(command: String): net.minecraft.util.text.event.ClickEvent =
+    net.minecraft.util.text.event.ClickEvent(net.minecraft.util.text.event.ClickEvent.Action.RUN_COMMAND, command)
+
 fun onlineProfiles(mc: Minecraft): List<GameProfile> = mc.connection?.playerInfoMap.orEmpty().map { it.gameProfile }
 
 /** The icon of a server-list entry, as PNG bytes. */

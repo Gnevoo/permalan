@@ -9,6 +9,7 @@ net/minecraft/client/gui/GuiListExtended$IGuiListEntry net/minecraft/client/gui/
 net/minecraft/client/gui/GuiEventHandler net/minecraft/client/gui/components/events/AbstractContainerEventHandler
 net/minecraft/client/gui/GuiDirtMessageScreen net/minecraft/client/gui/screens/GenericDirtMessageScreen
 net/minecraft/client/gui/GuiDownloadTerrain net/minecraft/client/gui/screens/ReceivingLevelScreen
+net/minecraft/client/gui/GuiChat net/minecraft/client/gui/screens/ChatScreen
 func_73863_a render
 field_146297_k minecraft
 field_146294_l width

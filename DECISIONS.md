@@ -329,3 +329,14 @@ account) was taken for the host coming back after a crash: they got the lease an
 - Leases from older versions have no `pc` and count as another PC, so updating only the friend already protects the host.
   A friend who has not updated still takes the world over.
 - While the other PC uploads the world to close it, this one waits as before: that is how one person changes PC.
+
+## Notice on entering a world that is not permanent
+
+`EnableNotice` writes one line in the chat of the player's own worlds, each time they enter: the command, and a link that
+runs it. Guests never see it.
+
+- **The link runs `/permalan enable`**, so it opens what the command opens, with the same checks.
+- **Forge 1.19 to 1.20.1 and NeoForge up to 1.21.1** run the client commands the player types, but send the clicked ones to
+  the server, which does not know them. `TypedCommandsMixin` runs PermaLAN's own there.
+- **The chat is closed for the wizard**: clicking a message leaves the chat open, and Hopline's `openNextTick` waits for it
+  to close. It is done on the next tick because newer versions put the chat back after running a clicked command.
