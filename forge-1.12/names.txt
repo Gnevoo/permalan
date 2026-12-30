@@ -22,7 +22,7 @@ net.minecraft.client.gui.components.events.GuiEventListener	dev.permalan.mc.gui.
 net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen	dev.permalan.mc.JoinMultiplayerScreen
 net.minecraft.client.gui.screens.DisconnectedScreen	dev.permalan.mc.DisconnectedScreen
 net.minecraft.client.gui.screens.ConnectScreen	dev.permalan.mc.ConnectScreen
-net.minecraft.client.gui.screens.ChatScreen	net.minecraft.client.gui.GuiChat
+import net.minecraft.client.gui.screens.ChatScreen	import net.minecraft.client.gui.GuiChat as ChatScreen
 net.minecraft.client.gui.screens.TitleScreen	dev.hopline.mc.TitleScreen
 net.minecraft.client.gui.screens.Screen	dev.hopline.mc.Screen
 net.minecraft.client.gui.Font	dev.hopline.mc.Font
