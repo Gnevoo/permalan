@@ -210,6 +210,7 @@ object PermaLanClient {
         val mc = Minecraft.getInstance()
         dev.permalan.access.GuestAccess.onClientTick(mc)
         GuestWorldUpdates.onClientTick(mc)
+        EnableNotice.onClientTick(mc)
         if (!backupMaintenanceStarted) {
             backupMaintenanceStarted = true
             Backups.startupMaintenance(mc)
@@ -350,7 +351,8 @@ object PermaLanClient {
             return Component.translatable("permalan.enable.busy")
         }
         lastEnableMillis = now
-        // Typed in chat: open after the chat screen has closed, or closing it would replace the wizard.
+        // From the chat: open after the chat screen has closed, or closing it would replace the wizard.
+        EnableNotice.closeChatNextTick()
         dev.hopline.client.HoplineClient.openNextTick { mc.show(SetupIntroScreen(null, id, store)) }
         return Component.translatable("permalan.enable.opening")
     }
