@@ -35,6 +35,7 @@ class GboxesSetupScreen(
 
     @Volatile
     private var cancelled: Boolean = false
+    private val signInLink = SignInLink()
     private var attemptId: Int = 0
     private var connected: Boolean = false
     private var connectedAccount: CloudAccount? = null
@@ -74,7 +75,18 @@ class GboxesSetupScreen(
         }.bounds(left, top, width, BUTTON_HEIGHT).build()
         btn.active = !busy
         addRenderableWidget(btn)
-        return top + BUTTON_HEIGHT
+        var y = top + BUTTON_HEIGHT
+        if (busy && signInLink.url != null) {
+            y += 6
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.setup.copy_link")) { pressed ->
+                    signInLink.copy()
+                    pressed.message = Component.translatable("permalan.setup.link_copied")
+                }.bounds(left, y, width, BUTTON_HEIGHT).build(),
+            )
+            y += BUTTON_HEIGHT
+        }
+        return y
     }
 
     /** The world's display name for the Drive folder, falling back to the folder id when unavailable. */
@@ -88,6 +100,7 @@ class GboxesSetupScreen(
     private fun startSignIn() {
         val myAttempt = ++attemptId
         cancelled = false
+        signInLink.clear()
         busy = true
         status = Component.translatable("permalan.gboxes.setup.waiting")
         statusColor = HoplineScreen.TEXT
@@ -97,8 +110,15 @@ class GboxesSetupScreen(
         Thread({
             var preparing = false
             try {
-                val tokens = DriveSignIn(openBrowser = { url -> dev.hopline.compat.openLink(url) }, spanish = net.minecraft.client.Minecraft.getInstance().options.languageCode.lowercase(java.util.Locale.ROOT).startsWith("es"))
-                    .run(isCancelled = { cancelled })
+                val tokens = DriveSignIn(
+                    openBrowser = { url ->
+                        signInLink.open(url)
+                        Minecraft.getInstance().execute {
+                            if (attemptId == myAttempt) rebuildWidgets()
+                        }
+                    },
+                    spanish = net.minecraft.client.Minecraft.getInstance().options.languageCode.lowercase(java.util.Locale.ROOT).startsWith("es"),
+                ).run(isCancelled = { cancelled })
                 val refreshToken = tokens.refreshToken
                     ?: throw DriveAuthException(DriveFailure.OTHER, "bad_response")
                 if (cancelled) return@Thread
@@ -106,10 +126,12 @@ class GboxesSetupScreen(
                 val files = DriveFiles(DriveTokenSource(refreshToken))
                 Minecraft.getInstance().execute {
                     if (attemptId != myAttempt) return@execute
+                    signInLink.clear()
                     status = Component.translatable(
                         "permalan.gboxes.setup.preparing", 0, BoxedDriveBackend.POOL_SIZE,
                     )
                     statusColor = HoplineScreen.TEXT
+                    rebuildWidgets()
                 }
                 val indexId = BoxWorld.create(files, name, progress = { done, total ->
                     Minecraft.getInstance().execute {
@@ -121,6 +143,7 @@ class GboxesSetupScreen(
                 val appKey = BoxWorld.creatorKey(indexId)
                 Minecraft.getInstance().execute {
                     if (attemptId != myAttempt) return@execute
+                    signInLink.clear()
                     val acc = store.addAccount(
                         BoxWorld.PROVIDER,
                         appKey,
@@ -140,6 +163,7 @@ class GboxesSetupScreen(
                 val code = (e as? DriveAuthException)?.code ?: e.javaClass.simpleName
                 Minecraft.getInstance().execute {
                     if (attemptId != myAttempt) return@execute
+                    signInLink.clear()
                     busy = false
                     status = when {
                         failure == DriveFailure.SIGN_IN_AGAIN ->
@@ -160,6 +184,7 @@ class GboxesSetupScreen(
 
     override fun onCancelBusy() {
         cancelled = true
+        signInLink.clear()
         attemptId++
         busy = false
         status = Component.translatable("permalan.setup.error.cancelled")
@@ -170,6 +195,7 @@ class GboxesSetupScreen(
     override fun removed() {
         if (busy) {
             cancelled = true
+            signInLink.clear()
             attemptId++
             busy = false
         }

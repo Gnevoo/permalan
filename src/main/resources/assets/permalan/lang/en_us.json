@@ -826,5 +826,7 @@
   "permalan.perms.unknown_player": "%s has never joined this world.",
   "permalan.perms.no_cloud": "This PC does not have this world's invite.",
   "permalan.perms.failed": "The permissions could not be changed: %s",
-  "permalan.perms.not_allowed": "You are not allowed to use /permalan in this world."
+  "permalan.perms.not_allowed": "You are not allowed to use /permalan in this world.",
+  "permalan.setup.copy_link": "Browser didn't open? Copy link",
+  "permalan.setup.link_copied": "Link copied: paste it in your browser"
 }

@@ -573,6 +573,7 @@ class DropboxSetupScreen(
         ?.appKey
         ?: ""
     private var connected: Boolean = false
+    private val signInLink = SignInLink()
     private var connector: DropboxConnector? = null
     private var connectButton: Button? = null
 
@@ -652,34 +653,50 @@ class DropboxSetupScreen(
         addRenderableWidget(keyBox)
 
         val btnY = top + BUTTON_HEIGHT + 6
+        var y = btnY
         if (connected) {
             connectButton = null
             addRenderableWidget(
                 Button.builder(Component.translatable("permalan.setup.done")) {
                     finish(levelId)
-                }.bounds(left, btnY, width, BUTTON_HEIGHT).build()
+                }.bounds(left, y, width, BUTTON_HEIGHT).build()
             )
+            y += BUTTON_HEIGHT
         } else {
             val connectBtn = Button.builder(Component.translatable("permalan.setup.dropbox.connect")) {
                 startConnect()
-            }.bounds(left, btnY, width, BUTTON_HEIGHT).build()
+            }.bounds(left, y, width, BUTTON_HEIGHT).build()
             connectBtn.active = !busy && appKeyText.isNotBlank()
             connectButton = connectBtn
             addRenderableWidget(connectBtn)
+            y += BUTTON_HEIGHT
+            if (busy && signInLink.url != null) {
+                y += 6
+                addRenderableWidget(
+                    Button.builder(Component.translatable("permalan.setup.copy_link")) { pressed ->
+                        signInLink.copy()
+                        pressed.message = Component.translatable("permalan.setup.link_copied")
+                    }.bounds(left, y, width, BUTTON_HEIGHT).build(),
+                )
+                y += BUTTON_HEIGHT
+            }
         }
 
-        return btnY + BUTTON_HEIGHT
+        return y
     }
 
     private fun startConnect() {
         val key = appKeyText.trim()
+        signInLink.clear()
         busy = true
         status = Component.translatable("permalan.setup.dropbox.waiting")
         statusColor = 0xFFFFFFFF.toInt()
 
-        val conn = DropboxConnector(openBrowser = { url ->
+        lateinit var conn: DropboxConnector
+        conn = DropboxConnector(openBrowser = { url ->
+            signInLink.open(url)
             Minecraft.getInstance().execute {
-                openLink(url)
+                if (connector === conn) rebuildWidgets()
             }
         })
         connector = conn
@@ -688,6 +705,7 @@ class DropboxSetupScreen(
         conn.connect(key).thenAccept { result ->
             Minecraft.getInstance().execute {
                 if (connector !== conn) return@execute
+                signInLink.clear()
                 busy = false
                 when (result) {
                     is ConnectResult.Ok -> {
@@ -709,11 +727,13 @@ class DropboxSetupScreen(
     }
 
     override fun onCancelBusy() {
+        signInLink.clear()
         connector?.cancel()
     }
 
     override fun removed() {
         if (busy) {
+            signInLink.clear()
             connector?.cancel()
         }
         super.removed()

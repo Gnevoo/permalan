@@ -30,6 +30,7 @@ class GoogleDriveOneClickScreen(
 
     @Volatile
     private var cancelled: Boolean = false
+    private val signInLink = SignInLink()
     private var attemptId: Int = 0
     private var connected: Boolean = false
     private var brokerDown: Boolean = false
@@ -62,6 +63,16 @@ class GoogleDriveOneClickScreen(
         btn.active = !busy
         addRenderableWidget(btn)
         var y = top + BUTTON_HEIGHT
+        if (busy && signInLink.url != null) {
+            y += 6
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.setup.copy_link")) { pressed ->
+                    signInLink.copy()
+                    pressed.message = Component.translatable("permalan.setup.link_copied")
+                }.bounds(left, y, width, BUTTON_HEIGHT).build(),
+            )
+            y += BUTTON_HEIGHT
+        }
         if (brokerDown) {
             y += 6
             addRenderableWidget(
@@ -77,6 +88,7 @@ class GoogleDriveOneClickScreen(
     private fun startSignIn() {
         val myAttempt = ++attemptId
         cancelled = false
+        signInLink.clear()
         brokerDown = false
         busy = true
         status = Component.translatable("permalan.setup.gdrive1.waiting")
@@ -85,14 +97,22 @@ class GoogleDriveOneClickScreen(
 
         Thread({
             try {
-                val tokens = DriveSignIn(openBrowser = { url -> dev.hopline.compat.openLink(url) }, spanish = net.minecraft.client.Minecraft.getInstance().options.languageCode.lowercase(java.util.Locale.ROOT).startsWith("es"))
-                    .run(isCancelled = { cancelled })
+                val tokens = DriveSignIn(
+                    openBrowser = { url ->
+                        signInLink.open(url)
+                        Minecraft.getInstance().execute {
+                            if (attemptId == myAttempt) rebuildWidgets()
+                        }
+                    },
+                    spanish = net.minecraft.client.Minecraft.getInstance().options.languageCode.lowercase(java.util.Locale.ROOT).startsWith("es"),
+                ).run(isCancelled = { cancelled })
                 val refreshToken = tokens.refreshToken
                     ?: throw DriveAuthException(DriveFailure.OTHER, "bad_response")
                 val backend = DriveBackend("", DriveTokenSource(refreshToken))
                 val root = backend.rootId()
                 Minecraft.getInstance().execute {
                     if (attemptId != myAttempt) return@execute
+                    signInLink.clear()
                     val acc = store.addAccount("gdrive", root, refreshToken, "Google Drive")
                     if (onConnected != null) onConnected.invoke(acc) else if (levelId.isNotBlank()) store.bind(levelId, acc.id)
                     connected = true
@@ -106,6 +126,7 @@ class GoogleDriveOneClickScreen(
                 val code = (e as? DriveAuthException)?.code ?: e.javaClass.simpleName
                 Minecraft.getInstance().execute {
                     if (attemptId != myAttempt) return@execute
+                    signInLink.clear()
                     busy = false
                     brokerDown = failure == DriveFailure.BROKER_DOWN
                     status = when (failure) {
@@ -126,6 +147,7 @@ class GoogleDriveOneClickScreen(
 
     override fun onCancelBusy() {
         cancelled = true
+        signInLink.clear()
         attemptId++
         busy = false
         status = Component.translatable("permalan.setup.error.cancelled")
@@ -136,6 +158,7 @@ class GoogleDriveOneClickScreen(
     override fun removed() {
         if (busy) {
             cancelled = true
+            signInLink.clear()
             attemptId++
             busy = false
         }

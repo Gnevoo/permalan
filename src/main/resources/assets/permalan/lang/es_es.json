@@ -826,5 +826,7 @@
   "permalan.perms.unknown_player": "%s no ha entrado nunca en este mundo.",
   "permalan.perms.no_cloud": "En este PC falta la invitación de este mundo.",
   "permalan.perms.failed": "No se pudieron cambiar los permisos: %s",
-  "permalan.perms.not_allowed": "No tienes permiso para usar /permalan en este mundo."
+  "permalan.perms.not_allowed": "No tienes permiso para usar /permalan en este mundo.",
+  "permalan.setup.copy_link": "¿No se abre el navegador? Copiar enlace",
+  "permalan.setup.link_copied": "Enlace copiado: pégalo en tu navegador"
 }

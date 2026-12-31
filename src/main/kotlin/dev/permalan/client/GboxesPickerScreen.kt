@@ -12,6 +12,7 @@ import dev.permalan.cloud.gdrive.DriveFailure
 import dev.permalan.cloud.gdrive.DriveProblems
 import dev.permalan.cloud.gdrive.DriveSignIn
 import dev.permalan.cloud.gdrive.DriveTokenSource
+import dev.permalan.client.setup.SignInLink
 import dev.permalan.client.setup.StepWizardScreen
 import dev.permalan.client.setup.WizardStep
 import dev.permalan.config.CloudAccount
@@ -40,6 +41,7 @@ class GboxesPickerScreen(
 
     @Volatile
     private var cancelled: Boolean = false
+    private val signInLink = SignInLink()
     /** Files still missing after the last Picker round; the next round offers only these. */
     @Volatile private var pendingIds: List<String>? = null
     private var attemptId: Int = 0
@@ -58,12 +60,24 @@ class GboxesPickerScreen(
         }.bounds(left, top, width, BUTTON_HEIGHT).build()
         btn.active = !busy
         addRenderableWidget(btn)
-        return top + BUTTON_HEIGHT
+        var y = top + BUTTON_HEIGHT
+        if (busy && signInLink.url != null) {
+            y += 6
+            addRenderableWidget(
+                Button.builder(Component.translatable("permalan.setup.copy_link")) { pressed ->
+                    signInLink.copy()
+                    pressed.message = Component.translatable("permalan.setup.link_copied")
+                }.bounds(left, y, width, BUTTON_HEIGHT).build(),
+            )
+            y += BUTTON_HEIGHT
+        }
+        return y
     }
 
     private fun startPicker() {
         val myAttempt = ++attemptId
         cancelled = false
+        signInLink.clear()
         busy = true
         status = Component.translatable("permalan.gboxes.join.waiting")
         statusColor = HoplineScreen.TEXT
@@ -88,8 +102,15 @@ class GboxesPickerScreen(
                 // The Google Picker selects at most 100 files at a time: a retry offers only the files
                 // still missing, so each round is one Ctrl+A.
                 val offer = (pendingIds?.takeIf { it.isNotEmpty() } ?: ids).take(MAX_PICK)
-                val tokens = DriveSignIn(openBrowser = { dev.hopline.compat.openLink(it) }, spanish = net.minecraft.client.Minecraft.getInstance().options.languageCode.lowercase(java.util.Locale.ROOT).startsWith("es"))
-                    .run(timeoutMs = PICK_TIMEOUT_MS, pickerFileIds = offer, isCancelled = { cancelled })
+                val tokens = DriveSignIn(
+                    openBrowser = { url ->
+                        signInLink.open(url)
+                        Minecraft.getInstance().execute {
+                            if (attemptId == myAttempt) rebuildWidgets()
+                        }
+                    },
+                    spanish = net.minecraft.client.Minecraft.getInstance().options.languageCode.lowercase(java.util.Locale.ROOT).startsWith("es"),
+                ).run(timeoutMs = PICK_TIMEOUT_MS, pickerFileIds = offer, isCancelled = { cancelled })
                 val refreshToken = tokens.refreshToken
                     ?: throw DriveAuthException(DriveFailure.OTHER, "bad_response")
                 val files = DriveFiles(DriveTokenSource(refreshToken))
@@ -99,6 +120,7 @@ class GboxesPickerScreen(
                 val email = if (missing == ids.size) files.userEmail() else null
                 Minecraft.getInstance().execute {
                     if (attemptId != myAttempt) return@execute
+                    signInLink.clear()
                     if (missing == 0) {
                         val acc = PermaLanClient.store.addAccount(
                             BoxWorld.PROVIDER,
@@ -143,6 +165,7 @@ class GboxesPickerScreen(
     private fun showStatus(myAttempt: Int, message: Component, color: Int) {
         Minecraft.getInstance().execute {
             if (attemptId != myAttempt) return@execute
+            signInLink.clear()
             busy = false
             status = message
             statusColor = color
@@ -165,6 +188,7 @@ class GboxesPickerScreen(
 
     override fun onCancelBusy() {
         cancelled = true
+        signInLink.clear()
         attemptId++
         busy = false
         status = Component.translatable("permalan.setup.error.cancelled")
@@ -175,6 +199,7 @@ class GboxesPickerScreen(
     override fun removed() {
         if (busy) {
             cancelled = true
+            signInLink.clear()
             attemptId++
             busy = false
         }
