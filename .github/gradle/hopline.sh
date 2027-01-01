@@ -12,7 +12,8 @@ if [ "${1:-}" = --version ]; then echo "$version"; exit; fi
 url="https://github.com/Gnevoo/hopline/releases/download/v$version/hopline-maven-$version.zip"
 download=(curl -fsSL --retry 5 --retry-all-errors --connect-timeout 20)
 if [ "${1:-}" = --check ]; then
-  "${download[@]}" --head -o /dev/null "$url" || { echo "::error::Hopline $version is not released with its Maven files ($url)"; exit 1; }
+  # Its first byte: GitHub answers 401 to HEAD
+  "${download[@]}" --range 0-0 -o /dev/null "$url" || { echo "::error::Hopline $version is not released with its Maven files ($url)"; exit 1; }
   exit
 fi
 
