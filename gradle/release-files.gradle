@@ -1,5 +1,5 @@
 // Leaves in build/release what the release uploads of this variant: its jar and a JSON file with what publishMods
-// says about it. The Build workflow keeps them, and gradle/release uploads them later without compiling anything.
+// says about it. The Release workflow keeps them, and gradle/release uploads them later without compiling anything.
 // Groovy because a script applied with apply(from = ...) cannot name the plugin's classes in Kotlin.
 
 def mods = publishMods
