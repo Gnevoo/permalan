@@ -296,6 +296,10 @@ Forge only, with the same cloud format and the same invites. MixinBooter is requ
   permanent worlds, or the next host would become the previous one.
 - **Closing a world blocks the screen** until it is saved, so the notice about a slow save cannot be drawn there.
 - **No file dialog library**: the world icon is chosen with Java's own dialog.
+- **Worlds are never opened or left inside a scheduled task** (`OutsideTaskQueue`): the game keeps the queue locked while it
+  runs them, and both wait for the server thread. A mod that schedules a client task from that thread meanwhile (Thermal
+  Expansion, on every world load) hung the game for good. They run at the end of the tick instead. Later versions do not
+  lock the queue.
 
 ## Every variant of Spanish (2026-12-27)
 
