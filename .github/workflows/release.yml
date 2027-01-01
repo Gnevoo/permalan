@@ -122,6 +122,8 @@ jobs:
         if: env.MISSING != ''
         with:
           gradle-home-cache-strict-match: true
+          # The Minecraft it takes apart and compiles again: big, and made from what is already kept
+          gradle-home-cache-excludes: caches/neoformruntime/intermediate_results
 
       # PermaLAN compiles against the Hopline already released
       - name: Hopline version
@@ -144,6 +146,11 @@ jobs:
       - name: Build and test
         if: env.MISSING != ''
         run: bash .github/gradle/build.sh permalan releaseFiles $MISSING
+
+      # The cache is saved even then, and the next attempt must not inherit a "this file does not exist"
+      - name: Forget the missing downloads
+        if: failure() && env.MISSING != ''
+        run: bash .github/gradle/forget-missing.sh
 
       # Also when a variant failed: the next attempt builds only that one
       - uses: actions/upload-artifact@v4

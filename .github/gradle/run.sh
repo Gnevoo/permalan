@@ -6,7 +6,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 log="$(mktemp)"
 probe="$(mktemp)"
-delays=(${RETRY_DELAYS:-15 45 90})
+delays=(${RETRY_DELAYS:-15 45 90 180})
 network='Received status code (403|408|429|5[0-9][0-9])|HTTP (403|408|429|5[0-9][0-9]):|Could not (GET|HEAD) |Read timed out|Connect timed out|Connection reset|Connection refused|UnknownHostException|Remote host terminated the handshake|is disabled due to earlier error|Premature end of |Unexpected end of (file|ZLIB)|Connection (is )?closed|Broken pipe|SocketException|SocketTimeoutException|SSLException|Failed to download|Downloading from .* failed'
 
 for ((attempt = 0; ; attempt++)); do
@@ -24,7 +24,11 @@ for ((attempt = 0; ; attempt++)); do
     bash gradlew help --info > "$probe" 2>&1
     grep -E 'Failed to get resource' "$probe" | sort -u | head -5 | tee -a "$log"
   fi
-  if ! grep -qE "$network" "$log"; then
+  # Forge's Maven sometimes answers that a file it has does not exist (seen on 2027-01-01, with 1.13.2 to 1.18.2).
+  # Gradle remembers that answer for a day, so it has to forget it first. The files already downloaded stay.
+  if grep -q 'Could not find ' "$log" && grep -q 'maven\.minecraftforge\.net' "$log"; then
+    bash "$here/forget-missing.sh"
+  elif ! grep -qE "$network" "$log"; then
     # The probe may have found the repository working again.
     if ! { grep -q 'was not found in any of the following sources' "$log" && grep -q 'BUILD SUCCESSFUL' "$probe"; }; then exit "$status"; fi
   fi
