@@ -53,6 +53,7 @@ dev.hopline.compat.legacy.Tooltip	dev.permalan.mc.gui.Tooltip
 dev.hopline.compat.textFormatter	dev.permalan.mc.textFormatter
 dev.hopline.compat.scrollY	dev.permalan.mc.scrollY
 dev.hopline.compat.openLocalWorld	dev.permalan.mc.openLocalWorld
+dev.hopline.compat.leaveWorld	dev.permalan.mc.leaveWorld
 dev.permalan.compat.legacy.ContainerObjectSelectionList	dev.permalan.mc.gui.ContainerObjectSelectionList
 org.lwjgl.glfw.GLFW	dev.permalan.mc.gui.GLFW
 Screen.hasShiftDown()	Screen.isShiftKeyDown()

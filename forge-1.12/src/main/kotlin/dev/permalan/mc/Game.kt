@@ -2,6 +2,7 @@
 package dev.permalan.mc
 
 import com.mojang.authlib.GameProfile
+import dev.hopline.compat.leaveWorld as leaveWorldNow
 import dev.hopline.mc.MultiLineLabel
 import dev.permalan.mc.gui.ContainerObjectSelectionList
 import dev.permalan.mc.gui.EditBox
@@ -90,7 +91,7 @@ var ContainerObjectSelectionList<*>.scrollY: Double
 
 /** Opens a world of this computer. Unlike Hopline's it does not look in the world list, which has no permanent worlds. */
 @Suppress("UNUSED_PARAMETER")
-fun Minecraft.openLocalWorld(levelId: String, lastScreen: GuiScreen?, onCancel: () -> Unit) {
+fun Minecraft.openLocalWorld(levelId: String, lastScreen: GuiScreen?, onCancel: () -> Unit) = OutsideTaskQueue.run {
     val info = checkNotNull(saveLoader.getWorldInfo(levelId)) { "World $levelId cannot be read" }
     try {
         launchIntegratedServer(levelId, info.worldName, null)
@@ -98,6 +99,9 @@ fun Minecraft.openLocalWorld(levelId: String, lastScreen: GuiScreen?, onCancel: 
         // The player answered no to one of Forge's questions about the world
     }
 }
+
+/** Hopline's, but never while the game runs its scheduled tasks: it waits for the server to stop. */
+fun Minecraft.leaveWorld(screen: GuiScreen) = OutsideTaskQueue.run { leaveWorldNow(screen) }
 
 fun Minecraft.stop() = shutdown()
 val Minecraft.isLocalServer: Boolean get() = isIntegratedServerRunning
