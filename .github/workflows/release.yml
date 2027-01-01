@@ -50,6 +50,12 @@ jobs:
         with:
           ref: refs/tags/${{ inputs.tag }}
 
+      # The scripts come from the branch this runs on: a fix in them also serves for a tag that already exists
+      - name: Use the current scripts
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q "$GITHUB_SHA" -- .github/gradle
+
       - name: Check the tag matches mod.version
         env:
           TAG: ${{ inputs.tag }}
@@ -81,7 +87,7 @@ jobs:
     name: Build (part ${{ matrix.part }})
     needs: check
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -93,6 +99,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.check.outputs.commit }}
+
+      # The scripts come from the branch this runs on: a fix in them also serves for a tag that already exists
+      - name: Use the current scripts
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q "$GITHUB_SHA" -- .github/gradle
 
       # From an earlier attempt or run for this same commit. Never from a fork: its pull requests can leave
       # artifacts here with any name.
@@ -122,6 +134,8 @@ jobs:
         if: env.MISSING != ''
         with:
           gradle-home-cache-strict-match: true
+          # The Minecraft it takes apart and compiles again: big, and made from what is already kept
+          gradle-home-cache-excludes: caches/neoformruntime/intermediate_results
 
       # PermaLAN compiles against the Hopline already released
       - name: Hopline version
@@ -145,6 +159,11 @@ jobs:
         if: env.MISSING != ''
         run: bash .github/gradle/build.sh permalan releaseFiles $MISSING
 
+      # The cache is saved even then, and the next attempt must not inherit a "this file does not exist"
+      - name: Forget the missing downloads
+        if: failure() && env.MISSING != ''
+        run: bash .github/gradle/forget-missing.sh
+
       # Also when a variant failed: the next attempt builds only that one
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
@@ -167,6 +186,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           ref: ${{ needs.check.outputs.commit }}
+
+      # The scripts come from the branch this runs on: a fix in them also serves for a tag that already exists
+      - name: Use the current scripts
+        run: |
+          git fetch -q --depth 1 origin "$GITHUB_SHA"
+          git checkout -q "$GITHUB_SHA" -- .github/gradle
 
       - uses: actions/download-artifact@v4
         with:
