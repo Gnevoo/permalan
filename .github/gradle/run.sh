@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 log="$(mktemp)"
 probe="$(mktemp)"
 delays=(${RETRY_DELAYS:-15 45 90})
-network='Received status code (403|408|429|5[0-9][0-9])|HTTP (403|408|429|5[0-9][0-9]):|Could not (GET|HEAD) |Read timed out|Connect timed out|Connection reset|Connection refused|UnknownHostException|Remote host terminated the handshake|is disabled due to earlier error'
+network='Received status code (403|408|429|5[0-9][0-9])|HTTP (403|408|429|5[0-9][0-9]):|Could not (GET|HEAD) |Read timed out|Connect timed out|Connection reset|Connection refused|UnknownHostException|Remote host terminated the handshake|is disabled due to earlier error|Premature end of |Unexpected end of (file|ZLIB)|Connection (is )?closed|Broken pipe|SocketException|SocketTimeoutException|SSLException|Failed to download|Downloading from .* failed'
 
 for ((attempt = 0; ; attempt++)); do
   bash gradlew "$@" 2>&1 | tee "$log"

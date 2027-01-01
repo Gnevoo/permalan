@@ -1,25 +1,25 @@
-# Manual release helper. It never runs on its own: creating a tag or a GitHub release does
-# NOT publish anything.
+# The only workflow: it compiles and tests every version, once, and publishes them. Commits, branches and pull
+# requests build nothing: test the version you touched on your computer (bash gradlew :<version>-<loader>:build).
+# Creating a tag or a GitHub release does NOT publish anything either.
 #
-# Run it from Actions → Release → Run workflow, with:
-#   tag                 an existing tag, e.g. v1.3.0. Empty for a rehearsal: it uses the last commit of the
-#                       branch chosen, does a dry run of the uploads and publishes nothing, whatever the switches say
+# Run it on main, from Actions → Release → Run workflow (only runs on main keep their downloads for the next one), with:
+#   tag                 an existing tag, e.g. v1.3.0
 #   publish_stores      upload every jar to Modrinth and CurseForge (secrets MODRINTH_TOKEN and CURSEFORGE_TOKEN)
 #   github_release      create the GitHub release with all jars
-#   rebuild             compile again instead of taking the jars of the commit's build
 #
-# Nothing is compiled here if the Build workflow already passed for that commit: its jars, the ones that were
-# tested, are uploaded. Otherwise that same workflow runs first. One last job uploads, only once there is a jar for
-# every version. The changelog is the text of the tag's GitHub release if there is one, or else the tag message.
+# If a version fails, use "Re-run failed jobs": only the versions without a jar are compiled again. Running the
+# workflow again for the same commit also takes the jars it already has. One last job uploads, only once there is a
+# jar for every version. The changelog is the text of the tag's GitHub release if there is one, or else the tag message.
+#
+# Hopline is not compiled: its files come from its GitHub release (.github/gradle/hopline.sh), so release it first.
 name: Release
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Existing tag to release, e.g. v1.3.0 (must match mod.version). Empty: rehearsal"
-        required: false
-        default: ""
+        description: "Existing tag to release, e.g. v1.3.0 (must match mod.version)"
+        required: true
         type: string
       publish_stores:
         description: "Upload to Modrinth and CurseForge"
@@ -28,11 +28,6 @@ on:
         type: boolean
       github_release:
         description: "Create the GitHub release"
-        required: true
-        default: false
-        type: boolean
-      rebuild:
-        description: "Compile again, even if the commit has a build"
         required: true
         default: false
         type: boolean
@@ -45,19 +40,17 @@ concurrency:
   group: release
 
 jobs:
-  find:
-    name: Find the jars
+  check:
+    name: Check the tag
     runs-on: ubuntu-latest
     outputs:
       commit: ${{ steps.commit.outputs.commit }}
-      run: ${{ steps.build.outputs.run }}
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
+          ref: refs/tags/${{ inputs.tag }}
 
       - name: Check the tag matches mod.version
-        if: inputs.tag != ''
         env:
           TAG: ${{ inputs.tag }}
         run: |
@@ -66,37 +59,101 @@ jobs:
             echo "::error::Tag $TAG does not match mod.version ($expected)"; exit 1
           fi
 
+      # Before compiling anything
+      - name: Check the Hopline release has its Maven files
+        run: bash .github/gradle/hopline.sh --check
+
+      - name: Check the store tokens are set
+        if: inputs.publish_stores
+        env:
+          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
+          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
+        run: |
+          for name in MODRINTH_TOKEN CURSEFORGE_TOKEN; do
+            if [ -z "${!name}" ]; then echo "::error::The secret $name is not set"; exit 1; fi
+          done
+
       - name: Commit
         id: commit
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-      - name: Look for its build
-        id: build
-        if: ${{ !inputs.rebuild }}
+  build:
+    name: Build (part ${{ matrix.part }})
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        # The variants are shared out among these jobs (see .github/gradle/variants.sh)
+        part: [1, 2, 3, 4, 5, 6]
+    env:
+      JARS: release-${{ needs.check.outputs.commit }}-${{ matrix.part }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.check.outputs.commit }}
+
+      # From an earlier attempt or run for this same commit. Never from a fork: its pull requests can leave
+      # artifacts here with any name.
+      - name: Take the jars already built
         env:
           GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ steps.commit.outputs.commit }}
         run: |
-          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/build.yml/runs?head_sha=$COMMIT&event=push&status=success" --jq '.workflow_runs[0].id // empty')
-          if [ -n "$run" ]; then
-            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '[.artifacts[] | select(.name | startswith("release-")) | select(.expired | not)] | length')
-            if [ "$count" -eq 0 ]; then run=; fi
-          fi
-          echo "run=$run" >> "$GITHUB_OUTPUT"
-          if [ -n "$run" ]; then echo "Jars of the build $run" | tee -a "$GITHUB_STEP_SUMMARY"; else echo "No build of $COMMIT: compiling" | tee -a "$GITHUB_STEP_SUMMARY"; fi
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=$JARS&per_page=100" --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)] | sort_by(.created_at) | last | .workflow_run.id // empty')
+          if [ -n "$run" ]; then gh run download "$run" --name "$JARS" --dir build/release; fi
 
-  build:
-    name: Build
-    needs: find
-    if: needs.find.outputs.run == ''
-    uses: ./.github/workflows/build.yml
-    with:
-      ref: ${{ needs.find.outputs.commit }}
+      - name: Choose the variants
+        run: |
+          missing=()
+          for variant in $(bash .github/gradle/variants.sh ${{ strategy.job-index }} ${{ strategy.job-total }}); do
+            if [ -f "build/release/$variant.json" ]; then echo "$variant: already built"; else missing+=("$variant"); fi
+          done
+          echo "To build: ${missing[*]:-nothing}" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "MISSING=${missing[*]}"
+            # Gradle itself runs on 25. The toolchains (8, 17, 21 and 25) are all installed on the runner.
+            echo "JAVA_HOME=$JAVA_HOME_25_X64"
+          } >> "$GITHUB_ENV"
+
+      # Keeps the downloads, and the results of what has not changed, for the next release
+      - uses: gradle/actions/setup-gradle@v5
+        if: env.MISSING != ''
+
+      # PermaLAN compiles against the Hopline already released
+      - name: Hopline version
+        if: env.MISSING != ''
+        run: echo "HOPLINE=$(bash .github/gradle/hopline.sh --version)" >> "$GITHUB_ENV"
+
+      - uses: actions/cache@v4
+        if: env.MISSING != ''
+        id: hopline
+        with:
+          path: ~/.m2/repository/dev/hopline
+          key: hopline-released-${{ env.HOPLINE }}
+
+      - name: Download Hopline
+        if: env.MISSING != '' && steps.hopline.outputs.cache-hit != 'true'
+        run: bash .github/gradle/hopline.sh
+
+      # Tries again after a failed download, never after a failed test. releaseFiles builds and tests, and leaves
+      # in build/release what the last job uploads, for each variant that passed.
+      - name: Build and test
+        if: env.MISSING != ''
+        run: bash .github/gradle/build.sh permalan releaseFiles $MISSING
+
+      # Also when a variant failed: the next attempt builds only that one
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: ${{ env.JARS }}
+          path: build/release
+          if-no-files-found: ignore
+          overwrite: true
 
   publish:
     name: Publish
-    needs: [find, build]
-    if: ${{ !cancelled() && needs.find.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    needs: [check, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -106,15 +163,13 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          ref: ${{ needs.find.outputs.commit }}
+          ref: ${{ needs.check.outputs.commit }}
 
       - uses: actions/download-artifact@v4
         with:
-          pattern: release-*
+          pattern: release-${{ needs.check.outputs.commit }}-*
           merge-multiple: true
           path: build/release
-          run-id: ${{ needs.find.outputs.run || github.run_id }}
-          github-token: ${{ github.token }}
 
       - name: Check there is a jar for every version
         run: |
@@ -129,32 +184,10 @@ jobs:
           fi
           (cd dist && sha256sum *.jar | tee SHA256SUMS)
 
-      - name: Check they were built with the Hopline of its tag
-        if: inputs.tag != ''
-        run: |
-          version=$(sed -n 's/^hopline = "\(.*\)"/\1/p' gradle/libs.versions.toml)
-          expected=$(git ls-remote https://github.com/Gnevoo/hopline "refs/tags/v$version" "refs/tags/v$version^{}" | tail -1 | cut -f1)
-          if [ -z "$expected" ]; then echo "::error::Hopline $version has no tag: release it first"; exit 1; fi
-          for commit in $(cat build/release/*.hopline-commit | sort -u); do
-            if [ "$commit" != "$expected" ]; then
-              echo "::error::Built with Hopline $commit, and v$version is $expected. Run this again with \"rebuild\""; exit 1
-            fi
-          done
-
-      - name: Check the store tokens are set
-        if: inputs.tag != '' && (inputs.publish_stores || inputs.publish_stores)
-        env:
-          MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
-          CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
-        run: |
-          for name in MODRINTH_TOKEN CURSEFORGE_TOKEN; do
-            if [ -z "${!name}" ]; then echo "::error::The secret $name is not set"; exit 1; fi
-          done
-
       # Modrinth accepts the same version number twice, so look first. A project still under review
       # is not public and cannot be checked.
       - name: Check the version is not on Modrinth yet
-        if: inputs.tag != '' && inputs.publish_stores
+        if: inputs.publish_stores
         run: |
           code=$(curl -sS -o versions.json -w '%{http_code}' -A "Gnevoo/permalan release workflow" \
             "https://api.modrinth.com/v2/project/o4yAYpA9/version")
@@ -170,38 +203,34 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           notes="$RUNNER_TEMP/notes.md"
-          if [ -z "$TAG" ]; then
-            echo "Rehearsal" > "$notes"
-          else
-            git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
-            if ! gh release view "$TAG" --json body --jq .body > "$notes" 2> /dev/null || ! grep -q '[^[:space:]]' "$notes"; then
-              git tag -l --format='%(contents)' "$TAG" | sed '/-----BEGIN/,$d' > "$notes"
-            fi
+          git fetch --force origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          if ! gh release view "$TAG" --json body --jq .body > "$notes" 2> /dev/null || ! grep -q '[^[:space:]]' "$notes"; then
+            git tag -l --format='%(contents)' "$TAG" | sed '/-----BEGIN/,$d' > "$notes"
           fi
           delimiter="CHANGELOG_$(openssl rand -hex 8)"
           { echo "CHANGELOG<<$delimiter"; cat "$notes"; echo; echo "$delimiter"; } >> "$GITHUB_ENV"
 
       - run: echo "JAVA_HOME=$JAVA_HOME_25_X64" >> "$GITHUB_ENV"
 
-      # Always, also as a check of the data before the real uploads
-      - name: Dry run of the uploads
+      # Seconds, compiles nothing: a mistake in the data shows before the first real upload
+      - name: Check the data of the uploads
         run: bash .github/gradle/run.sh -p gradle/release publishModrinth publishCurseforge -Pfiles=build/release
 
       # The uploads are never tried again from here
       - name: Upload to Modrinth
-        if: inputs.tag != '' && inputs.publish_stores
+        if: inputs.publish_stores
         env:
           MODRINTH_TOKEN: ${{ secrets.MODRINTH_TOKEN }}
         run: bash gradlew -p gradle/release publishModrinth -Pfiles=build/release -Pupload --stacktrace
 
       - name: Upload to CurseForge
-        if: inputs.tag != '' && inputs.publish_stores
+        if: inputs.publish_stores
         env:
           CURSEFORGE_TOKEN: ${{ secrets.CURSEFORGE_TOKEN }}
         run: bash gradlew -p gradle/release publishCurseforge -Pfiles=build/release -Pupload --stacktrace
 
       - name: GitHub release
-        if: inputs.tag != '' && inputs.github_release
+        if: inputs.github_release
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "$TAG" dist/*.jar --verify-tag --title "PermaLAN ${TAG#v}" --notes-file "$RUNNER_TEMP/notes.md"
