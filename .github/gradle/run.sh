@@ -7,7 +7,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 log="$(mktemp)"
 probe="$(mktemp)"
 retries=10
-network='Received status code (403|408|429|5[0-9][0-9])|HTTP (403|408|429|5[0-9][0-9]):|Could not (GET|HEAD) |Read timed out|Connect timed out|Connection reset|Connection refused|UnknownHostException|Remote host terminated the handshake|is disabled due to earlier error|Premature end of |Unexpected end of (file|ZLIB)|Connection (is )?closed|Broken pipe|SocketException|SocketTimeoutException|SSLException|Failed to download|Downloading from .* failed|timed out|[Uu]nsuccessful status|status code:? (403|408|429|5[0-9][0-9])|header parser received no bytes|GOAWAY|EOF reached while reading|NoHttpResponseException|failed to respond|name resolution|Network is unreachable|No route to host|Could not download '
+network='Received status code (403|408|429|5[0-9][0-9])|HTTP (403|408|429|5[0-9][0-9]):|Could not (GET|HEAD) |Read timed out|Connect timed out|Connection reset|Connection refused|UnknownHostException|Remote host terminated the handshake|is disabled due to earlier error|Premature end of |Unexpected end of (file|ZLIB)|Connection (is )?closed|Broken pipe|SocketException|SocketTimeoutException|SSLException|Failed to download|Downloading from .* failed|timed out|[Uu]nsuccessful status|status code:? (403|408|429|5[0-9][0-9])|header parser received no bytes|GOAWAY|EOF reached while reading|NoHttpResponseException|failed to respond|name resolution|Network is unreachable|No route to host|Could not download |Exception: https?://'
 
 for ((attempt = 0; ; attempt++)); do
   bash gradlew "$@" 2>&1 | tee "$log"
