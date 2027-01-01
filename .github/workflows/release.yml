@@ -116,9 +116,12 @@ jobs:
             echo "JAVA_HOME=$JAVA_HOME_25_X64"
           } >> "$GITHUB_ENV"
 
-      # Keeps the downloads, and the results of what has not changed, for the next release
+      # Keeps the downloads, and the results of what has not changed, for the next release. Each part only
+      # its own: one part's cache with everybody's downloads is 6 GB, and GitHub keeps 10 GB per repository.
       - uses: gradle/actions/setup-gradle@v5
         if: env.MISSING != ''
+        with:
+          gradle-home-cache-strict-match: true
 
       # PermaLAN compiles against the Hopline already released
       - name: Hopline version
