@@ -53,7 +53,8 @@ object ModContent {
 
     private fun hasRegistered(id: String): Boolean = try {
         listOf(BuiltInRegistries.BLOCK, BuiltInRegistries.ITEM, BuiltInRegistries.ENTITY_TYPE)
-            .any { registry -> registry.keySet().any { it.namespace == id } }
+            // Before 1.11 mods may have capitals in their id, which the game takes out of these names
+            .any { registry -> registry.keySet().any { it.namespace.equals(id, ignoreCase = true) } }
     } catch (e: Exception) {
         true
     }

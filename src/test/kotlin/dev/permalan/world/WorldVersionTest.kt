@@ -19,8 +19,9 @@ class WorldVersionTest {
     @TempDir
     lateinit var tmp: Path
 
-    private fun levelDat(data: Int?, name: String?): Path {
+    private fun levelDat(data: Int?, name: String?, vararg also: String): Path {
         val level = CompoundTag()
+        for (key in also) level.putString(key, "")
         if (data != null) level.putInt("DataVersion", data)
         if (name != null) level.put("Version", CompoundTag().apply { putString("Name", name) })
         val file = tmp.resolve("level.dat")
@@ -41,6 +42,15 @@ class WorldVersionTest {
         assertNull(WorldVersion.of(tmp.resolve("missing.dat")))
         assertNull(WorldVersion.of(levelDat(null, null)))
         assertNull(WorldVersion.of(byteArrayOf(1, 2, 3), tmp))
+    }
+
+    @Test
+    fun `worlds from before the data versions do not fit in newer ones`() {
+        assertEquals("1.8.9", WorldVersion.of(levelDat(null, null, "LevelName", "BorderSize"))?.name)
+        assertEquals("1.7.10", WorldVersion.of(levelDat(null, null, "LevelName"))?.name)
+        val world = WorldVersion.of(levelDat(null, null, "LevelName", "BorderSize"))!!
+        assertTrue(world.sameWorldsAs(WorldVersion(8, "1.8.9")))
+        assertFalse(world.sameWorldsAs(WorldVersion(184, "1.9.4")))
     }
 
     @Test

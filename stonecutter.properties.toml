@@ -14,6 +14,58 @@ loomx.loom_version = "1.19-SNAPSHOT"
 publish.modrinth = "o4yAYpA9"
 publish.curseforge = "1882632"
 
+["1.8.9"]
+mod.mc_releases = ["1.8.9"]
+mod.pack_resource = "1"
+mod.pack_data = "1"
+
+[forge."1.8.9"]
+mod.mc_compat = "[1.8.9]"
+mod.forge_range = "[11.15.1,)"
+deps.forge = "1.8.9-11.15.1.2318-1.8.9"
+deps.client = "3870888a6c3d349d3771a3e9d16c9bf5e076b908" # the SHA-1 of the client, which is also its address
+deps.mcp = "22-1.8.9"
+deps.mixinbooter = "12.7"
+
+["1.9.4"]
+mod.mc_releases = ["1.9.4"]
+mod.pack_resource = "2"
+mod.pack_data = "2"
+
+[forge."1.9.4"]
+mod.mc_compat = "[1.9.4]"
+mod.forge_range = "[12.17.0,)"
+deps.forge = "1.9.4-12.17.0.2317-1.9.4"
+deps.client = "4a61c873be90bb1196d68dac7b29870408c56969" # the SHA-1 of the client, which is also its address
+deps.mcp = "26-1.9.4"
+deps.mixinbooter = "12.7"
+
+["1.10.2"]
+mod.mc_releases = ["1.10.2"]
+mod.pack_resource = "2"
+mod.pack_data = "2"
+
+[forge."1.10.2"]
+mod.mc_compat = "[1.10.2]"
+mod.forge_range = "[12.18.3,)"
+deps.forge = "1.10.2-12.18.3.2511"
+deps.client = "dc8e75ac7274ff6af462b0dcec43c307de668e40" # the SHA-1 of the client, which is also its address
+deps.mcp = "29-1.10.2"
+deps.mixinbooter = "12.7"
+
+["1.11.2"]
+mod.mc_releases = ["1.11.2"]
+mod.pack_resource = "3"
+mod.pack_data = "3"
+
+[forge."1.11.2"]
+mod.mc_compat = "[1.11.2]"
+mod.forge_range = "[13.20.1,)"
+deps.forge = "1.11.2-13.20.1.2588"
+deps.client = "db5aa600f0b0bf508aaf579509b345c4e34087be" # the SHA-1 of the client, which is also its address
+deps.mcp = "32-1.11"
+deps.mixinbooter = "12.7"
+
 ["1.12.2"]
 mod.mc_releases = ["1.12.2"]
 mod.pack_resource = "3"

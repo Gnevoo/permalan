@@ -29,6 +29,7 @@ stonecutter {
                 val name = "$project-$loader"
                 if (name != "1.21.1-fabric" && only.isNotEmpty() && only.none { name.startsWith(it) }) continue
                 val script = when (name) {
+                    "1.8.9-forge", "1.9.4-forge", "1.10.2-forge", "1.11.2-forge" -> "forge8"
                     "1.12.2-forge" -> "forge12"
                     "1.13.2-forge", "1.14.4-forge", "1.15.2-forge", "1.16.5-forge" -> "forge16"
                     else -> loader
@@ -37,6 +38,10 @@ stonecutter {
             }
         }
 
+        match("1.8.9", "forge")
+        match("1.9.4", "forge")
+        match("1.10.2", "forge")
+        match("1.11.2", "forge")
         match("1.12.2", "forge")
         match("1.13.2", "forge")
         match("1.14.4", "fabric", "forge")

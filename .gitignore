@@ -16,6 +16,7 @@ eclipse/
 
 # Gradle / Kotlin
 build/
+!/forge-1.8/buildSrc/src/main/java/dev/permalan/build/
 .gradle/
 .kotlin/
 

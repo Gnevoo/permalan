@@ -5,6 +5,7 @@
   "refmap": "permalan.refmap.json",
   "minVersion": "0.8.7",
   "client": [
+    "AnvilChunkLoaderMixin",
     "ChatPublishLineMixin",
     "IntegratedServerMixin",
     "MinecraftMixin",

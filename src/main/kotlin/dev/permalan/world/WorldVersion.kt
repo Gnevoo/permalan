@@ -56,8 +56,18 @@ data class WorldVersion(val data: Int, val name: String) {
         fun of(root: CompoundTag): WorldVersion? {
             val level = root.compoundOrEmpty("Data")
             val data = level.int("DataVersion")
-            if (data <= 0) return null
+            if (data <= 0) return beforeDataVersions(level)
             return WorldVersion(data, level.compoundOrEmpty("Version").stringOr("Name", "?"))
+        }
+
+        /**
+         * Worlds have no data version before 1.9, whose first one is about 100: these numbers are ours. 1.8 added the
+         * world border, which it always saves.
+         */
+        private fun beforeDataVersions(level: CompoundTag): WorldVersion? = when {
+            level.contains("BorderSize") -> WorldVersion(8, "1.8.9")
+            level.contains("LevelName") -> WorldVersion(7, "1.7.10")
+            else -> null
         }
 
         private fun CompoundTag.int(key: String): Int =

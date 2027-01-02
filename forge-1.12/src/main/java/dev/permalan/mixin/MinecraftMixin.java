@@ -2,6 +2,7 @@
 package dev.permalan.mixin;
 
 import dev.permalan.client.PermaLanClient;
+import dev.permalan.forge.MixinCalls;
 import dev.permalan.mc.OutsideTaskQueue;
 import dev.permalan.mc.TaskQueueOwner;
 import java.util.Queue;
@@ -39,7 +40,7 @@ public abstract class MinecraftMixin implements TaskQueueOwner {
         if (permalan$holdsTaskQueue()) {
             // Leaves the world first, which must not happen inside a task
             ci.cancel();
-            OutsideTaskQueue.run(mc::shutdown);
+            MixinCalls.shutdownLater(mc);
         } else if (PermaLanClient.shouldDeferStop(mc)) ci.cancel();
     }
 

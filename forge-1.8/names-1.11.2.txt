@@ -1,0 +1,9 @@
+# What changes from the next newer version to 1.11.2: its name there<TAB>its name here. Also applied to the older ones.
+# Members keep the names of 1.12.2 (see build.gradle.kts): only what really is another thing, and the classes.
+acceptedMinecraftVersions = "[1.12.2]"	acceptedMinecraftVersions = "[1.11.2]"
+Version(1343, "1.12.2")	Version(922, "1.11.2")
+player.connection.disconnect(kickMsg)	player.connection.disconnect(kickMsg.string)
+public final void drawButton(Minecraft mc, int mouseX, int mouseY, float partialTicks)	public final void drawButton(Minecraft mc, int mouseX, int mouseY)
+renderWidget(new GuiGraphics(), mouseX, mouseY, partialTicks)	renderWidget(new GuiGraphics(), mouseX, mouseY, 0)
+drawButton(Minecraft.getMinecraft(), mouseX, mouseY, partialTick)	drawButton(Minecraft.getMinecraft(), mouseX, mouseY)
+button.drawButton(mc, mouseX, mouseY, partialTick)	button.drawButton(mc, mouseX, mouseY)

@@ -137,10 +137,11 @@ public abstract class ModernScreen extends GuiScreen {
         return addButton(widget);
     }
 
-    @Override
+    /** Without "@Override": the game has it from 1.10 on. */
     protected <T extends GuiButton> T addButton(T widget) {
         if (widget instanceof GuiEventListener) children.add((GuiEventListener) widget);
-        return super.addButton(widget);
+        buttonList.add(widget);
+        return widget;
     }
 
     protected <T extends ContainerObjectSelectionList<?>> T addRenderableWidget(T list) {

@@ -6,9 +6,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 
 class SpanishVariantsTest {
-    /** 1.12.2 has .lang files, the others JSON. */
-    private fun texts(language: String): String? = listOf("json", "lang").firstNotNullOfOrNull {
-        javaClass.getResource("/assets/permalan/lang/$language.$it")?.readText()
+    /** 1.12.2 and older have .lang files, named es_ES instead of es_es before 1.11; the others JSON. */
+    private fun texts(language: String): String? {
+        val parts = language.split("_")
+        val capitals = (parts.take(1) + parts.drop(1).map { it.uppercase() }).joinToString("_")
+        return listOf("$language.json", "$language.lang", "$capitals.lang").firstNotNullOfOrNull {
+            javaClass.getResource("/assets/permalan/lang/$it")?.readText()
+        }
     }
 
     @Test

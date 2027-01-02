@@ -1,0 +1,44 @@
+# What changes from the next newer version to 1.8.9: its name there<TAB>its name here. Also applied to the older ones.
+# Members keep the names of 1.12.2 (see build.gradle.kts): only what really is another thing, and the classes.
+acceptedMinecraftVersions = "[1.9.4]"	acceptedMinecraftVersions = "[1.8.9]"
+Version(184, "1.9.4")	Version(8, "1.8.9")
+net.minecraft.util.math.BlockPos	net.minecraft.util.BlockPos
+net.minecraft.util.text.ITextComponent	net.minecraft.util.IChatComponent
+net/minecraft/util/text/ITextComponent	net/minecraft/util/IChatComponent
+net.minecraft.util.text.TextComponentString	net.minecraft.util.ChatComponentText
+net.minecraft.util.text.TextComponentTranslation	net.minecraft.util.ChatComponentTranslation
+net.minecraft.util.text.TextFormatting	net.minecraft.util.EnumChatFormatting
+net.minecraft.util.text.event.ClickEvent	net.minecraft.event.ClickEvent
+net.minecraft.util.text.event.HoverEvent	net.minecraft.event.HoverEvent
+ITextComponent	IChatComponent
+TextComponentString	ChatComponentText
+TextComponentTranslation	ChatComponentTranslation
+TextFormatting	EnumChatFormatting
+net.minecraft.server.management.PlayerList	net.minecraft.server.management.ServerConfigurationManager
+net/minecraft/server/management/PlayerList	net/minecraft/server/management/ServerConfigurationManager
+PlayerList	ServerConfigurationManager
+GuiWorldSelection	GuiSelectWorld
+WorldSummary	SaveFormatComparator
+import net.minecraft.util.text.Style	import net.minecraft.util.ChatStyle as Style
+net.minecraft.util.math.ChunkPos	net.minecraft.world.ChunkCoordIntPair
+ChunkPos,	ChunkCoordIntPair,
+server.playerList	server.configurationManager
+srv.playerList	srv.configurationManager
+    playerList.saveAllPlayerData()	    configurationManager.saveAllPlayerData()
+    saveAllWorlds(true)	    (this as MinecraftServerAccessor).`permalan$saveWorlds`()
+server.worldIconFile?.toPath()	null // came with 1.9
+world.chunkProvider.chunkLoader	world.theChunkProviderServer.chunkLoader
+import net.minecraft.util.SoundEvent	import net.minecraft.util.ResourceLocation as SoundEvent
+net.minecraft.init.SoundEvents.UI_BUTTON_CLICK	net.minecraft.util.ResourceLocation("gui.button.press")
+PositionedSoundRecord.getMasterRecord(sound, pitch)	PositionedSoundRecord.create(sound, pitch)
+GameType.parseGameTypeWithDefault(name, default)	GameType.values().firstOrNull { it.getName() == name } ?: default
+mc.saveLoader.getFile(".", ".").toPath()	java.io.File(mc.gameDir, "saves").toPath()
+Minecraft.getMinecraft().getSaveLoader().getFile(server.getFolderName(), ".").toPath()	new java.io.File(new java.io.File(Minecraft.getMinecraft().gameDir, "saves"), server.getFolderName()).toPath()
+fun PlayerList.sendPlayerPermissionLevel(player: EntityPlayerMP) = updatePermissionLevel(player)	@Suppress("UNUSED_PARAMETER", "UnusedReceiverParameter") fun ServerConfigurationManager.sendPlayerPermissionLevel(player: EntityPlayerMP) = Unit // clients are not told before 1.9
+singleplayerServer	openServer
+method = "<init>"	method = "<init>(Lnet/minecraft/client/Minecraft;Ljava/lang/String;Ljava/lang/String;Lnet/minecraft/world/WorldSettings;)V"
+protected String title;	protected String screenTitle;
+getStringWidth(title)	getStringWidth(screenTitle)
+event.getType()	event.type
+public List<String> getTabCompletions(MinecraftServer server, ICommandSender sender, String[] args, BlockPos target)	public List<String> addTabCompletionOptions(ICommandSender sender, String[] args, BlockPos target)
+public void execute(MinecraftServer server, ICommandSender sender, String[] args)	public void processCommand(ICommandSender sender, String[] args)

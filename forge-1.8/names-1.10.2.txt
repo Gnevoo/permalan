@@ -1,0 +1,6 @@
+# What changes from the next newer version to 1.10.2: its name there<TAB>its name here. Also applied to the older ones.
+# Members keep the names of 1.12.2 (see build.gradle.kts): only what really is another thing, and the classes.
+acceptedMinecraftVersions = "[1.11.2]"	acceptedMinecraftVersions = "[1.10.2]"
+Version(922, "1.11.2")	Version(512, "1.10.2")
+Names { EntityList.getEntityNameList() }	Names { entityNames() }
+net.minecraftforge.client.IClientCommand	dev.hopline.forge.IClientCommand

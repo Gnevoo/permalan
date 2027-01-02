@@ -223,7 +223,7 @@ class WhiteList(private val list: UserListWhitelist) {
     }
 
     fun add(entry: UserListWhitelistEntry) = list.addEntry(entry)
-    fun isWhiteListed(profile: GameProfile): Boolean = list.isWhitelisted(profile)
+    fun isWhiteListed(profile: GameProfile): Boolean = list.getEntry(profile) != null
 }
 
 val PlayerList.whiteList: WhiteList get() = WhiteList(whitelistedPlayers)

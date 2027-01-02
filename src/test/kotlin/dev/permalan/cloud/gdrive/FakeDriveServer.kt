@@ -3,6 +3,7 @@ package dev.permalan.cloud.gdrive
 
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
+import com.google.gson.JsonPrimitive
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import java.io.ByteArrayOutputStream
@@ -632,7 +633,7 @@ class FakeDriveServer : AutoCloseable {
         addProperty("id", entry.id)
         addProperty("name", entry.name)
         addProperty("mimeType", entry.mimeType)
-        add("parents", JsonArray().apply { entry.parents.forEach { add(it) } })
+        add("parents", JsonArray().apply { entry.parents.forEach { add(JsonPrimitive(it)) } })
         addProperty("size", entry.bytes.size.toString())
         addProperty("version", entry.version.toString())
         addProperty("createdTime", createdTimeOf(entry.createdOrder))

@@ -5,6 +5,7 @@ import com.mojang.authlib.GameProfile
 import dev.hopline.mc.Component
 import dev.hopline.mc.LevelResource
 import dev.hopline.mc.ServerPlayer
+import dev.permalan.mc.ChunkQueue
 import dev.permalan.mc.MinecraftServerAccessor
 import dev.permalan.mc.playerLines
 import dev.permalan.mc.versionText
@@ -90,7 +91,7 @@ fun hostProfileOf(@Suppress("UNUSED_PARAMETER") server: IntegratedServer): GameP
 /** Chunks that wait in memory although the writing thread is not going to look at them (see WorldServerMixin). */
 fun queueLeftoverChunks(world: WorldServer): Boolean {
     val loader = world.chunkProvider.chunkLoader as? AnvilChunkLoader ?: return false
-    if (loader.pendingSaveCount == 0) return false
+    if ((loader as ChunkQueue).`permalan$waiting`() == 0) return false
     ThreadedFileIOBase.getThreadedIOInstance().queueIO(loader)
     return true
 }

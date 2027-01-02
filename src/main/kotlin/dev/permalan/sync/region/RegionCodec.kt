@@ -18,11 +18,12 @@ private const val SECTOR_COUNT = 1024
 private const val MAX_SECTORS = 255
 
 /**
- * Forge up to 1.14.4 also writes chunks of more sectors than that: the location says 255, and the chunk's own length
+ * Forge 1.12.2 to 1.14.4 also writes chunks of more sectors than that: the location says 255, and the chunk's own length
  * how many there are. Minecraft 1.15 puts such a chunk in a file of its own, and Fabric 1.14.4 cannot read it.
+ * Forge up to 1.11.2 does not write such a chunk at all, as the game itself.
  */
 private const val LONG_CHUNKS: Boolean =
-    //? if <1.15 && forge {
+    //? if >=1.12 && <1.15 && forge {
     /*true
     *///?} else
     false
