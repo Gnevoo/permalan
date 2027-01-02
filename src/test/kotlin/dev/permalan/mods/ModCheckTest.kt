@@ -2,6 +2,8 @@
 package dev.permalan.mods
 
 import dev.permalan.cloud.LocalFolderBackend
+import dev.permalan.cloud.StorageBackend
+import dev.permalan.cloud.Versioned
 import dev.permalan.host.ModList
 import kotlin.io.path.writeText
 import net.minecraft.network.chat.Component
@@ -9,10 +11,13 @@ import net.minecraft.network.chat.Component
 import net.minecraft.network.chat.contents.TranslatableContents
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.io.IOException
 import java.nio.file.Path
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ModCheckTest {
@@ -269,6 +274,23 @@ class ModCheckTest {
         val local = listOf("toms_storage@1.21-2.4.2")
         assertEquals(ModVerdict.Ok, ModCheck.forJoin(null, local))
         assertEquals(ModVerdict.Ok, ModCheck.forHost(null, local))
+    }
+
+    @Test
+    fun `a mod list that cannot be read is not taken for a world without one`() {
+        val cloud = LocalFolderBackend(tmp, 10L shl 20)
+        assertNull(ModCheck.readCloud(cloud, "w"))
+
+        val offline = object : StorageBackend by cloud {
+            override fun readSmall(path: String): Versioned? = throw IOException("offline")
+        }
+        assertFailsWith<IOException> { ModCheck.readCloud(offline, "w") }
+        ModCheck.prefetch(offline, "w")
+        assertFailsWith<IOException> { ModCheck.readCloud(offline, "w") }
+
+        // Only that attempt fails: the next one reads again.
+        cloud.writeIfMatch("worlds/w/mods.json", ModList.toJson(listOf("toms_storage@1")), null)
+        assertEquals(listOf("toms_storage@1"), ModCheck.readCloud(cloud, "w")?.mods)
     }
 
     @Test

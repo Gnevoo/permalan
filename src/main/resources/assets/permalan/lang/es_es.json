@@ -399,6 +399,7 @@
   "permalan.mods.host_block.title": "No puedes abrir este mundo: te faltan mods",
   "permalan.mods.host_block.missing": "El mundo usa mods que no tienes: %s",
   "permalan.mods.host_block.hint": "Si lo abrieras sin ellos, sus bloques y objetos se borrarían. Instálalos o espera a que lo abra alguien que los tenga.",
+  "permalan.mods.unreadable": "Tu mundo está a salvo en la nube, pero ahora no se ha podido leer su lista de mods y por eso no se ha abierto. Vuelve a intentarlo en un momento.",
   "permalan.mods.warn.title": "Tus mods no coinciden con los del mundo",
   "permalan.mods.warn.changed": "Versiones distintas (mundo → tuya): %s",
   "permalan.mods.warn.changed_hint": "Puede funcionar, pero con otra versión algunas cosas podrían fallar o perderse.",

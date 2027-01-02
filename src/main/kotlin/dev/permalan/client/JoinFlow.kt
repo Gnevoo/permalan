@@ -601,9 +601,14 @@ object JoinFlow {
         val worldMods = WorldMods.of(mc.gameDirectory.toPath(), backend, cloudId)
         val publishedRead = CompletableFuture.supplyAsync { worldMods.read() }
         val mayChange = CompletableFuture.supplyAsync { !forHost || ModListAuthority.mayChangeMods(backend, cloudId) }
-        val recorded = ModCheck.readCloud(backend, cloudId)
+        val recorded = runCatching { ModCheck.readCloud(backend, cloudId) }
         val published = publishedRead.join()
-        val cloud = published?.let(ModCheck::fromPublished) ?: recorded
+        // A guest without the mods is turned away by the game itself; whoever opens the world would lose their blocks.
+        if (forHost && published == null && recorded.isFailure) {
+            onFailure(Component.translatable("permalan.mods.unreadable"))
+            return null
+        }
+        val cloud = published?.let(ModCheck::fromPublished) ?: recorded.getOrNull()
         // Client-only mods (minimaps, shaders, HUD…), libraries and bundled mods never need to match, either way.
         val hidden = (cloud?.nested ?: emptySet()) + (cloud?.client ?: emptySet()) + PermaLan.neverComparedModIds()
         val local = PermaLan.worldModList()

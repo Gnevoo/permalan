@@ -19,7 +19,7 @@ object IgnorableMods {
      * compares anyway, plus every one already ignored. The ignored ones first, then by name.
      */
     fun collect(backend: StorageBackend?, cloudId: String?, installed: List<String>, ignored: Set<String>): List<IgnorableMod> {
-        val cloud = if (backend == null || cloudId == null) null else ModCheck.readCloud(backend, cloudId)
+        val cloud = if (backend == null || cloudId == null) null else runCatching { ModCheck.readCloud(backend, cloudId) }.getOrNull()
         return build(cloud, installed, ignored, PermaLan.neverComparedModIds(), names(), ModContent::touchesWorld)
     }
 

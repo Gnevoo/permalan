@@ -54,11 +54,18 @@ object ModCheck {
         )
     }
 
+    /**
+     * The mods the world was last hosted with, or null when it has no list yet. Throws when there may be one that cannot
+     * be read now: taking that for "no list" would open the world without its mods, which deletes their blocks.
+     */
+    @Throws(IOException::class)
     fun readCloud(backend: StorageBackend, cloudId: String): CloudMods? {
         val pre = prefetched.remove(cloudId)
         if (pre != null && System.currentTimeMillis() - pre.at < PREFETCH_MAX_AGE_MS) {
             try {
                 return pre.future.get(60, java.util.concurrent.TimeUnit.SECONDS)
+            } catch (e: java.util.concurrent.ExecutionException) {
+                throw e.cause as? IOException ?: IOException(e) // it was already tried several times
             } catch (_: Exception) {
                 // fall through to a fresh read
             }
@@ -72,8 +79,8 @@ object ModCheck {
                 CloudMods(ModList.fromJson(it.bytes), ModList.nestedFromJson(it.bytes), ModList.clientFromJson(it.bytes))
             }
         } catch (e: Exception) {
-            PermaLan.LOG.warn("Could not read mods.json: {}", e.message)
-            null
+            PermaLan.LOG.warn("Could not read mods.json: {}", e.toString())
+            throw IOException("mods.json could not be read", e)
         }
 
     /** What the world has according to its signed list: unlike mods.json, whoever hosts cannot have changed it. */
