@@ -4,3 +4,4 @@ acceptedMinecraftVersions = "[1.11.2]"	acceptedMinecraftVersions = "[1.10.2]"
 Version(922, "1.11.2")	Version(512, "1.10.2")
 Names { EntityList.getEntityNameList() }	Names { entityNames() }
 net.minecraftforge.client.IClientCommand	dev.hopline.forge.IClientCommand
+Arrays.asList("mcp", "FML")	Arrays.asList("mcp", "FML", "Forge")

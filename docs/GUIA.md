@@ -4,11 +4,11 @@ Esta guía es para amigos que solo quieren jugar: explica paso a paso cómo inst
 
 ## 1. Instalar el mod
 
-1. Usad todos la misma versión de **Minecraft Java**: 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4, 1.20.1, 1.20.4 (Fabric), 1.20.6, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 o 26.4.1. Un mundo compartido solo se abre con la versión con la que se guardó.
+1. Usad todos la misma versión de **Minecraft Java**: 1.8.9, 1.9.4, 1.10.2, 1.11.2, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4, 1.20.1, 1.20.4 (Fabric), 1.20.6, 1.21.1, 1.21.4, 1.21.5, 1.21.8, 1.21.10, 1.21.11, 26.1.2, 26.2, 26.3, 26.4 o 26.4.1. Un mundo compartido solo se abre con la versión con la que se guardó.
 2. Instala el cargador de mods que uséis el grupo:
    - **Fabric**: Fabric Loader, **Fabric API**, **Fabric Language Kotlin** y **Hopline**.
    - **NeoForge** (de la 1.20.6 a la 26.4.1): **Kotlin for Forge** y **Hopline**.
-   - **Forge** (1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4 y 1.20.1): **Hopline**, en la 1.20.1 también **Kotlin for Forge**, en la 1.14.4 también **MixinBootstrap** y en la 1.12.2 también **MixinBooter**.
+   - **Forge** (1.8.9, 1.9.4, 1.10.2, 1.11.2, 1.12.2, 1.13.2, 1.14.4, 1.15.2, 1.16.5, 1.17.1, 1.18.2, 1.19.2, 1.19.4 y 1.20.1): **Hopline**, en la 1.20.1 también **Kotlin for Forge**, en la 1.14.4 también **MixinBootstrap** y en la 1.12.2 también **MixinBooter** (de la 1.8.9 a la 1.11.2, la versión 12.7 exactamente).
 3. Descarga **PermaLAN** y **Hopline** para tu versión y tu cargador, y pon los archivos `.jar` en la carpeta `mods` de tu Minecraft.
 
 Todos los amigos deben tener PermaLAN y los mismos mods instalados.

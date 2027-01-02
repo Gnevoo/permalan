@@ -301,6 +301,30 @@ Forge only, with the same cloud format and the same invites. MixinBooter is requ
   Expansion, on every world load) hung the game for good. They run at the end of the tick instead. Later versions do not
   lock the queue.
 
+## Minecraft 1.8.9, 1.9.4, 1.10.2 and 1.11.2 (2027-01-02)
+
+Forge only, with the same functions, cloud format and invites as 1.12.2. Built like Hopline's (its DECISIONS.md explains
+the nested build `forge-1.8/`, the layers of sources, the names files, MixinBooter 12.7 and the mixins without lambdas).
+
+- **Same readable names as 1.12.2.** The internal numbers of methods and fields do not change between versions, so the
+  game is renamed with 1.12.2's list first. `names-<version>.txt` only has what really differs.
+- **Their own Hopline version** (`old-forge-hopline`): they exist since 1.3.6, and the other variants keep the older one
+  they ask for. `.github/gradle/hopline.sh` downloads both.
+- **A chunk saved twice in a row was lost** (also on 1.12.2). The game drops a newer save of a chunk while the previous one
+  is being written. Harmless while playing, but in the last save it loses what was done since. `AnvilChunkLoaderMixin`
+  lets it wait its turn.
+- **1.8.9 does not save when closing if saving was paused**, and it is paused during each copy. Later versions resume it in
+  `stopServer`; here `MinecraftServerMixin` does, so leaving in the middle of an upload loses nothing.
+- **"Save and Quit" could freeze for good.** The server stops by itself when its owner leaves, and the game waited for a task
+  that it was never going to run. `IntegratedServerMixin` stops waiting once the server has stopped (also on 1.12.2).
+- **Worlds of 1.8.9 and 1.7.10 do not say their version.** `WorldVersion` recognises them by what `level.dat` has (border,
+  name) and gives them the numbers 8 and 7. An unknown version passes for a good one, and a newer game would convert the
+  world for everyone.
+- **Kick reasons are plain text before 1.12**, so the one of a host who leaves is recognised by its English words; otherwise
+  the guests would not be asked whether to go on.
+- **Mod lists**: before 1.11 mod ids have capitals, and Forge lists itself as a mod. Both are ignored when comparing.
+- **Chunks over 1 MB do not exist there**: Forge keeps them in the region file only from 1.12 to 1.14.4.
+
 ## Every variant of Spanish (2026-12-27)
 
 Minecraft shows English when a mod lacks the exact language chosen, so `es_ar` or `es_mx` did not get the texts of

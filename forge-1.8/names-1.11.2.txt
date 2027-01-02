@@ -7,3 +7,5 @@ public final void drawButton(Minecraft mc, int mouseX, int mouseY, float partial
 renderWidget(new GuiGraphics(), mouseX, mouseY, partialTicks)	renderWidget(new GuiGraphics(), mouseX, mouseY, 0)
 drawButton(Minecraft.getMinecraft(), mouseX, mouseY, partialTick)	drawButton(Minecraft.getMinecraft(), mouseX, mouseY)
 button.drawButton(mc, mouseX, mouseY, partialTick)	button.drawButton(mc, mouseX, mouseY)
+dev.hopline.client.HoplineClient.lastDisconnectReasonKey	dev.permalan.mc.disconnectReasonKey(screen)
+"ChatPublishLineMixin",	"ChatPublishLineMixin", "DisconnectedScreenAccessor",
